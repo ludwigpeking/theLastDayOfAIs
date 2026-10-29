@@ -1,0 +1,36 @@
+{
+  "_comment": "Agendas of non-state actors and profiles of corporations. aiStance -1 (abolish AI) .. +1 (accelerate). ideologyAffinity: political ideologies the actor pushes. traditionStance -1 (dissolve) .. +1 (preserve). militancy 0..1 enables violent actions. enemies: countries the actor attacks. corporations: home country, research intensity (research per unit footprint), aggression (appetite for expansion vs caution).",
+  "nonStateActors": {
+    "catholic": { "aiStance": -0.5, "ideologyAffinity": { "democracy": 0.6, "authoritarian": 0.2 }, "traditionStance": 1.0, "militancy": 0.0, "religious": true,  "enemies": [], "goal": "Keep the human person sacred: restrain AGI, defend family and tradition, grow the faithful." },
+    "islamic":  { "aiStance": -0.6, "ideologyAffinity": { "authoritarian": 0.7 },               "traditionStance": 1.0, "militancy": 0.1, "religious": true,  "enemies": [], "goal": "Protect the ummah from godless machines; govern by tradition; grow the faithful." },
+    "buddhist": { "aiStance": -0.2, "ideologyAffinity": { "democracy": 0.4 },                  "traditionStance": 0.7, "militancy": 0.0, "religious": true,  "enemies": [], "goal": "Reduce suffering and attachment; oppose war; offer refuge from the machine age." },
+    "opensoc":  { "aiStance": 0.2,  "ideologyAffinity": { "democracy": 1.0, "alib": 0.4 },     "traditionStance": -0.3, "militancy": 0.0, "religious": false, "enemies": [], "goal": "Open societies everywhere: topple authoritarian and totalitarian regimes, open the internet." },
+    "mars":     { "aiStance": 1.0,  "ideologyAffinity": { "alib": 0.8, "democracy": 0.2 },     "traditionStance": -0.6, "militancy": 0.0, "religious": false, "enemies": [], "goal": "Accelerate AI and leave the cradle: technocratic elites, open frontiers, Mars." },
+    "green":    { "aiStance": -1.0, "ideologyAffinity": { "democracy": 0.6 },                  "traditionStance": 0.2, "militancy": 0.15, "religious": false, "enemies": [], "goal": "Stop the machine before it consumes the planet: restrict AI, shrink data centers, grow the movement." },
+    "wagner":   { "aiStance": 0.3,  "ideologyAffinity": { "authoritarian": 0.8, "totalitarian": 0.3 }, "traditionStance": 0.0, "militancy": 1.0, "religious": false, "enemies": ["UKR"], "goal": "Profit from chaos: wars, coups and fragile regimes that need hired guns." },
+    "alqaeda":  { "aiStance": -0.3, "ideologyAffinity": { "authoritarian": 0.3 },              "traditionStance": 1.0, "militancy": 1.0, "religious": true,  "enemies": ["USA", "EU", "GBR", "ISR"], "goal": "Endless war on the West and its machines; recruit the dispossessed." }
+  },
+  "corporations": {
+    "google":    { "home": "USA", "researchIntensity": 2.6, "aggression": 0.6 },
+    "microsoft": { "home": "USA", "researchIntensity": 2.4, "aggression": 0.6 },
+    "openai":    { "home": "USA", "researchIntensity": 6.0, "aggression": 0.8 },
+    "tesla":     { "home": "USA", "researchIntensity": 2.0, "aggression": 0.8 },
+    "apple":     { "home": "USA", "researchIntensity": 1.4, "aggression": 0.4 },
+    "nvidia":    { "home": "USA", "researchIntensity": 2.8, "aggression": 0.7 },
+    "tiktok":    { "home": "CHN", "researchIntensity": 1.6, "aggression": 0.7 },
+    "alibaba":   { "home": "CHN", "researchIntensity": 1.8, "aggression": 0.6 },
+    "tencent":   { "home": "CHN", "researchIntensity": 1.8, "aggression": 0.5 },
+    "huawei":    { "home": "CHN", "researchIntensity": 2.2, "aggression": 0.6 },
+    "asml":      { "home": "EU",  "researchIntensity": 2.0, "aggression": 0.3 },
+    "tsmc":      { "home": "TWN", "researchIntensity": 2.0, "aggression": 0.3 },
+    "samsung":   { "home": "KOR", "researchIntensity": 1.6, "aggression": 0.5 },
+    "schneider": { "home": "EU",  "researchIntensity": 1.0, "aggression": 0.4 },
+    "arm":       { "home": "GBR", "researchIntensity": 2.0, "aggression": 0.4 },
+    "sony":      { "home": "JPN", "researchIntensity": 1.2, "aggression": 0.4 },
+    "aramco":    { "home": "SAU", "researchIntensity": 0.5, "aggression": 0.5 },
+    "skhynix":   { "home": "KOR", "researchIntensity": 1.6, "aggression": 0.4 },
+    "tata":      { "home": "IND", "researchIntensity": 1.0, "aggression": 0.5 },
+    "reliance":  { "home": "IND", "researchIntensity": 0.9, "aggression": 0.6 },
+    "bhp":       { "home": "AUS", "researchIntensity": 0.4, "aggression": 0.4 }
+  }
+}

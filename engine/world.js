@@ -1,0 +1,331 @@
+// World state: creation, accessors and bounded parameter changes.
+// The world is a plain JSON-serializable object — save it with JSON.stringify, load with JSON.parse.
+import { COUNTRY_PARAMETER_BOUNDS, WORLD_PARAMETER_BOUNDS, POLITICAL_IDEOLOGIES, FOLLOWER_GROUPS } from './schema.js';
+import { TECH_BY_ID } from './techMechanics.js';
+
+export const START_YEAR = 2025;
+export const DEFAULT_MAX_TURNS = 30;
+
+export function clamp(value, minimum, maximum) {
+    if (Number.isNaN(value)) return minimum;
+    return Math.min(maximum, Math.max(minimum, value));
+}
+
+// Productivity index of a country; GDP scales with productivity relative to the start.
+export function computeProductivity(country) {
+    const infrastructureFactor = Math.pow(country.infrastructure / 100, 0.6);
+    const literacyFactor = Math.pow(country.literacy, 1.5);
+    const opennessFactor = 0.6 + 0.4 * country.internetOpenness;
+    const automationFactor = 1 + 0.8 * country.aiAdoption;
+    const unrestFactor = 1 - 0.4 * country.unrest / 100;
+    return infrastructureFactor * literacyFactor * opennessFactor * automationFactor * unrestFactor;
+}
+
+export function createWorld(gameData, options) {
+    const settings = options || {};
+    const world = {
+        version: 2,
+        turn: 1,
+        year: START_YEAR,
+        maxTurns: settings.maxTurns || DEFAULT_MAX_TURNS,
+        randomState: (settings.seed === undefined ? Date.now() : settings.seed) >>> 0,
+        status: 'running',
+        ending: null,
+        endReason: null,
+        player: null,
+        countries: {},
+        corporations: {},
+        nonStateActors: {},
+        softPower: JSON.parse(JSON.stringify(gameData.softPower)),
+        wars: [],
+        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1 },
+        eventCooldowns: {},
+        log: [],
+        stats: { regimeChanges: [], eventsFired: [], actions: [], history: [], revolutions: 0, coups: 0 },
+        baselines: {},
+        nextWarId: 1,
+    };
+
+    for (const source of gameData.countries) {
+        const country = {
+            id: source.id, name: source.name, flag: source.flag, type: source.type,
+            regime: source.regime, bloc: source.bloc,
+            population: source.population, populationBase: source.population,
+            gdp: source.gdp, gdpBase: source.gdp, gdpGrowth: 0, economicShock: 1,
+            infrastructure: source.infrastructure, literacy: source.literacy, internetOpenness: source.internetOpenness,
+            aiAdoption: source.aiAdoption, aiPolicy: source.aiPolicy, welfare: source.welfare, surveillance: source.surveillance,
+            unemployment: source.unemployment, naturalUnemployment: source.unemployment, displacedPool: 0,
+            inequality: source.inequality, tradition: source.tradition, traditionChange: 0,
+            legitimacy: source.legitimacy, unrest: source.unrest,
+            military: source.military, warExhaustion: 0,
+            politics: Object.assign({}, gameData.politicalShares[source.id]),
+            followers: Object.assign({}, gameData.followerShares[source.id]),
+            techs: (gameData.initialTechs.countries[source.id] || []).filter(function (techId) { return TECH_BY_ID[techId]; }),
+            research: { techId: null, progress: 0 },
+            powerPoints: 0, income: 0, standingCost: 0,
+            sanctions: {},
+            policyChangesThisTurn: 0,
+            ousted: false,
+        };
+        if (country.regime === 'democracy' || country.regime === 'alib') ensurePlurality(country, country.regime, 0.05);
+        country.productivityBase = computeProductivity(country);
+        world.countries[country.id] = country;
+    }
+
+    for (const source of gameData.corporations) {
+        world.corporations[source.id] = {
+            id: source.id, name: source.name, icon: source.icon, sector: source.sector,
+            home: source.home, researchIntensity: source.researchIntensity, aggression: source.aggression,
+            shares: Object.assign({}, source.shares),
+            bannedIn: {},
+            techs: (gameData.initialTechs.corporations[source.id] || []).filter(function (techId) { return TECH_BY_ID[techId]; }),
+            research: { techId: null, progress: 0 },
+            powerPoints: 0, income: 0, privateArmy: 0,
+        };
+    }
+
+    for (const source of gameData.nonStateActors) {
+        world.nonStateActors[source.id] = Object.assign({}, source, {
+            techs: (gameData.initialTechs.nonStateActors[source.id] || []).filter(function (techId) { return TECH_BY_ID[techId]; }),
+            research: { techId: null, progress: 0 },
+            powerPoints: 0, income: 0, bannedIn: {},
+        });
+    }
+
+    for (const warSource of gameData.initialWars) {
+        world.wars.push({
+            id: world.nextWarId++,
+            attacker: warSource.attacker, defender: warSource.defender,
+            attackerSupporters: warSource.attackerSupporters.slice(), defenderSupporters: warSource.defenderSupporters.slice(),
+            attackerMorale: warSource.attackerMorale, defenderMorale: warSource.defenderMorale,
+            startTurn: 1 - (START_YEAR - warSource.startYear),
+        });
+    }
+
+    if (settings.playerId) {
+        world.player = { id: settings.playerId, type: actorTypeOf(world, settings.playerId) };
+    }
+    return world;
+}
+
+// The given ideology gets at least `margin` more support than any other (shares stay normalized).
+export function ensurePlurality(country, ideology, margin) {
+    let largestOther = 0;
+    for (const other of POLITICAL_IDEOLOGIES) if (other !== ideology) largestOther = Math.max(largestOther, country.politics[other]);
+    const needed = largestOther + margin - country.politics[ideology];
+    if (needed <= 0) return;
+    country.politics[ideology] += needed;
+    normalizePolitics(country);
+    ensurePlurality(country, ideology, margin);
+}
+
+// ── Accessors ───────────────────────────────────────────────────────────────
+
+export function actorTypeOf(world, actorId) {
+    if (world.countries[actorId]) return 'state';
+    if (world.corporations[actorId]) return 'corporation';
+    if (world.nonStateActors[actorId]) return 'nsa';
+    return null;
+}
+
+export function getActor(world, actorId) {
+    return world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId] || null;
+}
+
+export function listCountries(world) {
+    return Object.values(world.countries);
+}
+
+export function listActors(world) {
+    return listCountries(world).concat(Object.values(world.corporations), Object.values(world.nonStateActors));
+}
+
+export function isPlayer(world, actorId) {
+    return Boolean(world.player && world.player.id === actorId);
+}
+
+export function displayName(world, actorId) {
+    const country = world.countries[actorId];
+    if (country) return country.flag + ' ' + country.name;
+    const actor = world.corporations[actorId] || world.nonStateActors[actorId];
+    if (actor) return actor.icon + ' ' + actor.name;
+    return actorId;
+}
+
+// Corporations operating in a country (share ≥ 1% and not banned there).
+export function corporationsPresentIn(world, countryId) {
+    return Object.values(world.corporations).filter(function (corporation) {
+        return (corporation.shares[countryId] || 0) >= 1 && !corporation.bannedIn[countryId];
+    });
+}
+
+// Techs present in a country: its own plus those of corporations operating there.
+export function presentTechsOf(world, countryId) {
+    const country = world.countries[countryId];
+    const present = new Set(country.techs);
+    for (const corporation of corporationsPresentIn(world, countryId)) {
+        for (const techId of corporation.techs) present.add(techId);
+    }
+    return present;
+}
+
+export function isAtWar(world, countryId) {
+    return world.wars.some(function (war) {
+        return war.attacker === countryId || war.defender === countryId;
+    });
+}
+
+export function warsOf(world, countryId) {
+    return world.wars.filter(function (war) {
+        return war.attacker === countryId || war.defender === countryId
+            || war.attackerSupporters.includes(countryId) || war.defenderSupporters.includes(countryId);
+    });
+}
+
+// Corporation footprint in $B: Σ market share × GDP.
+export function corporationFootprint(world, corporation) {
+    let footprint = 0;
+    for (const countryId of Object.keys(corporation.shares)) {
+        const country = world.countries[countryId];
+        if (!country || corporation.bannedIn[countryId]) continue;
+        footprint += corporation.shares[countryId] / 100 * country.gdp;
+    }
+    return footprint;
+}
+
+// Non-state actor "follower economy": Σ followers × GDP × 2%.
+export function followerEconomy(world, nonStateActor) {
+    let economy = 0;
+    for (const country of listCountries(world)) {
+        if (nonStateActor.bannedIn[country.id]) continue;
+        economy += (country.followers[nonStateActor.id] || 0) * country.gdp * 0.02;
+    }
+    return economy;
+}
+
+// Followers of a non-state actor worldwide, in millions of people.
+export function globalFollowers(world, nonStateId) {
+    let followers = 0;
+    for (const country of listCountries(world)) followers += (country.followers[nonStateId] || 0) * country.population;
+    return followers;
+}
+
+// ── Bounded changes ─────────────────────────────────────────────────────────
+
+export function changeCountryParameter(world, countryId, parameterName, change) {
+    const country = world.countries[countryId];
+    if (!country) return 0;
+    if (parameterName === 'gdp') {
+        // GDP is derived each turn; a GDP effect becomes an economic shock that fades over time.
+        const factor = typeof change.multiply === 'number' ? change.multiply : 1;
+        country.economicShock = clamp(country.economicShock * factor, 0.5, 1.3);
+        country.gdp = country.gdp * factor;
+        return factor - 1;
+    }
+    const bounds = COUNTRY_PARAMETER_BOUNDS[parameterName];
+    if (!bounds) return 0;
+    const before = country[parameterName];
+    let after = before;
+    if (typeof change.multiply === 'number') after = after * change.multiply;
+    if (typeof change.add === 'number') after = after + diminishedAddition(country, parameterName, change.add);
+    after = clamp(after, bounds.minimum, bounds.maximum);
+    country[parameterName] = after;
+    if (parameterName === 'unemployment') {
+        // Unemployment above the natural rate is the displaced pool.
+        country.displacedPool = Math.max(0, after - country.naturalUnemployment);
+    }
+    if (parameterName === 'aiAdoption' && after > before) {
+        // Every step of automation — whatever caused it — displaces workers and concentrates wealth.
+        country.displacedPool += 0.5 * (after - before);
+        country.unemployment = clamp(country.naturalUnemployment + country.displacedPool, 0.01, 0.6);
+        country.inequality = clamp(country.inequality + 0.4 * (after - before) * (1 - country.welfare), 0.15, 0.85);
+    }
+    return after - before;
+}
+
+// Diminishing returns: improving something that is already good gets harder.
+// Applies to deliberate additions (actions and events); natural dynamics set values directly.
+export function diminishedAddition(country, parameterName, amount) {
+    if (parameterName === 'legitimacy' && amount > 0) return amount * clamp((100 - country.legitimacy) / 50, 0.1, 1);
+    if (parameterName === 'unrest' && amount < 0) return amount * clamp(country.unrest / 40, 0.1, 1);
+    if (parameterName === 'tradition' && amount > 0) return amount * clamp((100 - country.tradition) / 50, 0.1, 1);
+    if (parameterName === 'tradition' && amount < 0) return amount * clamp(country.tradition / 50, 0.1, 1);
+    if (parameterName === 'aiAdoption' && amount > 0) return amount * clamp(1 - country.aiAdoption, 0, 1);
+    return amount;
+}
+
+export function changeWorldParameter(world, parameterName, change) {
+    const bounds = WORLD_PARAMETER_BOUNDS[parameterName];
+    if (!bounds) return 0;
+    const before = world.globals[parameterName];
+    let after = before;
+    if (typeof change.multiply === 'number') after = after * change.multiply;
+    if (typeof change.add === 'number') {
+        // Each new provocation matters less in an already tense world.
+        const saturation = parameterName === 'globalTension' && change.add > 0 ? clamp(1 - before / 110, 0.1, 1) : 1;
+        after = after + change.add * saturation;
+    }
+    world.globals[parameterName] = clamp(after, bounds.minimum, bounds.maximum);
+    return world.globals[parameterName] - before;
+}
+
+export function resolvePoliticsKey(country, key) {
+    if (key === 'ruling') return country.regime;
+    if (key === 'populist') return 'authoritarian';
+    return key;
+}
+
+// Adds to one political share and rescales the others so the shares still sum to 1.
+export function shiftPolitics(world, countryId, key, amount) {
+    const country = world.countries[countryId];
+    if (!country) return;
+    const ideology = resolvePoliticsKey(country, key);
+    if (!POLITICAL_IDEOLOGIES.includes(ideology)) return;
+    // Converting the last holdouts is harder than winning over the undecided.
+    const effectiveAmount = amount > 0 ? amount * clamp((1 - country.politics[ideology]) / 0.4, 0.05, 1) : amount;
+    const target = clamp(country.politics[ideology] + effectiveAmount, 0.005, 0.97);
+    const othersBefore = 1 - country.politics[ideology];
+    const othersAfter = 1 - target;
+    for (const other of POLITICAL_IDEOLOGIES) {
+        if (other === ideology) continue;
+        const share = othersBefore > 0 ? country.politics[other] / othersBefore : 1 / 3;
+        country.politics[other] = Math.max(0.005, share * othersAfter);
+    }
+    country.politics[ideology] = target;
+    normalizePolitics(country);
+}
+
+export function normalizePolitics(country) {
+    let total = 0;
+    for (const ideology of POLITICAL_IDEOLOGIES) total += country.politics[ideology];
+    for (const ideology of POLITICAL_IDEOLOGIES) country.politics[ideology] = country.politics[ideology] / total;
+}
+
+// Adds followers to a non-state actor or a follower group (split by current size).
+export function changeFollowers(world, countryId, followerKey, amount) {
+    const country = world.countries[countryId];
+    if (!country) return;
+    const members = FOLLOWER_GROUPS[followerKey] || [followerKey];
+    let currentTotal = 0;
+    for (const member of members) currentTotal += country.followers[member] || 0;
+    for (const member of members) {
+        if (!(member in country.followers)) continue;
+        const portion = currentTotal > 0 ? (country.followers[member] || 0) / currentTotal : 1 / members.length;
+        country.followers[member] = clamp((country.followers[member] || 0) + amount * portion, 0, 0.9);
+    }
+    capFollowerTotal(country);
+}
+
+export function capFollowerTotal(country) {
+    let total = 0;
+    for (const nonStateId of Object.keys(country.followers)) total += country.followers[nonStateId];
+    if (total > 0.95) {
+        for (const nonStateId of Object.keys(country.followers)) country.followers[nonStateId] *= 0.95 / total;
+    }
+}
+
+// ── Log ─────────────────────────────────────────────────────────────────────
+
+export function addLogEntry(world, entry) {
+    world.log.push(Object.assign({ turn: world.turn, year: world.year }, entry));
+}

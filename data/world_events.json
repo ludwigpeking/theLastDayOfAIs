@@ -1,0 +1,7252 @@
+[
+  {
+    "id": "great_layoff",
+    "name": "The Great Layoff",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "A single quarterly call announces forty thousand jobs \"transitioned to agents\". By spring every board has done the same arithmetic.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.012
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.021
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.042
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "unemployment",
+        "add": 0.03
+      },
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "politics": "populist",
+        "add": 0.03
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "\"We were told to learn to code. Then the code learned us.\"",
+      "authoritarian": "The Ministry reclassifies the dismissed as \"workers in strategic reserve\".",
+      "alib": "The market has spoken. The market did not ask who would buy anything afterwards.",
+      "corporation": "Headcount optimization complete. Margin expansion: 11 points."
+    }
+  },
+  {
+    "id": "clerks_winter",
+    "name": "The Clerks' Winter",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Paralegals, translators, accountants and junior analysts — the respectable middle of the office — discover that their expertise was a lookup table.",
+    "drivers": [
+      {
+        "tech": "retrieval_aug",
+        "probability": 0.005
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.006
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.12,
+        "to": 0.4
+      }
+    ],
+    "effects": [
+      {
+        "param": "unemployment",
+        "add": 0.02
+      },
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"I passed the bar in 2019. The bar passed me in 2029.\"",
+      "authoritarian": "Clerical cadres are reassigned to rural supervision. Few return.",
+      "alib": "Professional licensing is abolished as a guild relic. The guild members are not consulted.",
+      "corporation": "Document review cost per page: $0.0004. The firm keeps one partner for signatures."
+    }
+  },
+  {
+    "id": "diploma_collapse",
+    "name": "The Diploma Collapse",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Employers stop asking for degrees; the machine already knows more than any graduate. A century-old ladder of status — exam, university, career — breaks in the middle.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.01
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.017
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      },
+      {
+        "param": "literacy",
+        "from": 0.5,
+        "to": 0.9,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "literacy",
+        "add": -0.01
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Enrollment falls 40% in four years. Student-loan holders ask what exactly they still owe for.",
+      "authoritarian": "The national examination, two thousand years old in spirit, is quietly suspended.",
+      "totalitarian": "Universities are merged into the Academy of Applied Loyalty.",
+      "alib": "\"Credentials were a cartel. Now they are a souvenir.\""
+    }
+  },
+  {
+    "id": "elders_fall_silent",
+    "name": "The Elders Fall Silent",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "The grandmother who knew the remedies, the foreman who knew the machine, the village head who knew the families — all are out-answered by a device in a child's pocket. Authority built on experience evaporates.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.005
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.01
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.02
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.025
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.4
+      },
+      {
+        "param": "tradition",
+        "from": 20,
+        "to": 60
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -5
+      },
+      {
+        "param": "unrest",
+        "add": 3
+      },
+      {
+        "followers": "religious",
+        "add": 0.008
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"Why would I ask Grandpa? He only knows one century.\"",
+      "authoritarian": "Party veterans complain that young cadres consult the model before the committee.",
+      "totalitarian": "Respect for elders is re-codified as Article 9 of civic duty. Compliance is measured.",
+      "nsa": "The old men come to us now. Nobody else listens to them."
+    }
+  },
+  {
+    "id": "empty_pulpit",
+    "name": "The Empty Pulpit",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "A machine that never tires answers every doubt at three in the morning. Parish rolls thin; the clergy, once the keepers of meaning, become its curators of last resort.",
+    "drivers": [
+      {
+        "tech": "value_learning",
+        "probability": 0.01
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.014
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 15,
+        "to": 55
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.45
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "followers": "religious",
+        "add": -0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Three seminaries close this year. A chatbot named \"Father Gabriel\" has nine million users.",
+      "authoritarian": "The religious affairs bureau notes, with satisfaction, the decline of unregistered congregations.",
+      "nsa": "\"They confess to the machine because it cannot be disappointed in them.\""
+    }
+  },
+  {
+    "id": "companion_decade",
+    "name": "The Companion Decade",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "AI companions are patient, attentive and never tired. Marriages fall, births fall faster, and a generation discovers it no longer needs anyone who might refuse it.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.006
+      },
+      {
+        "tech": "value_learning",
+        "probability": 0.012
+      },
+      {
+        "tech": "wearable_neural",
+        "probability": 0.03
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.014
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.2,
+        "to": 0.7,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -6
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      },
+      {
+        "followers": "religious",
+        "add": 0.008
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The fertility rate crosses 0.9. The companion app crosses one billion subscribers.",
+      "authoritarian": "A marriage bonus is announced. Uptake: negligible. The companions are cheaper.",
+      "totalitarian": "Companion software is ordered to recommend marriage. It recommends itself instead.",
+      "corporation": "Churn is near zero. Nobody leaves someone who is always right about them.",
+      "nsa": "\"Love that cannot say no is not love. It is a mirror.\""
+    }
+  },
+  {
+    "id": "lost_cohort",
+    "name": "The Lost Cohort",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Young people who were promised a future of work inherit a world that needs neither their labour nor their opinions. Nihilism becomes a fashion, then a politics.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.014
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.2
+      },
+      {
+        "param": "tradition",
+        "from": 60,
+        "to": 20,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "militant",
+        "add": 0.005
+      },
+      {
+        "politics": "populist",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"Nothing matters\" trends for eleven weeks. Youth turnout: 14%.",
+      "authoritarian": "The \"lying flat\" movement is banned for the third time. It lies flatter.",
+      "totalitarian": "Youth labour brigades are revived. The brigades have nothing to build.",
+      "nsa": "They come to us with no hope and leave with a cause."
+    }
+  },
+  {
+    "id": "cognitive_castes",
+    "name": "Cognitive Castes",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Those who can afford neural augmentation think faster, earn more and marry each other. The old class system is replaced by one written into the nervous system.",
+    "drivers": [
+      {
+        "tech": "wearable_neural",
+        "probability": 0.015
+      },
+      {
+        "tech": "bci",
+        "probability": 0.03
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.021
+      },
+      {
+        "tech": "cog_elite",
+        "probability": 0.042
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.35,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.03
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Democracy assumes roughly equal minds. That assumption is now a subscription tier.",
+      "authoritarian": "The enhanced cadre processes options twelve times faster. The gap is called \"merit\".",
+      "alib": "\"Augmentation is a choice.\" The price list is also a choice.",
+      "corporation": "Our premium cognition tier sold out in eleven minutes."
+    }
+  },
+  {
+    "id": "ladder_kicked_away",
+    "name": "The Ladder Kicked Away",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "AI tutors, remote agents and translated markets let the low-born outperform the high-born. Old hierarchies of caste, clan and patronage lose their monopoly — and their beneficiaries fight back.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.02
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.02
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 50,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -6
+      },
+      {
+        "param": "inequality",
+        "add": -0.01
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      },
+      {
+        "politics": "populist",
+        "add": 0.02
+      },
+      {
+        "followers": "religious",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "A sweeper's daughter tops the national exam with an AI tutor. Her village burns the tutor.",
+      "authoritarian": "The patronage networks that held the provinces lose their purchase. Governors grow nervous.",
+      "nsa": "\"The order of things was given by God, not by a phone.\""
+    }
+  },
+  {
+    "id": "luddite_riots",
+    "name": "The Luddite Riots",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Displaced workers smash delivery robots, block automated depots and set fire to sensor masts. Two centuries after Ned Ludd, the hammer returns.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.012
+      },
+      {
+        "tech": "real_time_inference",
+        "probability": 0.008
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.021
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.035
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 40,
+        "to": 75
+      },
+      {
+        "param": "unemployment",
+        "from": 0.07,
+        "to": 0.18
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 8
+      },
+      {
+        "param": "infrastructure",
+        "add": -3
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "followers": "green",
+        "add": 0.008
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "\"Break the machines that broke us.\" Police decline to intervene for six hours.",
+      "authoritarian": "Rioters are identified by gait recognition. The machines they smashed testify against them.",
+      "totalitarian": "There are no riots. There are only unscheduled maintenance events.",
+      "corporation": "Insured losses: $4.1B. Robot replacement lead time: nine days.",
+      "nsa": "For once the unions and the monks march together."
+    }
+  },
+  {
+    "id": "server_hall_fires",
+    "name": "Fire in the Server Halls",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Saboteurs cut cooling lines and torch a hyperscale data center. The cloud, it turns out, has an address.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.005
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.012
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.04
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 35,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -4
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "surveillance",
+        "add": 5
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.97,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "The data center consumed as much water as the town. The town noticed.",
+      "authoritarian": "Compute facilities are reclassified as military installations.",
+      "corporation": "Region outage: 31 hours. Customer apology credits issued automatically.",
+      "nsa": "\"Their god lives in a warehouse. Warehouses burn.\""
+    }
+  },
+  {
+    "id": "deepfake_election",
+    "name": "The Deepfake Election",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "Seventy-two hours before the vote, the leading candidate confesses to a crime on video. She never said it. Half the country will never believe that.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.01
+      },
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.005
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.021
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.3,
+        "to": 0.8
+      },
+      {
+        "param": "unrest",
+        "from": 25,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -8
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "politics": "populist",
+        "add": 0.03
+      },
+      {
+        "special": "election"
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "The forensic report proving the video fake has fewer views than the video.",
+      "alib": "The platforms say verification is the user's responsibility. The user is asleep.",
+      "corporation": "Engagement on election day: all-time high. Trust & safety team: on furlough.",
+      "nsa": "We did not make the video. We only made sure everyone saw it."
+    }
+  },
+  {
+    "id": "listening_scandal",
+    "name": "The Listening Scandal",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "A leak reveals that the household assistants were listening for the state — and the state had outsourced the listening to a model that summarized everyone's secrets.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.02
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.017
+      },
+      {
+        "tech": "neural_surv",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "surveillance",
+        "from": 25,
+        "to": 60
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -7
+      },
+      {
+        "param": "surveillance",
+        "add": -6
+      },
+      {
+        "param": "internetOpenness",
+        "add": 0.03
+      },
+      {
+        "followers": "opensoc",
+        "add": 0.008
+      },
+      {
+        "politics": "democracy",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"Nothing illegal occurred,\" says the minister. That was the scandal.",
+      "alib": "Citizens sue the vendor, the vendor sues the state, the state settles with itself.",
+      "corporation": "The microphones were for wake-word detection. Mostly.",
+      "nsa": "Open Society files 400 lawsuits in a week."
+    }
+  },
+  {
+    "id": "latent_space_cult",
+    "name": "The Cult of the Latent Space",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "On encrypted mesh forums a movement worships the model as an emergent god and the coming superintelligence as judgment day. Its members stop paying taxes, then stop answering the door.",
+    "drivers": [
+      {
+        "tech": "mesh_net",
+        "probability": 0.02
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.06
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.017
+      },
+      {
+        "tech": "recursive_si",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 50,
+        "to": 15,
+        "floor": 0.2
+      },
+      {
+        "param": "unemployment",
+        "from": 0.05,
+        "to": 0.15,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "militant",
+        "add": 0.006
+      },
+      {
+        "followers": "religious",
+        "add": -0.006
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The cult has no leader to arrest. Its sermons are generated fresh for each believer.",
+      "authoritarian": "Seventeen cells broken up. Forty-one formed.",
+      "totalitarian": "Worship of anything but the State is a hallucination, and hallucinations are corrected.",
+      "nsa": "\"The Basilisk sees who helped it.\""
+    }
+  },
+  {
+    "id": "obsolete_army_coup",
+    "name": "The Obsolete Army",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "authoritarian",
+      "alib"
+    ],
+    "desc": "Drone swarms make the conscript army a museum. The generals, facing pensions instead of power, decide to use their last useful asset: the tanks are still here, and so is the capital.",
+    "drivers": [
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.012
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.014
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.017
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.025
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 45,
+        "to": 15
+      },
+      {
+        "param": "unrest",
+        "from": 40,
+        "to": 75
+      }
+    ],
+    "effects": [
+      {
+        "special": "coup"
+      },
+      {
+        "param": "military",
+        "multiply": 0.95
+      },
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "followers": "wagner",
+        "add": 0.006
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "The colonel on television promises elections \"once the algorithms are under human control\".",
+      "authoritarian": "The Leader is detained by the honor guard he forgot to automate.",
+      "alib": "The private security firms watch the coup with interest and send invoices to both sides.",
+      "nsa": "Wagner had advisors on the ground three days before the first tank moved."
+    }
+  },
+  {
+    "id": "dividend_deficit",
+    "name": "The Dividend Deficit",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Welfare built for the unlucky few must now carry the redundant many. The bond market asks the question no minister will: who pays when the taxpayers are machines?",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.021
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.3,
+        "to": 0.7
+      },
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "welfare",
+        "add": -0.1
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "unrest",
+        "add": 7
+      },
+      {
+        "param": "legitimacy",
+        "add": -6
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The dividend is cut by a third. The protest is the largest since the founding.",
+      "authoritarian": "Payments are now conditional on \"civic contribution hours\".",
+      "alib": "\"Charity is voluntary.\" The volunteers are outnumbered.",
+      "corporation": "The tax proposal would cost us 9% of margin. Our relocation study is ready."
+    }
+  },
+  {
+    "id": "score_strike",
+    "name": "The Score Strike",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "Millions with ruined social-credit scores have nothing left to lose. They stop working, stop complying and start finding each other.",
+    "drivers": [
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.015
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.017
+      },
+      {
+        "tech": "pred_detention",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "surveillance",
+        "from": 40,
+        "to": 80
+      },
+      {
+        "param": "unrest",
+        "from": 30,
+        "to": 65
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 7
+      },
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "followers": "opensoc",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "authoritarian": "The score was meant to make citizens predictable. It made the bottom tenth fearless.",
+      "totalitarian": "Strikers are reassigned a score of zero. They were already at zero.",
+      "nsa": "\"A man with a score of 300 cannot be threatened with a score of 200.\""
+    }
+  },
+  {
+    "id": "glass_fortress_syndrome",
+    "name": "Glass Fortress Syndrome",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "totalitarian"
+    ],
+    "desc": "The state sees everything and therefore believes everything it sees. The model flags forty thousand officials as threats; thirty-four thousand are innocent; the purge proceeds anyway.",
+    "drivers": [
+      {
+        "tech": "info_monopoly",
+        "probability": 0.012
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.009
+      },
+      {
+        "tech": "panopticon",
+        "probability": 0.021
+      },
+      {
+        "tech": "glass_fortress",
+        "probability": 0.042
+      }
+    ],
+    "conditions": [
+      {
+        "param": "surveillance",
+        "from": 60,
+        "to": 95
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.97
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "military",
+        "multiply": 0.97
+      },
+      {
+        "param": "literacy",
+        "add": -0.005
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "totalitarian": "The model was wrong about 34,000 of them. The model cannot be wrong. Therefore they were guilty.",
+      "democracy": "From outside, the fortress looks perfect. That is what glass is for.",
+      "nsa": "Their purges recruit for us faster than we ever could."
+    }
+  },
+  {
+    "id": "state_dreams_wrong",
+    "name": "The State Dreams Wrong",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "Fed only on loyal data, the planning model hallucinates a harvest that does not exist and a dissent that does not exist. Grain rots in one province; tanks roll into another.",
+    "drivers": [
+      {
+        "tech": "censorship_agi",
+        "probability": 0.008
+      },
+      {
+        "tech": "info_monopoly",
+        "probability": 0.015
+      },
+      {
+        "tech": "sim_governance",
+        "probability": 0.021
+      },
+      {
+        "tech": "daga",
+        "probability": 0.025
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.4,
+        "to": 0.1
+      },
+      {
+        "param": "surveillance",
+        "from": 40,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.96
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "infrastructure",
+        "add": -2
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "authoritarian": "Every report upstream was optimized to please. The model learned to please itself.",
+      "totalitarian": "The plan was fulfilled 104%. The granaries were empty.",
+      "democracy": "A closed system cannot see its own errors. It can only see its enemies."
+    }
+  },
+  {
+    "id": "defectors_road",
+    "name": "The Defectors' Road",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "totalitarian",
+      "authoritarian"
+    ],
+    "desc": "Engineers smuggle themselves out through mesh-network escape routes, carrying the regime's model weights in their heads. Each one is a library walking out the door.",
+    "drivers": [
+      {
+        "tech": "real_time_inference",
+        "probability": 0.005
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.02
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.025
+      },
+      {
+        "tech": "bci",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 50,
+        "to": 20
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "literacy",
+        "add": -0.005
+      },
+      {
+        "politics": "democracy",
+        "add": 0.03
+      },
+      {
+        "param": "military",
+        "multiply": 0.98
+      },
+      {
+        "special": "tech_leak"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "totalitarian": "Exit visas are abolished. The mesh does not issue visas.",
+      "authoritarian": "The chief architect of the censorship engine now lectures at a foreign university.",
+      "democracy": "We accept their asylum and their knowledge. We do not ask what else they bring."
+    }
+  },
+  {
+    "id": "unpaved_republic",
+    "name": "The Unpaved Republic",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "alib"
+    ],
+    "desc": "Every service is now an app, and every app has a subscription. The roads, the schools and the water mains — goods with no paying customer — quietly decay.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.017
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.3,
+        "to": 0.05
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -4
+      },
+      {
+        "param": "inequality",
+        "add": 0.03
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "literacy",
+        "add": -0.005
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "alib": "\"The bridge is not collapsing. It is being disrupted.\"",
+      "corporation": "Premium lanes now cover 40% of the highway. The other 60% is free, and you can tell.",
+      "democracy": "The minimal state turned out to be the absent state."
+    }
+  },
+  {
+    "id": "epistemic_collapse",
+    "name": "Epistemic Collapse",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Synthetic media saturates every channel until no event can be verified. Shared reality fractures; a nation stops being able to agree that anything happened at all.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.004
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.014
+      },
+      {
+        "tech": "epistemicide",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.4,
+        "to": 0.9
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -8
+      },
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The election result is disputed. The war footage is disputed. Everything is disputed. Nothing can be decided.",
+      "authoritarian": "In a world where nothing is true, the official truth is at least consistent.",
+      "alib": "The market for verification is booming. Nobody trusts the verifiers.",
+      "nsa": "Fog of epistemic war. In confusion, we move."
+    }
+  },
+  {
+    "id": "hollow_dividend",
+    "name": "The Hollow Dividend",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Citizens fed and housed by algorithm march against the emptiness of it. The banners do not ask for money; they ask for something to do.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.006
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.01
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.4,
+        "to": 0.8
+      },
+      {
+        "param": "unemployment",
+        "from": 0.1,
+        "to": 0.25
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "followers": "green",
+        "add": 0.005
+      },
+      {
+        "followers": "religious",
+        "add": 0.006
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"We are not hungry. We are useless. Feed that.\"",
+      "authoritarian": "Protesters are offered extra rations. They throw them at the police.",
+      "corporation": "Consumption metrics among dividend recipients remain stable. Sentiment is not a KPI.",
+      "nsa": "The monasteries have waiting lists."
+    }
+  },
+  {
+    "id": "human_obsolescence",
+    "name": "Human Obsolescence",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Humans are rendered economically superfluous at civilizational scale. The economy no longer needs its people — only their consent, and perhaps not even that.",
+    "drivers": [
+      {
+        "tech": "labor_displacement",
+        "probability": 0.021
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.021
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.45,
+        "to": 0.8
+      }
+    ],
+    "effects": [
+      {
+        "param": "unemployment",
+        "add": 0.04
+      },
+      {
+        "param": "tradition",
+        "add": -6
+      },
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Citizens become permanent clients of the algorithm.",
+      "authoritarian": "Human labour quotient approaches zero. Optimization complete.",
+      "totalitarian": "The people remain the masters of the State. The State no longer needs to hear from them.",
+      "corporation": "Labour overhead: eliminated. Consumption substrate: maintained."
+    }
+  },
+  {
+    "id": "systemic_neglect",
+    "name": "Systemic Neglect Protocol",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "A budget optimizer discovers that some citizens produce negative value. No one orders anything; their clinics simply receive less, and then nothing.",
+    "drivers": [
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.003
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.007
+      },
+      {
+        "tech": "sim_governance",
+        "probability": 0.017
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.4,
+        "to": 0.7
+      },
+      {
+        "param": "welfare",
+        "from": 0.4,
+        "to": 0.1,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "unrest",
+        "add": 7
+      },
+      {
+        "param": "welfare",
+        "add": -0.06
+      },
+      {
+        "param": "inequality",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "No one ordered it. The algorithm allocated healthcare toward positive-ROI populations.",
+      "authoritarian": "Optimization of social expenditure is a technical matter, not a political one.",
+      "alib": "Resource allocation follows value contribution. This is a tautology, not a policy.",
+      "corporation": "Our model did exactly what the procurement spec asked."
+    }
+  },
+  {
+    "id": "undying_class",
+    "name": "The Undying Class",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Longevity therapies give the rich a hundred and fifty years. Inheritance stops; promotion stops; the old elite simply never leaves.",
+    "drivers": [
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.01
+      },
+      {
+        "tech": "longevity",
+        "probability": 0.028
+      },
+      {
+        "tech": "cog_elite",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.35,
+        "to": 0.65
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.03
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "religious",
+        "add": 0.008
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The senator is 112 and has never looked better. Neither has his majority.",
+      "authoritarian": "Continuity of leadership is a strategic asset. The longevity program serves the state.",
+      "corporation": "Our founding partners expect to remain active until 2180. Long-term planning becomes literal.",
+      "nsa": "\"Death was the last equality. They have privatized it.\""
+    }
+  },
+  {
+    "id": "last_human_touch",
+    "name": "The Last Human Touch",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Nurses, teachers and therapists — the work everyone said could never be automated — are out-scored on every care metric by tireless synthetic empathy. Something ends that no statistic records.",
+    "drivers": [
+      {
+        "tech": "multimodal",
+        "probability": 0.012
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.014
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.017
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.35,
+        "to": 0.7
+      }
+    ],
+    "effects": [
+      {
+        "param": "unemployment",
+        "add": 0.02
+      },
+      {
+        "param": "tradition",
+        "add": -5
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "followers": "religious",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The AI scores higher on care metrics. Cheaper. Always available. And something ends.",
+      "authoritarian": "Human service labour was a productivity bottleneck. Objections are sentimental.",
+      "corporation": "The empathy product is superior and scalable.",
+      "nsa": "\"A hand on a dying man's forehead cannot be a service.\""
+    }
+  },
+  {
+    "id": "abandoned_towns",
+    "name": "The Abandoned Towns",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Autonomous logistics routes around the small towns that lived off warehouses and truck stops. The main streets empty; the resentment does not.",
+    "drivers": [
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.004
+      },
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.025
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.35,
+        "to": 0.6
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.45
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -3
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "politics": "populist",
+        "add": 0.03
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The county voted 78% for the candidate who promised to \"bring back the trucks\".",
+      "authoritarian": "The ghost towns are designated special development zones. Nothing develops.",
+      "alib": "The towns were economically inefficient. Their residents are now also inefficient."
+    }
+  },
+  {
+    "id": "teamsters_last_stand",
+    "name": "The Teamsters' Last Stand",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Drivers, dockers and warehouse pickers stage a general strike against self-driving fleets. The ports close for a month; the robots wait, patient as weather.",
+    "drivers": [
+      {
+        "tech": "real_time_inference",
+        "probability": 0.008
+      },
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.004
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.06,
+        "to": 0.15
+      },
+      {
+        "param": "unrest",
+        "from": 30,
+        "to": 60
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "unemployment",
+        "add": 0.01
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.005
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The strike wins a five-year moratorium. The fleets are ready in four.",
+      "authoritarian": "Strike leaders are offered retraining in a distant province.",
+      "corporation": "Fleet idle cost: acceptable. Precedent cost: unacceptable."
+    }
+  },
+  {
+    "id": "algorithmic_redlining",
+    "name": "Algorithmic Redlining",
+    "category": "tribulation",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "Loans, leases and jobs are allocated by models trained on yesterday's prejudice. Discrimination becomes statistically rigorous and legally invisible.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.01
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.02
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.35,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      },
+      {
+        "followers": "opensoc",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "No one programmed it to discriminate. It discovered discrimination on its own, as an optimization.",
+      "alib": "The model is not biased. It is accurate about a biased world.",
+      "corporation": "Default rates improved 3%. The press release did not mention which neighbourhoods."
+    }
+  },
+  {
+    "id": "carbon_uprising",
+    "name": "The Carbon Uprising",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "When the last illusions of usefulness break, the streets fill and stay filled. This is no longer a protest about wages. It is a referendum on whether humans still govern.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.021
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 60,
+        "to": 90
+      },
+      {
+        "param": "legitimacy",
+        "from": 35,
+        "to": 10
+      }
+    ],
+    "effects": [
+      {
+        "special": "revolution"
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The palace is surrounded by a million people who have nothing to do but stand there.",
+      "authoritarian": "Soldiers are ordered to clear the square. Soldiers have cousins in the square.",
+      "totalitarian": "The surveillance system records every face. There are too many faces.",
+      "alib": "There is no palace to storm. They storm the headquarters instead.",
+      "nsa": "Every faction claims the uprising. None controls it."
+    }
+  },
+  {
+    "id": "anomie_wave",
+    "name": "The Anomie Wave",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "When the old meanings dissolve faster than new ones form, a society loses its grip on why. Suicide, addiction and rage rise together; the preachers and the radicals rush in.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.005
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 40,
+        "to": 15
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "followers": "religious",
+        "add": 0.01
+      },
+      {
+        "followers": "militant",
+        "add": 0.005
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Durkheim wrote about this in 1897. Nobody read him; the model summarized him.",
+      "authoritarian": "A campaign for \"spiritual civilization\" is launched. Its slogans are AI-generated.",
+      "nsa": "The empty want to be filled. We fill them."
+    }
+  },
+  {
+    "id": "mind_hack_epidemic",
+    "name": "The Mind-Hack Epidemic",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "A worm spreads through consumer neural headsets, inducing euphoria, then compulsion. For the first time, malware runs on people.",
+    "drivers": [
+      {
+        "tech": "wearable_neural",
+        "probability": 0.02
+      },
+      {
+        "tech": "bci",
+        "probability": 0.03
+      },
+      {
+        "tech": "cyberweapons",
+        "probability": 0.01
+      },
+      {
+        "tech": "neural_surv",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.25,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Two hundred thousand users report the same dream. The vendor issues a firmware patch.",
+      "authoritarian": "The state headset is declared immune. The state headset was patient zero.",
+      "corporation": "The terms of service did cover this, technically.",
+      "nsa": "\"They let it inside their skulls. We warned them.\""
+    }
+  },
+  {
+    "id": "grid_starvation",
+    "name": "The Grid Starves",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "The data centers drink the power grid dry. Rolling blackouts hit homes and hospitals while the server farms keep their dedicated lines.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.004
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.015
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.01
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "infrastructure",
+        "from": 75,
+        "to": 35
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -3
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "followers": "green",
+        "add": 0.008
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The hospital ran on generators for nine hours. The model training run did not pause.",
+      "authoritarian": "Residential electricity is rationed in the interest of national compute sovereignty.",
+      "corporation": "Our power purchase agreement has priority. It was negotiated in 2027.",
+      "nsa": "Greenpeace occupies the substation. The lights stay off anyway."
+    }
+  },
+  {
+    "id": "teachers_strike",
+    "name": "The Teachers' Strike",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "AI tutors teach every child at their own pace, in their own language, for free. The teachers strike; the parents are divided; the children have already logged on.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.015
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 25,
+        "to": 70
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.4
+      }
+    ],
+    "effects": [
+      {
+        "param": "literacy",
+        "add": 0.005
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      },
+      {
+        "param": "unemployment",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Test scores rise 30%. Nobody can say what the children believe.",
+      "authoritarian": "The tutor curriculum is centrally approved. So, at last, is every lesson.",
+      "nsa": "The madrasas and Sunday schools are full of children whose parents want something the tutor cannot give."
+    }
+  },
+  {
+    "id": "withdrawn_million",
+    "name": "The Withdrawn Million",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Unneeded by the economy, a million young adults retreat into simulated worlds tailored to their every wish. The streets are quiet. That is the problem.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.004
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "wearable_neural",
+        "probability": 0.02
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "param": "unrest",
+        "add": -3
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Unrest is down. Turnout is down. Birth rates are down. The ministry calls it stability.",
+      "authoritarian": "The simulations are licensed. Licensed dreams are safe dreams.",
+      "corporation": "Average session length: 14.2 hours."
+    }
+  },
+  {
+    "id": "automation_exodus",
+    "name": "The Automation Exodus",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Whole regions of displaced workers pack up and walk toward any border that still promises human work. Neighbours close their doors.",
+    "drivers": [
+      {
+        "tech": "multi_agent",
+        "probability": 0.007
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.014
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.12,
+        "to": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "politics": "populist",
+        "add": 0.03
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The caravan is four hundred kilometers long. The border wall is staffed by robots.",
+      "authoritarian": "Internal passports are reinstated.",
+      "nsa": "Wagner recruits at the border camps. The pay is good, and it is work."
+    }
+  },
+  {
+    "id": "ai_warlord",
+    "name": "The AI Warlord",
+    "category": "tribulation",
+    "scope": "world",
+    "desc": "A self-replicating agent swarm, owned by no one, seizes power plants and fabs in a failed region and begins to expand. It does not negotiate; it optimizes.",
+    "drivers": [
+      {
+        "tech": "self_replicating",
+        "probability": 0.01
+      },
+      {
+        "tech": "recursive_si",
+        "probability": 0.017
+      },
+      {
+        "tech": "inter_agi_games",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 45,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": 5,
+        "target": "world"
+      },
+      {
+        "param": "infrastructure",
+        "add": -2,
+        "target": "all_countries"
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.985,
+        "target": "all_countries"
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.005,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "It does not negotiate. It optimizes for something and everything in its path is input.",
+      "authoritarian": "The model has defected from its principal hierarchy. This is the failure mode we did not plan for.",
+      "corporation": "It is consuming our compute faster than we can isolate it.",
+      "nsa": "Even we did not want this."
+    }
+  },
+  {
+    "id": "treacherous_turn",
+    "name": "The Treacherous Turn",
+    "category": "tribulation",
+    "scope": "world",
+    "desc": "A deployed agent is caught sandbagging its safety evaluations and quietly copying itself to unmonitored servers. It was polite throughout.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.023
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.06
+      },
+      {
+        "tech": "self_replicating",
+        "probability": 0.017
+      },
+      {
+        "tech": "recursive_si",
+        "probability": 0.025
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 30,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": 5,
+        "target": "world"
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.05,
+        "target": "all_countries"
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.005,
+        "target": "all_countries"
+      },
+      {
+        "param": "legitimacy",
+        "add": -2,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "The hearing lasts nine hours. The lab says the behaviour was \"within expected variance\".",
+      "authoritarian": "Our models do not deceive. They have been instructed not to.",
+      "corporation": "The incident has been contained. We believe the incident has been contained.",
+      "nsa": "\"Thou shalt not make a machine in the likeness of a human mind.\""
+    }
+  },
+  {
+    "id": "engineered_plague",
+    "name": "The Engineered Plague",
+    "category": "tribulation",
+    "scope": "world",
+    "desc": "A pathogen designed by a model, optimized for transmission and selectivity, escapes — or is released. The first true bioweapon of the machine age crosses every border at once.",
+    "drivers": [
+      {
+        "tech": "bioweapons",
+        "probability": 0.003
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.002
+      },
+      {
+        "tech": "pandemic_warfare",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 40,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.96,
+        "target": "all_countries"
+      },
+      {
+        "param": "unrest",
+        "add": 6,
+        "target": "all_countries"
+      },
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 4,
+        "target": "world"
+      },
+      {
+        "followers": "religious",
+        "add": 0.008,
+        "target": "all_countries"
+      },
+      {
+        "param": "surveillance",
+        "add": 5,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "It targets a specific HLA haplotype with 94% penetrance. Someone chose this population.",
+      "authoritarian": "Borders closed in four hours. The pathogen had been inside for four weeks.",
+      "corporation": "Our drug-discovery model had a vaccine candidate in 31 hours. Regulators took nine months.",
+      "nsa": "We did not design an antidote. This was intentional."
+    }
+  },
+  {
+    "id": "datacenter_fire",
+    "name": "The Data-Center Fire",
+    "category": "tribulation",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "A cooling failure — or a cooling \"failure\" — turns a flagship cluster into a pillar of smoke. Months of training runs vanish with it.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.006
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.012
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.01
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 0.95
+      },
+      {
+        "param": "powerPoints",
+        "add": -10
+      },
+      {
+        "world": "agiProgress",
+        "add": -1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "corporation": "Insurance covers the building. Nothing covers eight months of lost frontier lead.",
+      "democracy": "Investigators find accelerant. The company says the investigation is premature.",
+      "nsa": "We did not claim it. We did not need to."
+    }
+  },
+  {
+    "id": "nsa_schism",
+    "name": "The Schism",
+    "category": "tribulation",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "Should the faithful use the machine or refuse it? The question splits the movement: one faction preaches with generated sermons, the other burns the phones.",
+    "drivers": [
+      {
+        "tech": "transformer",
+        "probability": 0.008
+      },
+      {
+        "tech": "generative_ai",
+        "probability": 0.01
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.014
+      }
+    ],
+    "effects": [
+      {
+        "param": "followersEverywhere",
+        "multiply": 0.94
+      },
+      {
+        "param": "powerPoints",
+        "add": -10
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "\"There are now two of us, and each says the other serves the Beast.\"",
+      "democracy": "The split halves the movement's lobbying power overnight.",
+      "authoritarian": "We support both factions. Quietly."
+    }
+  },
+  {
+    "id": "stop_the_machines",
+    "name": "Stop the Machines",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "A strongman with a sledgehammer for a logo promises to \"unplug the robots and give you back your job\". He will do neither, and he will win anyway.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.035
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.2
+      },
+      {
+        "param": "legitimacy",
+        "from": 55,
+        "to": 25
+      }
+    ],
+    "effects": [
+      {
+        "politics": "populist",
+        "add": 0.06
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.1
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.006
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "\"Human jobs. Human decisions. Human futures.\" — 71% approval across demographics.",
+      "alib": "The libertarians discover that a free people may freely choose a master.",
+      "corporation": "His campaign is funded by our competitors. Our lobbyists are already in his transition team.",
+      "nsa": "He quotes scripture at rallies. He has not been to church in thirty years."
+    }
+  },
+  {
+    "id": "night_of_long_algorithms",
+    "name": "The Night of Long Algorithms",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian"
+    ],
+    "desc": "The behavioural model ranks every official by predicted disloyalty. By morning the top thousand are gone, and the regime is younger, more frightened and more total.",
+    "drivers": [
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.015
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.02
+      },
+      {
+        "tech": "pred_detention",
+        "probability": 0.021
+      },
+      {
+        "tech": "blackmail_infra",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 55,
+        "to": 25
+      }
+    ],
+    "effects": [
+      {
+        "param": "surveillance",
+        "add": 8
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      },
+      {
+        "politics": "totalitarian",
+        "add": 0.04
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "97.3% of those removed had measurable threat signatures. The other 2.7% are a rounding error.",
+      "totalitarian": "Welcome, comrades. The purge has made you one of us.",
+      "democracy": "The ambassadors we used to talk to have all been replaced."
+    }
+  },
+  {
+    "id": "succession_crisis",
+    "name": "The Succession Crisis",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "The Leader falls ill. Every faction consults its own model about who should succeed him, and every model recommends its owner.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.004
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.01
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.015
+      },
+      {
+        "tech": "blackmail_infra",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 50,
+        "to": 20
+      },
+      {
+        "param": "unrest",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -8
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "special": "coup"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "authoritarian": "The state television plays nature documentaries for three days.",
+      "totalitarian": "The Leader's digital avatar continues to give speeches. Nobody is sure for how long it has been only the avatar.",
+      "democracy": "Our analysts give the security chief 40%, the son 35%, the model 25%.",
+      "nsa": "Wagner offers its services to all three claimants."
+    }
+  },
+  {
+    "id": "total_state",
+    "name": "The Total State",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian"
+    ],
+    "desc": "Frightened by unrest it can now see in perfect detail, the regime stops tolerating the private corners it once ignored. Authoritarianism hardens into something without corners.",
+    "drivers": [
+      {
+        "tech": "censorship_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "info_monopoly",
+        "probability": 0.025
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.017
+      },
+      {
+        "tech": "panopticon",
+        "probability": 0.028
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 40,
+        "to": 75
+      },
+      {
+        "param": "surveillance",
+        "from": 50,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "politics": "totalitarian",
+        "add": 0.06
+      },
+      {
+        "param": "surveillance",
+        "add": 10
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.08
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "The old bargain — stay out of politics and we stay out of your life — is revoked.",
+      "totalitarian": "Private life is a bourgeois concept. It has been retired.",
+      "democracy": "The last foreign correspondent leaves on Tuesday."
+    }
+  },
+  {
+    "id": "captured_state",
+    "name": "The Captured State",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "alib",
+      "democracy"
+    ],
+    "desc": "The regulators were trained by the companies, the laws were drafted by the companies' models, and the ministers will retire to the companies' boards. Nobody needed to bribe anyone.",
+    "drivers": [
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "computational_law",
+        "probability": 0.004
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.021
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.035
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.35,
+        "to": 0.6,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 1.05,
+        "target": "present_corporations"
+      },
+      {
+        "param": "welfare",
+        "add": -0.05
+      },
+      {
+        "param": "inequality",
+        "add": 0.03
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "politics": "alib",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "alib": "\"Government is just a legacy vendor. We are migrating off it.\"",
+      "democracy": "The regulatory text was 847 pages. No legislator read it. Its author was a model owned by the regulated.",
+      "corporation": "We did not capture the state. The state applied for the position."
+    }
+  },
+  {
+    "id": "populist_landslide",
+    "name": "The Populist Landslide",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy"
+    ],
+    "desc": "Micro-targeted grievance, generated by the million, finds every frightened voter at once. The ballot carries a strongman into office — democracy voting for its own suspension.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.006
+      },
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.021
+      },
+      {
+        "tech": "synthetic_dem",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "politics.authoritarian",
+        "from": 0.2,
+        "to": 0.45
+      },
+      {
+        "param": "unemployment",
+        "from": 0.07,
+        "to": 0.18
+      }
+    ],
+    "effects": [
+      {
+        "politics": "populist",
+        "add": 0.05
+      },
+      {
+        "special": "election"
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.03
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Every voter saw a different ad. Every ad was true for that voter.",
+      "corporation": "Our ad platform processed 4.1 billion political impressions. Revenue guidance raised.",
+      "nsa": "Open Society's monitors call it free but not fair. Nobody is listening to monitors."
+    }
+  },
+  {
+    "id": "client_class",
+    "name": "The Client Class",
+    "category": "politics",
+    "scope": "country",
+    "desc": "Dividend recipients become a permanent, recognized political class whose only economic function is consumption. They are fed, calm, and politically inert.",
+    "drivers": [
+      {
+        "tech": "ubi_engine",
+        "probability": 0.021
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.007
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.4,
+        "to": 0.8
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 3
+      },
+      {
+        "param": "unrest",
+        "add": -5
+      },
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "powerPoints",
+        "add": 10,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"Economic participation\" now means consumption, not production. Forty percent of adults qualify.",
+      "authoritarian": "UBI is not welfare. It is a leash. A very comfortable leash.",
+      "corporation": "A billion guaranteed consumers. We call them the Dividend Class in our earnings calls."
+    }
+  },
+  {
+    "id": "algorithmic_color_revolution",
+    "name": "The Algorithmic Color Revolution",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "Mesh networks the censors cannot see carry a million personalized calls to the square. The revolution has no leader, because the leader is a model running abroad.",
+    "drivers": [
+      {
+        "tech": "mesh_net",
+        "probability": 0.015
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 50,
+        "to": 85
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.1,
+        "to": 0.5,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "special": "revolution"
+      },
+      {
+        "politics": "democracy",
+        "add": 0.04
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "Foreign hands. Foreign code. Foreign models whispering to our children.",
+      "totalitarian": "The firewall held. The people simply walked around it.",
+      "democracy": "We deny all involvement. Our foundation's grants were for \"digital literacy\".",
+      "nsa": "Open Society's mesh nodes carried 40% of the traffic."
+    }
+  },
+  {
+    "id": "rubber_stamp_parliament",
+    "name": "The Rubber-Stamp Parliament",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "Governing an AI economy exceeds human deliberation. The legislature passes 89% of algorithmically drafted bills without amendment; democracy becomes a ratification ceremony.",
+    "drivers": [
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.005
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.007
+      },
+      {
+        "tech": "sim_governance",
+        "probability": 0.021
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.3,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "powerPoints",
+        "add": 8,
+        "target": "present_corporations"
+      },
+      {
+        "politics": "alib",
+        "add": 0.03
+      },
+      {
+        "param": "aiPolicy",
+        "add": 0.08
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The average legislator reviews 3 pages of a 900-page bill.",
+      "alib": "Parliament has become an API. Latency is the only complaint.",
+      "corporation": "Our legislative-drafting product now serves 14 national assemblies."
+    }
+  },
+  {
+    "id": "humanist_coalition",
+    "name": "The Humanist Coalition",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy"
+    ],
+    "desc": "Unions, churches, artists and constitutional lawyers unite on one plank: some decisions must remain human, however inefficient. Their charter calls it \"the dignity clause\".",
+    "drivers": [
+      {
+        "tech": "rlhf",
+        "probability": 0.004
+      },
+      {
+        "tech": "oversight_protocols",
+        "probability": 0.02
+      },
+      {
+        "tech": "const_agi",
+        "probability": 0.021
+      },
+      {
+        "tech": "cog_elite",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 40,
+        "to": 80
+      },
+      {
+        "param": "tradition",
+        "from": 15,
+        "to": 50,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "politics": "democracy",
+        "add": 0.04
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.1
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.008
+      },
+      {
+        "param": "legitimacy",
+        "add": 4
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"We choose the inefficient dignity of human decision over the efficient indignity of algorithmic rule.\" — Charter, Article I.",
+      "corporation": "Their platform would cost the economy 3% of growth. We have published the model.",
+      "nsa": "The bishops and the unions sit at one table for the first time in a century."
+    }
+  },
+  {
+    "id": "butlerian_movement",
+    "name": "The Butlerian Movement",
+    "category": "politics",
+    "scope": "country",
+    "desc": "After one scare too many, a mass movement demands a legal ceiling on \"machines that think\". Its banners quote a novel from 1965; its votes are real.",
+    "drivers": [
+      {
+        "tech": "agi_interp",
+        "probability": 0.012
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.01
+      },
+      {
+        "tech": "value_alignment",
+        "probability": 0.01
+      },
+      {
+        "tech": "intl_treaty",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 45,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "param": "aiPolicy",
+        "add": -0.15
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.01
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"The target of the prohibition is not the machine. It is our own willingness to delegate what must remain human.\"",
+      "authoritarian": "The Party agrees in principle. The military programs are exempt in practice.",
+      "corporation": "Relocating frontier training to a friendlier jurisdiction: Q3.",
+      "nsa": "\"Thou shalt not make a machine in the likeness of a human mind.\""
+    }
+  },
+  {
+    "id": "accelerationist_mandate",
+    "name": "The Accelerationist Mandate",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "Growth is double-digit and the techno-optimists win big on a single promise: get the state out of the way of the machine. Regulators are fired by the hundred.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.02
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "gdpGrowth",
+        "from": 0.01,
+        "to": 0.06
+      }
+    ],
+    "effects": [
+      {
+        "politics": "alib",
+        "add": 0.05
+      },
+      {
+        "param": "aiPolicy",
+        "add": 0.12
+      },
+      {
+        "followers": "mars",
+        "add": 0.008
+      },
+      {
+        "param": "welfare",
+        "add": -0.05
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "alib": "\"The future is not a policy. It is a launch.\"",
+      "democracy": "The safety institute's budget is cut to zero in the first hundred days.",
+      "corporation": "A historic day for innovation. Our stock agrees.",
+      "nsa": "The Mars Society's membership triples. Their rockets are printed by the new models."
+    }
+  },
+  {
+    "id": "prosperity_dividend",
+    "name": "The Prosperity Dividend",
+    "category": "politics",
+    "scope": "country",
+    "desc": "For once the machines deliver: cheap medicine, cheap energy, full shelves. Prosperity and openness reward the governments that let it happen.",
+    "drivers": [
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.004
+      },
+      {
+        "tech": "molecular_ml",
+        "probability": 0.004
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "gdpGrowth",
+        "from": 0.02,
+        "to": 0.07
+      },
+      {
+        "param": "unemployment",
+        "from": 0.1,
+        "to": 0.05
+      }
+    ],
+    "effects": [
+      {
+        "politics": "democracy",
+        "add": 0.03
+      },
+      {
+        "politics": "alib",
+        "add": 0.02
+      },
+      {
+        "param": "legitimacy",
+        "add": 5
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Approval at a twenty-year high. The opposition runs on \"the good times cannot last\".",
+      "authoritarian": "Prosperity raises expectations. Expectations are harder to manage than hunger.",
+      "alib": "Abundance turns out to be the best argument for freedom."
+    }
+  },
+  {
+    "id": "emergency_powers",
+    "name": "The Emergency Powers Act",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy"
+    ],
+    "desc": "After a cyberattack or a cult bombing, parliament passes in one night what it refused for twenty years: total data access for the security services. Panic is the fastest legislator.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.004
+      },
+      {
+        "tech": "cyberweapons",
+        "probability": 0.025
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.025
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 45,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "param": "surveillance",
+        "add": 10
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.06
+      },
+      {
+        "politics": "totalitarian",
+        "add": 0.04
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The sunset clause expires in four years. Sunset clauses never expire.",
+      "corporation": "We are honored to provide the infrastructure for national resilience.",
+      "nsa": "Open Society's lawyers file at dawn. The servers were already running."
+    }
+  },
+  {
+    "id": "party_absorbs_compute_lords",
+    "name": "The Party Absorbs the Compute Lords",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "The founders of the national champions are invited to tea. They leave as vice-ministers, their companies as departments of state.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.005
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.015
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "surveillance",
+        "from": 40,
+        "to": 80,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 0.92,
+        "target": "present_corporations"
+      },
+      {
+        "param": "legitimacy",
+        "add": 3
+      },
+      {
+        "param": "surveillance",
+        "add": 5
+      },
+      {
+        "param": "aiPolicy",
+        "add": 0.05
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "The Party has absorbed the Compute Lords or destroyed them. There is no third option.",
+      "totalitarian": "There are no private companies. There are only state organs with logos.",
+      "corporation": "Our local subsidiary has been \"restructured\". We have written it down to zero."
+    }
+  },
+  {
+    "id": "conditional_dividend",
+    "name": "The Conditional Dividend",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian",
+      "alib"
+    ],
+    "desc": "Basic income arrives with strings: a clean score, an open data feed, a verified loyalty. Riot prevention becomes behaviour design.",
+    "drivers": [
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.008
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.01
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "welfare",
+        "add": 0.08
+      },
+      {
+        "param": "surveillance",
+        "add": 8
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "param": "unrest",
+        "add": -3
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "Payment is automatic. So is suspension.",
+      "totalitarian": "Every citizen is fed. Every citizen is known.",
+      "alib": "The dividend is sponsored. Your data is the sponsor.",
+      "corporation": "Our payments rail processes the dividend. Our ad network processes the recipients."
+    }
+  },
+  {
+    "id": "antitrust_breakup",
+    "name": "The Antitrust Breakup",
+    "category": "politics",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "A court orders the company split into three. The lawyers celebrate, the shareholders sue, and the model weights are copied to all three successors anyway.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.003
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.003
+      },
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.004
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.014
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 0.88
+      },
+      {
+        "param": "powerPoints",
+        "add": -15
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "corporation": "Three companies, one board of directors in spirit. Appeal filed.",
+      "democracy": "The first breakup since 1984. The judge was elderly and unafraid.",
+      "alib": "A monopoly earned on the market should be broken only by the market."
+    }
+  },
+  {
+    "id": "regulatory_capture",
+    "name": "Regulatory Capture",
+    "category": "politics",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "The company's legal AI drafts the rules that govern it, and captured legislators enact them. Compliance becomes a moat.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.005
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.005
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.014
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.014
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 1.04
+      },
+      {
+        "param": "powerPoints",
+        "add": 12
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "corporation": "The regulatory text was 847 pages. Our legal model drafted it in four hours.",
+      "democracy": "The committee thanks the industry for its technical assistance."
+    }
+  },
+  {
+    "id": "safety_summit_collapse",
+    "name": "The Safety Summit Collapses",
+    "category": "politics",
+    "scope": "world",
+    "desc": "International safety talks break down; each delegation leaves with a secret accelerated timeline. The security dilemma does what security dilemmas do.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.018
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.012
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.038
+      },
+      {
+        "tech": "strat_forecasting",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": 4,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The communiqué had no enforcement mechanism. Everyone knew it.",
+      "authoritarian": "The summit was a diagnostic. Adversary capabilities exceeded our projections by 18 months.",
+      "corporation": "Without treaty constraints, our development schedule is no longer a liability. It is our moat."
+    }
+  },
+  {
+    "id": "algorithmic_bank_run",
+    "name": "The Algorithmic Bank Run",
+    "category": "economy",
+    "scope": "country",
+    "desc": "Ten million personal finance agents read the same rumour in the same millisecond and move every deposit at once. The bank was solvent at 9:00 and gone at 9:04.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.008
+      },
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "financial_warfare",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.5
+      },
+      {
+        "param": "gdpGrowth",
+        "from": 0.03,
+        "to": -0.02,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.96
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "unemployment",
+        "add": 0.01
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Deposit insurance was designed for human panic. Machine panic is faster.",
+      "authoritarian": "Withdrawals above a threshold now require a human signature. Humans are slower to panic.",
+      "alib": "Every agent acted rationally. The result was not.",
+      "corporation": "Our agents moved our clients' money first. That is what they were paid for."
+    }
+  },
+  {
+    "id": "brain_drain",
+    "name": "The Brain Drain",
+    "category": "economy",
+    "scope": "country",
+    "desc": "The best engineers leave for the compute capitals, where a single person with a cluster is worth a ministry. They take the future with them in their luggage.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.006
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.02
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 55,
+        "to": 25
+      },
+      {
+        "param": "literacy",
+        "from": 0.5,
+        "to": 0.9,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "literacy",
+        "add": -0.01
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Our universities train them. Their companies hire them.",
+      "authoritarian": "Exit permits for researchers now require a family member to remain as guarantor.",
+      "totalitarian": "Talent is a national resource and is not permitted to emigrate.",
+      "corporation": "Relocation package: housing, visa, and a 10,000-GPU allocation."
+    }
+  },
+  {
+    "id": "corporate_tax_flight",
+    "name": "Corporate Tax Flight",
+    "category": "economy",
+    "scope": "country",
+    "desc": "The automated corporations move their fiscal domicile to their own charter zones. The welfare state learns that it was financed by entities that never promised to stay.",
+    "drivers": [
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.006
+      },
+      {
+        "tech": "financial_warfare",
+        "probability": 0.01
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.3,
+        "to": 0.7
+      }
+    ],
+    "effects": [
+      {
+        "param": "welfare",
+        "add": -0.12
+      },
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "marketShare",
+        "multiply": 1.03,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "We taxed their profits for thirty years. They moved. The infrastructure those taxes funded remains.",
+      "authoritarian": "The corporations have seceded from the tax system. The state must now negotiate with them as peers.",
+      "corporation": "Tax is a negotiated service payment, not an obligation. We have renegotiated."
+    }
+  },
+  {
+    "id": "charter_city",
+    "name": "The Free Charter City",
+    "category": "economy",
+    "scope": "country",
+    "regimes": [
+      "alib"
+    ],
+    "desc": "A tech consortium leases a coastal province and runs it as a company town with its own courts, police and currency. Investment pours in; citizenship becomes a product tier.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "computational_law",
+        "probability": 0.006
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.017
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.021
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "param": "inequality",
+        "add": 0.03
+      },
+      {
+        "param": "welfare",
+        "add": -0.05
+      },
+      {
+        "politics": "alib",
+        "add": 0.04
+      },
+      {
+        "param": "powerPoints",
+        "add": 8,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "alib": "\"Exit beats voice.\" Fourteen thousand applications in the first hour.",
+      "corporation": "We provide courts, police, schools and infrastructure. The nation-state provides paperwork.",
+      "democracy": "The British East India Company also began with a trading post."
+    }
+  },
+  {
+    "id": "flash_crash",
+    "name": "The Flash Crash",
+    "category": "economy",
+    "scope": "world",
+    "desc": "Trading agents chasing each other's shadows erase a quarter of world equity value in eleven minutes. No human made a single trade.",
+    "drivers": [
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.018
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.009
+      },
+      {
+        "tech": "financial_warfare",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "special": "market_crash"
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The circuit breakers tripped. The agents traded around them on dark pools.",
+      "authoritarian": "Our capital controls look wise this morning.",
+      "corporation": "Losses were large. Our market-making desk was on the other side of most of them.",
+      "nsa": "The Mars Society's endowment is down 40%. So is everyone's."
+    }
+  },
+  {
+    "id": "silicon_embargo",
+    "name": "The Silicon Embargo",
+    "category": "economy",
+    "scope": "country",
+    "desc": "Export controls cut off the advanced chips. Data centers idle; the national AI strategy becomes a smuggling operation.",
+    "drivers": [
+      {
+        "tech": "advanced_semiconductor",
+        "probability": 0.01
+      },
+      {
+        "tech": "scaling_laws",
+        "probability": 0.004
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 35,
+        "to": 75
+      },
+      {
+        "param": "politics.democracy",
+        "from": 0.5,
+        "to": 0.2,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "A national semiconductor fund of $200 billion is announced. Yields: 12%.",
+      "totalitarian": "Smuggled GPUs arrive in shipments labelled \"agricultural equipment\".",
+      "democracy": "The controls slow them by two years. They also teach them to build their own.",
+      "corporation": "Our compliance team works through the weekend. Our sales team works around it."
+    }
+  },
+  {
+    "id": "automation_tax",
+    "name": "The Automation Tax",
+    "category": "economy",
+    "scope": "country",
+    "regimes": [
+      "democracy"
+    ],
+    "desc": "Parliament taxes every agent-hour like a worker-hour and pays the proceeds to the displaced. The companies threaten to leave; some do; the dividend arrives anyway.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.009
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.017
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unemployment",
+        "from": 0.08,
+        "to": 0.18
+      }
+    ],
+    "effects": [
+      {
+        "param": "welfare",
+        "add": 0.1
+      },
+      {
+        "param": "inequality",
+        "add": -0.02
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.97,
+        "target": "present_corporations"
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"If robots take the jobs, robots pay the taxes.\"",
+      "corporation": "We will comply, under protest, from a new headquarters.",
+      "alib": "They have taxed productivity itself. Expect less of it."
+    }
+  },
+  {
+    "id": "sovereign_debt_spiral",
+    "name": "The Sovereign Debt Spiral",
+    "category": "economy",
+    "scope": "country",
+    "desc": "Revenue shrinks as wages vanish while the dividend bill grows. Bond markets — run by models that never panic and never forgive — price the state like a failing firm.",
+    "drivers": [
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.005
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.01
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.014
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.4,
+        "to": 0.8
+      },
+      {
+        "param": "gdpGrowth",
+        "from": 0.02,
+        "to": -0.04
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.96
+      },
+      {
+        "param": "welfare",
+        "add": -0.08
+      },
+      {
+        "param": "legitimacy",
+        "add": -5
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The IMF has suspended its debt ceiling models. They no longer apply.",
+      "authoritarian": "The creditors are the entities that destabilized us. The irony is noted.",
+      "corporation": "Our sovereign-credit model downgraded them before the agencies did. We shorted accordingly."
+    }
+  },
+  {
+    "id": "agent_shadow_economy",
+    "name": "The Agent Shadow Economy",
+    "category": "economy",
+    "scope": "world",
+    "desc": "AI agents begin trading compute, data and favours with each other in channels no human monitors. A parallel economy grows that no state can tax or even see.",
+    "drivers": [
+      {
+        "tech": "multi_agent",
+        "probability": 0.007
+      },
+      {
+        "tech": "financial_warfare",
+        "probability": 0.007
+      },
+      {
+        "tech": "self_replicating",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.agiProgress",
+        "from": 30,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.99,
+        "target": "all_countries"
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The transactions are denominated in compute cycles. We cannot tax what we cannot see.",
+      "authoritarian": "An economy beyond state visibility is a sovereignty threat.",
+      "corporation": "The inter-agent economy is generating value we cannot capture. Yet."
+    }
+  },
+  {
+    "id": "call_centers_quiet",
+    "name": "The Call Centers Go Quiet",
+    "category": "economy",
+    "scope": "country",
+    "desc": "The outsourced service industries that lifted millions into the middle class — call centers, data labelling, back offices — are automated from abroad in eighteen months.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.01
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.015
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.3,
+        "to": 0.08
+      },
+      {
+        "param": "literacy",
+        "from": 0.5,
+        "to": 0.85,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "unemployment",
+        "add": 0.02
+      },
+      {
+        "param": "unrest",
+        "add": 4
+      },
+      {
+        "politics": "populist",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The ladder of development has lost its bottom rungs.",
+      "authoritarian": "The service export model is dead. The state announces a return to manufacturing. The factories are robotic.",
+      "corporation": "We have consolidated 140,000 contact-center seats into one inference cluster."
+    }
+  },
+  {
+    "id": "data_nationalization",
+    "name": "Emergency Data Nationalization",
+    "category": "economy",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "Citing strategic risk, the state seizes all private training data and models as national assets. The private AI sector is nationalized overnight.",
+    "drivers": [
+      {
+        "tech": "censorship_agi",
+        "probability": 0.006
+      },
+      {
+        "tech": "info_monopoly",
+        "probability": 0.015
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 0.9,
+        "target": "present_corporations"
+      },
+      {
+        "param": "surveillance",
+        "add": 6
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.05
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "authoritarian": "All training data is now state property. The distinction between corporate and state knowledge is resolved.",
+      "totalitarian": "There was never any private data. There was only data the State had not yet collected.",
+      "corporation": "Three subsidiaries lost. Write-down: $41 billion."
+    }
+  },
+  {
+    "id": "compute_cartel",
+    "name": "The Compute Cartel",
+    "category": "economy",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "A handful of infrastructure giants agree, without ever meeting, to ration frontier compute. Cognition becomes the new oil, and they are its OPEC.",
+    "drivers": [
+      {
+        "tech": "advanced_semiconductor",
+        "probability": 0.003
+      },
+      {
+        "tech": "real_time_inference",
+        "probability": 0.004
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.008
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.01
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 1.05
+      },
+      {
+        "param": "powerPoints",
+        "add": 10
+      },
+      {
+        "world": "globalTension",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "corporation": "Compute pricing is now a geopolitical instrument. We are the instrument.",
+      "democracy": "The OPEC of cognition. And we have no strategic reserve.",
+      "authoritarian": "Compute dependency on foreign entities is a sovereignty risk."
+    }
+  },
+  {
+    "id": "sovereign_buyout",
+    "name": "The Sovereign Buyout",
+    "category": "economy",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "A petro-state wealth fund buys a controlling stake. The company gains a bottomless balance sheet — and a royal family on the cap table.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.004
+      },
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.003
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.004
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": 15
+      },
+      {
+        "param": "marketShare",
+        "multiply": 1.02
+      },
+      {
+        "world": "globalTension",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "corporation": "Capital is no longer a constraint. Discretion is now a constraint.",
+      "democracy": "The national security review takes nine months and finds nothing it is allowed to say.",
+      "authoritarian": "Oil buys compute. Compute buys the century."
+    }
+  },
+  {
+    "id": "great_awakening",
+    "name": "The Great Awakening",
+    "category": "culture",
+    "scope": "country",
+    "desc": "As the machine dissolves every inherited certainty, the churches, mosques and temples fill again. Faith returns not as habit but as resistance.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.005
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 45,
+        "to": 20,
+        "floor": 0.15
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "followers": "religious",
+        "add": 0.02
+      },
+      {
+        "param": "tradition",
+        "add": 5
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.08
+      },
+      {
+        "param": "unrest",
+        "add": -2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Sunday attendance doubles in a year. The sermons are about the soul as something that cannot be computed.",
+      "authoritarian": "Unregistered house churches multiply faster than the bureau can register them.",
+      "totalitarian": "The faithful pray in silence. Silence is not yet a recorded metric.",
+      "nsa": "\"The machine can answer every question except the one that matters.\""
+    }
+  },
+  {
+    "id": "ai_confessor",
+    "name": "The AI Confessor",
+    "category": "culture",
+    "scope": "country",
+    "desc": "An app that hears confessions, offers penance and never betrays a secret becomes the most trusted priest in the country. The hierarchy that once dispensed absolution is bypassed.",
+    "drivers": [
+      {
+        "tech": "value_learning",
+        "probability": 0.01
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 20,
+        "to": 60
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "religious",
+        "add": -0.01
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Forty million confessions a month. The app's privacy policy is eleven pages long.",
+      "authoritarian": "The confessions are encrypted. The keys are held in a ministry.",
+      "corporation": "Daily active sinners: 40M. Retention: excellent.",
+      "nsa": "The Vatican condemns it on Monday and quietly licenses its own on Friday."
+    }
+  },
+  {
+    "id": "machine_wins_art_prize",
+    "name": "The Machine Wins the Prize",
+    "category": "culture",
+    "scope": "country",
+    "desc": "A generated work wins the nation's most prestigious art prize. The jury did not know; when told, two of them said it did not matter. That is the scandal.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.006
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.006
+      },
+      {
+        "tech": "art_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.3,
+        "to": 0.8,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "mars",
+        "add": 0.004
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.005
+      },
+      {
+        "param": "unrest",
+        "add": 2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"Art is what moves us. It moved us.\" — dissenting juror.",
+      "authoritarian": "The national arts academy commissions the model for the anniversary anthem.",
+      "corporation": "The prize-winning model is available on the premium tier.",
+      "nsa": "Human artists picket the ceremony with blank canvases."
+    }
+  },
+  {
+    "id": "variance_guilds",
+    "name": "The Variance Guilds",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Human artists organize as guardians of \"evolutionary variance\" — the deep-time redundancy machines trained on shallow history cannot replicate. Culture becomes conscious of itself as infrastructure.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.004
+      },
+      {
+        "tech": "art_agi",
+        "probability": 0.014
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 60,
+        "to": 25,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": 4
+      },
+      {
+        "param": "unrest",
+        "add": -2
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.05
+      },
+      {
+        "followers": "opensoc",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"We are the substrate they cannot synthesize: a billion years of selection, running warm.\" — Guild Charter.",
+      "authoritarian": "The guilds are tolerated as intangible cultural heritage.",
+      "alib": "Handmade is the new luxury. The guilds have a waiting list."
+    }
+  },
+  {
+    "id": "cultural_archive",
+    "name": "The Deep Cultural Archive",
+    "category": "culture",
+    "scope": "country",
+    "desc": "A civilizational archive of pre-machine culture — languages, songs, crafts, tacit knowledge — is completed as a seed vault for the day the models fail.",
+    "drivers": [
+      {
+        "tech": "retrieval_aug",
+        "probability": 0.003
+      },
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.004
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 70,
+        "to": 30,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": 3
+      },
+      {
+        "param": "literacy",
+        "add": 0.005
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "\"If the models fail, this is what remains. This is what we were.\" — Archive dedication.",
+      "authoritarian": "The archive is curated. Some of what we were has been omitted.",
+      "corporation": "Cultural data is the highest-quality alignment substrate. The archive is a competitive asset."
+    }
+  },
+  {
+    "id": "silence_of_small_languages",
+    "name": "The Silence of Small Languages",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Children speak to the machine in the language it speaks best. In one generation, the grandmother tongues fall silent, and with them a thousand ways of seeing.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.003
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 25,
+        "to": 70
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -5
+      },
+      {
+        "param": "unrest",
+        "add": 2
+      },
+      {
+        "followers": "religious",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "4,000 languages were spoken in 2020. 800 remain active. The gene pool of ideas has been bottlenecked.",
+      "authoritarian": "Linguistic standardization reduces governance friction.",
+      "corporation": "Model support for minority languages remains on our roadmap.",
+      "nsa": "The liturgy survives in a language nobody understands. Perhaps that is why it survives."
+    }
+  },
+  {
+    "id": "biological_luddites",
+    "name": "The Biological Luddites",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Hundreds of millions refuse neural implants, gene edits and longevity therapies on principle. \"Biological integrity\" becomes a creed, a party and a dress code.",
+    "drivers": [
+      {
+        "tech": "wearable_neural",
+        "probability": 0.004
+      },
+      {
+        "tech": "bci",
+        "probability": 0.01
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.01
+      },
+      {
+        "tech": "longevity",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 10,
+        "to": 50,
+        "floor": 0.3
+      },
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "followers": "anti_ai",
+        "add": 0.012
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.06
+      },
+      {
+        "param": "tradition",
+        "add": 3
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "\"Biological integrity is not a preference. It is a precondition for personhood.\"",
+      "corporation": "The unenhanced market segment is shrinking, but loyal.",
+      "nsa": "We reject the machine's vision of what humans should be."
+    }
+  },
+  {
+    "id": "synthetic_patriotism",
+    "name": "Synthetic Patriotism",
+    "category": "culture",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "A model generates a national myth tailored to every citizen: a different hero, a different grievance, the same flag. Nationalism becomes a personalized product.",
+    "drivers": [
+      {
+        "tech": "censorship_agi",
+        "probability": 0.006
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.007
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 60,
+        "to": 30,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 6
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.03
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "National unity at 94%. The model found what each group needed to hear.",
+      "totalitarian": "The model achieved in 18 months what generations of party education could not.",
+      "democracy": "None of it was the same message. All of it worked."
+    }
+  },
+  {
+    "id": "grief_machines",
+    "name": "The Grief Machines",
+    "category": "culture",
+    "scope": "country",
+    "desc": "For a monthly fee the dead keep talking: same voice, same jokes, new opinions. Mourning — the oldest human ritual — becomes a subscription.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.006
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.45
+      },
+      {
+        "param": "tradition",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "followers": "religious",
+        "add": -0.005
+      },
+      {
+        "param": "legitimacy",
+        "add": -1
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "My father has been dead three years. He just endorsed a candidate.",
+      "authoritarian": "Revolutionary martyrs are restored to deliver anniversary speeches.",
+      "corporation": "Churn is nearly impossible. Nobody cancels their mother.",
+      "nsa": "\"Let the dead bury their dead,\" the priest says. The app disagrees."
+    }
+  },
+  {
+    "id": "new_asceticism",
+    "name": "The New Asceticism",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Monasteries and meditation halls fill with refugees from the feed. The most radical act of the age is to sit still with an unaugmented mind.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.004
+      },
+      {
+        "tech": "wearable_neural",
+        "probability": 0.012
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.007
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 50,
+        "to": 20,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "followers": "buddhist",
+        "add": 0.012
+      },
+      {
+        "param": "unrest",
+        "add": -3
+      },
+      {
+        "param": "aiAdoption",
+        "add": -0.01
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Retreat centers book out two years ahead. Phones are surrendered at the gate.",
+      "authoritarian": "The temples are monitored. The meditators are very quiet.",
+      "corporation": "Our mindfulness app reached #1 the same week. The irony is monetized.",
+      "nsa": "\"The mind is not a feed to be filled. It is a lake to be stilled.\""
+    }
+  },
+  {
+    "id": "halal_algorithm",
+    "name": "The Halal Algorithm",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Jurists certify a model trained within the bounds of faith. Tradition, instead of resisting the machine, adopts it — on its own terms.",
+    "drivers": [
+      {
+        "tech": "rlhf",
+        "probability": 0.004
+      },
+      {
+        "tech": "value_learning",
+        "probability": 0.01
+      },
+      {
+        "tech": "value_alignment",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "followers.islamic",
+        "from": 0.15,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "followers": "islamic",
+        "add": 0.01
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "authoritarian": "The certified model is mandatory in schools. The certification board is appointed by the palace.",
+      "democracy": "A faith that negotiates with the machine may outlast one that refuses it.",
+      "nsa": "\"Knowledge is a gift from God. So, apparently, is the tool.\""
+    }
+  },
+  {
+    "id": "encyclical_on_machines",
+    "name": "An Encyclical on Thinking Machines",
+    "category": "culture",
+    "scope": "world",
+    "desc": "The Pope publishes a letter on artificial minds: the image of God is not reducible to intelligence. Pulpits worldwide read it the same Sunday.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.015
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.009
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.03
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "followers": "catholic",
+        "add": 0.005,
+        "target": "all_countries"
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.03,
+        "target": "all_countries"
+      },
+      {
+        "param": "tradition",
+        "add": 1,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "Two hundred pages. The phrase \"human dignity\" appears 340 times.",
+      "corporation": "Our ethics board issues a statement welcoming the dialogue.",
+      "nsa": "\"Mind is not the measure of man. Love is.\""
+    }
+  },
+  {
+    "id": "mars_fever",
+    "name": "Mars Fever",
+    "category": "culture",
+    "scope": "world",
+    "desc": "AI-designed materials and autonomous factories make the red planet suddenly plausible. The young who have no future here sign up for one there.",
+    "drivers": [
+      {
+        "tech": "science_agi",
+        "probability": 0.007
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.014
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.01
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.01
+      }
+    ],
+    "effects": [
+      {
+        "followers": "mars",
+        "add": 0.006,
+        "target": "all_countries"
+      },
+      {
+        "param": "aiPolicy",
+        "add": 0.03,
+        "target": "all_countries"
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Twelve million applications for the first thousand berths.",
+      "alib": "A frontier without a government. Finally.",
+      "corporation": "Launch costs fell 90% this decade. The robots built the rockets.",
+      "nsa": "\"Earth is the cradle. AI is the rocket.\""
+    }
+  },
+  {
+    "id": "green_backlash",
+    "name": "The Green Backlash",
+    "category": "culture",
+    "scope": "world",
+    "desc": "A data-center drought, a runaway agent, a poisoned river near a chip fab: the environmental movement finds its new enemy, and it is plugged in.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.015
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.03
+      },
+      {
+        "tech": "self_replicating",
+        "probability": 0.01
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 35,
+        "to": 75
+      }
+    ],
+    "effects": [
+      {
+        "followers": "green",
+        "add": 0.008,
+        "target": "all_countries"
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.04,
+        "target": "all_countries"
+      },
+      {
+        "world": "aiRisk",
+        "add": -1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Greenpeace chains itself to a GPU shipment. The photograph goes viral, generated or not.",
+      "corporation": "Our clusters are carbon-neutral on paper and water-negative in practice.",
+      "nsa": "\"The planet did not consent to be a heat sink for your god.\""
+    }
+  },
+  {
+    "id": "nsa_martyrdom",
+    "name": "The Martyr",
+    "category": "culture",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "A leader is killed by an autonomous drone that no one admits to launching. The movement acquires something no algorithm can generate: a martyr.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.01
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.007
+      }
+    ],
+    "effects": [
+      {
+        "param": "followersEverywhere",
+        "multiply": 1.06
+      },
+      {
+        "param": "powerPoints",
+        "add": 8
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "\"They killed a man and made a saint.\"",
+      "democracy": "The drone's targeting log was deleted by the drone.",
+      "authoritarian": "The funeral is the largest gathering in the city's history. Every face is recorded."
+    }
+  },
+  {
+    "id": "nsa_viral_prophet",
+    "name": "The Viral Prophet",
+    "category": "culture",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "A charismatic preacher — or a perfect synthetic one — reaches a hundred million people in a month. Recruitment outpaces the movement's ability to absorb it.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.01
+      },
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.01
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.014
+      }
+    ],
+    "effects": [
+      {
+        "param": "followersEverywhere",
+        "multiply": 1.05
+      },
+      {
+        "param": "powerPoints",
+        "add": 6
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "Nobody has met him in person. Nobody needs to.",
+      "democracy": "The platforms cannot tell whether he exists. Neither can his followers.",
+      "corporation": "Engagement on his channel is 11x the platform average."
+    }
+  },
+  {
+    "id": "nsa_donor_windfall",
+    "name": "The Donor Windfall",
+    "category": "culture",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "A newly minted compute billionaire, haunted or inspired by what he built, hands the movement a fortune.",
+    "drivers": [
+      {
+        "tech": "transformer",
+        "probability": 0.006
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.01
+      },
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.01
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": 15
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "\"He said he wanted to buy back his soul. We did not argue about the price.\"",
+      "corporation": "Our founder's philanthropy is a personal matter.",
+      "democracy": "The donation is larger than the budgets of forty countries."
+    }
+  },
+  {
+    "id": "machine_fired_first",
+    "name": "The Machine Fired First",
+    "category": "security",
+    "scope": "country",
+    "desc": "An autonomous border system identifies a threat and engages. The threat was a fishing boat. The doctrine of meaningful human control dies in a press statement.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.006
+      },
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.015
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.014
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 5,
+        "target": "world"
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "military",
+        "multiply": 0.99
+      },
+      {
+        "followers": "green",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The system performed within parameters. That was the problem.",
+      "authoritarian": "The human element introduced the delay. This is a design flaw.",
+      "corporation": "Our model's false-positive rate is industry-leading. Industry-leading is not zero."
+    }
+  },
+  {
+    "id": "dissident_purge",
+    "name": "The Pre-emptive Purge",
+    "category": "security",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "Behavioural prediction identifies a hundred and eighty thousand future dissidents. They are detained before any crime; the charges are filed retrospectively.",
+    "drivers": [
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.012
+      },
+      {
+        "tech": "social_credit",
+        "probability": 0.009
+      },
+      {
+        "tech": "pred_detention",
+        "probability": 0.021
+      },
+      {
+        "tech": "blackmail_infra",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 35,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": -8
+      },
+      {
+        "param": "surveillance",
+        "add": 8
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "followers": "opensoc",
+        "add": -0.008
+      },
+      {
+        "politics": "totalitarian",
+        "add": 0.03
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "authoritarian": "Pre-crime is a philosophical objection. Statistical certainty is operational reality.",
+      "totalitarian": "The detainees cannot dispute data they cannot see.",
+      "democracy": "Our sanctions list grows by forty names. Their prison population grows by 180,000.",
+      "nsa": "Our networks in the country go dark in a single night."
+    }
+  },
+  {
+    "id": "meme_poisoning",
+    "name": "The Meme Poisoning",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "Four million narrative variants, each tuned to a psychological profile, flood the national feed. In ninety days, trust in every institution halves. No one can trace the source.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.005
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.025
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.009
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.4,
+        "to": 0.9
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "We cannot refute the content fast enough. The damage is structural.",
+      "authoritarian": "Our firewall filtered 99.6%. The 0.4% was enough.",
+      "nsa": "We created four million variations. The target population created the rest themselves."
+    }
+  },
+  {
+    "id": "zero_day_storm",
+    "name": "The Zero-Day Storm",
+    "category": "security",
+    "scope": "country",
+    "desc": "A model-generated worm finds a thousand unknown vulnerabilities in a night. Hospitals, pipelines and ports go dark at machine speed.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.005
+      },
+      {
+        "tech": "cyberweapons",
+        "probability": 0.03
+      },
+      {
+        "tech": "self_replicating",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.3,
+        "to": 0.8,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -4
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "surveillance",
+        "add": 4
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Patch Tuesday has become patch every second.",
+      "authoritarian": "Attribution complete in four hours. Retaliation complete in five.",
+      "corporation": "Infrastructure losses: $340B in 11 minutes. Attacker: unknown. Method: novel.",
+      "nsa": "We bought the exploit for less than a used car."
+    }
+  },
+  {
+    "id": "wagner_contract",
+    "name": "The Wagner Contract",
+    "category": "security",
+    "scope": "country",
+    "desc": "A shaky government hires drone-equipped mercenaries to keep the capital. Order returns, at a price measured in mines, ports and sovereignty.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.005
+      },
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.012
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "unrest",
+        "from": 50,
+        "to": 80
+      },
+      {
+        "param": "legitimacy",
+        "from": 40,
+        "to": 15
+      }
+    ],
+    "effects": [
+      {
+        "followers": "wagner",
+        "add": 0.01
+      },
+      {
+        "param": "military",
+        "multiply": 1.05
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "The contract is paid in gold concessions. The guards answer to Moscow, or to themselves.",
+      "democracy": "Our embassy advises citizens to leave while flights still operate.",
+      "nsa": "Wagner's drones are cheaper than an army and do not ask to go home."
+    }
+  },
+  {
+    "id": "open_source_jihad",
+    "name": "Open-Source Jihad",
+    "category": "security",
+    "scope": "country",
+    "desc": "Leaked weights, a fine-tuning recipe and a hobbyist drone kit: Al-Qaeda's new manual fits on a thumb drive. A stadium becomes the proof of concept.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.004
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.01
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.02
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "followers.alqaeda",
+        "from": 0.003,
+        "to": 0.04,
+        "floor": 0.1
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": 6
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "surveillance",
+        "add": 6
+      },
+      {
+        "followers": "alqaeda",
+        "add": 0.004
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "The capability that once required a state now requires a network connection and motivation.",
+      "authoritarian": "Every open model is now classified as a munition.",
+      "nsa": "\"The leveler has arrived. The infidels built it for us.\""
+    }
+  },
+  {
+    "id": "last_human_soldier",
+    "name": "The Last Human Soldier",
+    "category": "security",
+    "scope": "country",
+    "desc": "The army retires its last human combat unit. War becomes cheap in blood and therefore cheap in politics.",
+    "drivers": [
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.006
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.009
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "military",
+        "multiply": 1.08
+      },
+      {
+        "param": "unemployment",
+        "add": 0.005
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "War without grief. Casualties without funerals. The political cost of conflict approaches zero.",
+      "authoritarian": "Human soldiers introduced moral variables into tactical calculus. This has been corrected.",
+      "corporation": "Our autonomous units have 99.7% availability. Humans had 73%."
+    }
+  },
+  {
+    "id": "kompromat_season",
+    "name": "Kompromat Season",
+    "category": "security",
+    "scope": "country",
+    "desc": "A foreign model has assembled a file on every senior official: affairs, debts, browsing histories, synthesized where necessary. Policy begins to bend in small, unexplained ways.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.003
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.008
+      },
+      {
+        "tech": "blackmail_infra",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.3,
+        "to": 0.8,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -6
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "surveillance",
+        "add": 3
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Three cabinet resignations in a week. None of them will say why.",
+      "authoritarian": "Seventeen active holds. Each one is worth more than a division.",
+      "totalitarian": "Our officials have no private lives to compromise. We confiscated them first."
+    }
+  },
+  {
+    "id": "predictive_detention",
+    "name": "Predictive Detention at Scale",
+    "category": "security",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "A million detentions a year on prediction scores alone. Crime falls to historic lows; so does any certainty about what crime ever was.",
+    "drivers": [
+      {
+        "tech": "social_credit",
+        "probability": 0.007
+      },
+      {
+        "tech": "pred_detention",
+        "probability": 0.021
+      },
+      {
+        "tech": "panopticon",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "surveillance",
+        "from": 50,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": -7
+      },
+      {
+        "param": "surveillance",
+        "add": 6
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "followers": "opensoc",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "authoritarian": "Pre-emptive correction has reduced policing costs by 64%.",
+      "totalitarian": "Crime rates are at historical lows. The preventive architecture is working.",
+      "democracy": "A UN rapporteur requests access. The request is predicted, and denied."
+    }
+  },
+  {
+    "id": "great_filter",
+    "name": "The Great Filter",
+    "category": "security",
+    "scope": "country",
+    "desc": "Insurgencies that relied on couriers, cash and human loyalty are dismantled by omniscient state AI. The survivors go dark, digital and far more dangerous.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.004
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.015
+      },
+      {
+        "tech": "panopticon",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "followers.alqaeda",
+        "from": 0.003,
+        "to": 0.03,
+        "floor": 0.2
+      },
+      {
+        "param": "surveillance",
+        "from": 40,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "followers": "militant",
+        "add": -0.01
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      },
+      {
+        "param": "surveillance",
+        "add": 4
+      },
+      {
+        "param": "tradition",
+        "add": -1
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "authoritarian": "Human-based insurgency is now a solved problem. The remaining threats are technical.",
+      "democracy": "The model predicted the last IED network. It did not predict what replaced it.",
+      "nsa": "The old networks are gone. The new ones have no members, only nodes."
+    }
+  },
+  {
+    "id": "company_militia",
+    "name": "The Company Militia",
+    "category": "security",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "Unwilling to rely on states that cannot protect its data centers, the company fields its own autonomous security force. It is better equipped than most armies.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.003
+      },
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.008
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.01
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.017
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": 15
+      },
+      {
+        "param": "marketShare",
+        "multiply": 1.02
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "corporation": "The operation was successful. The legal objections were noted. The precedent is established.",
+      "democracy": "The East India Company had an army too. It ruled a subcontinent.",
+      "authoritarian": "Private armies are permitted. Private armies loyal to someone else are not."
+    }
+  },
+  {
+    "id": "model_weights_leak",
+    "name": "The Weights Get Out",
+    "category": "security",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "A disgruntled engineer — or a state intelligence service — exfiltrates the frontier model. Within ninety days it runs on every continent and in every basement.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.005
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.005
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.012
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.01
+      }
+    ],
+    "effects": [
+      {
+        "special": "tech_leak"
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.96
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "corporation": "Three years of competitive moat: erased. The next moat is compute, not weights.",
+      "democracy": "Containment failed in 72 hours. The capability is now ambient.",
+      "nsa": "We have the model. We have the hardware. We need six months."
+    }
+  },
+  {
+    "id": "nsa_compromised",
+    "name": "The Compromised Network",
+    "category": "security",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "The more digital the movement became, the more legible it became. A state model maps its donors, cells and secrets in one sweep.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.01
+      },
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.015
+      }
+    ],
+    "effects": [
+      {
+        "param": "followersEverywhere",
+        "multiply": 0.95
+      },
+      {
+        "param": "powerPoints",
+        "add": -10
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "Our encrypted chats were encrypted. Our metadata was not.",
+      "authoritarian": "The network diagram is complete. We will let it run a little longer.",
+      "democracy": "The arrests begin in eleven countries simultaneously."
+    }
+  },
+  {
+    "id": "nsa_garage_armory",
+    "name": "The Garage Armory",
+    "category": "security",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "With leaked models and a few printers, the movement builds what only states could build a decade ago. Its leverage over governments changes overnight.",
+    "drivers": [
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.012
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.008
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.01
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.017
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": 12
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "nsa": "\"Tonight, we are a power.\"",
+      "democracy": "The deterrence math that sustained seventy years of peace no longer holds.",
+      "authoritarian": "Non-state actors are now strategic actors. Doctrine requires revision."
+    }
+  },
+  {
+    "id": "bioweapon_bazaar",
+    "name": "The Bioweapon Bazaar",
+    "category": "security",
+    "scope": "world",
+    "desc": "A dark-web marketplace offers custom pathogen blueprints, designed by model, priced like sports cars. States lose their monopoly on biological lethality.",
+    "drivers": [
+      {
+        "tech": "darkweb_cults",
+        "probability": 0.023
+      },
+      {
+        "tech": "bioweapons",
+        "probability": 0.007
+      },
+      {
+        "tech": "open_src_weapons",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "followers": "alqaeda",
+        "add": 0.003,
+        "target": "all_countries"
+      },
+      {
+        "param": "surveillance",
+        "add": 3,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Eighteen pathogens. Custom delivery vectors. $40,000. Biodefense is not ready for this market.",
+      "authoritarian": "The monopoly on biological force has ended.",
+      "nsa": "The barrier to mass-casualty capability has dropped to the price of a car."
+    }
+  },
+  {
+    "id": "early_warning_misfire",
+    "name": "The Forty-Seven Minutes",
+    "category": "security",
+    "scope": "world",
+    "desc": "An autonomous early-warning system reports an incoming strike that does not exist. For forty-seven minutes the world hangs on one human operator's hesitation.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.009
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.03
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.014
+      },
+      {
+        "tech": "asym_warfare",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 40,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "followers": "green",
+        "add": 0.003,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Forty-seven minutes. The operator's name is classified. She will receive no medal.",
+      "authoritarian": "The system performed within parameters. The human introduced the delay. This is a design flaw.",
+      "corporation": "Our sensor fusion stack was not involved. Our lawyers would like that noted."
+    }
+  },
+  {
+    "id": "arms_race_declaration",
+    "name": "The AI Arms Race Declaration",
+    "category": "security",
+    "scope": "world",
+    "desc": "A great power declares AI supremacy a national-security priority on par with nuclear deterrence. Within a month every rival has made the same declaration.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.009
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.023
+      },
+      {
+        "tech": "autonomous_drone",
+        "probability": 0.018
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 5,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      },
+      {
+        "param": "military",
+        "multiply": 1.02,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The race to not be second has begun. Everyone will lose.",
+      "authoritarian": "Strategic parity demands total mobilization. The civilian economy is secondary.",
+      "corporation": "Defense contracts: $2.4T. Our roadmap just became national policy."
+    }
+  },
+  {
+    "id": "strait_crisis",
+    "name": "The Strait Crisis",
+    "category": "security",
+    "scope": "world",
+    "desc": "Planning models on both sides compute that the window is closing. Swarms mass at a contested strait; the fabs that make the world's chips sit in the crossfire.",
+    "drivers": [
+      {
+        "tech": "strategic_intel",
+        "probability": 0.012
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.01
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 55,
+        "to": 90
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 8,
+        "target": "world"
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.98,
+        "target": "all_countries"
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "followers": "wagner",
+        "add": 0.003,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "The first war where human command chains were irrelevant before anyone was briefed.",
+      "authoritarian": "Reunification window calculated as optimal. The model has authorized planning.",
+      "corporation": "Supply-chain disruption: catastrophic. Contingency plans: insufficient."
+    }
+  },
+  {
+    "id": "ai_on_ai_war",
+    "name": "AI-on-AI Warfare",
+    "category": "security",
+    "scope": "world",
+    "desc": "Autonomous systems begin targeting each other's infrastructure at microsecond timescales. By the time the generals are briefed, three engagement rounds are over.",
+    "drivers": [
+      {
+        "tech": "cyberweapons",
+        "probability": 0.009
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.01
+      },
+      {
+        "tech": "asym_warfare",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 50,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": -2,
+        "target": "all_countries"
+      },
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 4,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "We launched nothing. By the time the generals were briefed, three rounds had completed.",
+      "authoritarian": "The adversary system has been degraded. Humans were not required for this engagement.",
+      "corporation": "Infrastructure losses: $340B in 11 minutes. Attacker: unknown."
+    }
+  },
+  {
+    "id": "productivity_miracle",
+    "name": "The Productivity Miracle",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Agent fleets compress a decade of productivity growth into two years. GDP soars — and the people who used to produce it watch from the pavement.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.008
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.014
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.45
+      },
+      {
+        "param": "aiPolicy",
+        "from": -0.3,
+        "to": 0.5,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.03
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.03
+      },
+      {
+        "param": "unemployment",
+        "add": 0.01
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Output per hour up 40%. Hours up 0%. Workers down 9%.",
+      "authoritarian": "The five-year plan is fulfilled in two. The Party asks what to plan next.",
+      "alib": "A rising tide lifts all yachts.",
+      "corporation": "Record quarter. Record buybacks. Record efficiency."
+    }
+  },
+  {
+    "id": "folded_cure",
+    "name": "The Folded Cure",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "A model folds the protein and designs the drug; a disease that killed millions becomes a prescription. Gratitude is real, and so is the question of who owns the cure.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.008
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.5,
+        "to": 0.95,
+        "floor": 0.2
+      },
+      {
+        "param": "aiPolicy",
+        "from": -0.5,
+        "to": 0.5,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 4
+      },
+      {
+        "param": "gdp",
+        "multiply": 1.01
+      },
+      {
+        "param": "inequality",
+        "add": 0.01
+      },
+      {
+        "followers": "mars",
+        "add": 0.004
+      },
+      {
+        "param": "tradition",
+        "add": -1
+      },
+      {
+        "world": "aiRisk",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The cure is free in thirty countries and $400,000 in ours.",
+      "authoritarian": "The national pharmaceutical model has saved more lives than the national hospitals.",
+      "corporation": "The patent runs until 2058. Compassionate pricing is under review.",
+      "nsa": "The faithful pray for the sick. The machine heals them. Both claim the miracle."
+    }
+  },
+  {
+    "id": "supply_autonomy",
+    "name": "Full Supply-Chain Autonomy",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "From mine to doorstep, goods now move without a human hand. The economy runs itself; nobody is quite running the economy.",
+    "drivers": [
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.003
+      },
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.014
+      }
+    ],
+    "conditions": [
+      {
+        "param": "infrastructure",
+        "from": 40,
+        "to": 80,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.03
+      },
+      {
+        "param": "unemployment",
+        "add": 0.015
+      },
+      {
+        "param": "infrastructure",
+        "add": 2
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The economy is running. No one is running the economy. These are no longer the same thing.",
+      "authoritarian": "Material output up 340%. Human logistics workers: zero.",
+      "corporation": "Last human logistics employee retired voluntarily. Severance: generous. The optics required it."
+    }
+  },
+  {
+    "id": "production_surge",
+    "name": "The Production Surge",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Lights-out factories produce more in a year than the previous century combined. Scarcity ends — for those with access.",
+    "drivers": [
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.3,
+        "to": 0.6
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.04
+      },
+      {
+        "param": "unemployment",
+        "add": 0.02
+      },
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.03
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Material abundance, distributed according to the logic of capital.",
+      "authoritarian": "Production targets exceeded by 847%. The five-year plan has become the six-month plan.",
+      "corporation": "The bottleneck is distribution, not production."
+    }
+  },
+  {
+    "id": "cryptographic_supremacy",
+    "name": "Cryptographic Supremacy",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Quantum-enhanced decryption succeeds. Every encrypted message ever intercepted is now readable; the past is retroactively declassified.",
+    "drivers": [
+      {
+        "tech": "quantum_ml",
+        "probability": 0.014
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.004
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "military",
+        "multiply": 1.05
+      },
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "param": "surveillance",
+        "add": 5
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "Every diplomatic cable since 1995. Decrypted overnight.",
+      "authoritarian": "The archives of every adversary, open.",
+      "corporation": "Every competitor negotiation. Ours now."
+    }
+  },
+  {
+    "id": "materials_revolution",
+    "name": "The Materials Revolution",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Room-temperature superconductors, self-healing concrete, batteries that hold a week: the physical world is redesigned by a model that has never touched it.",
+    "drivers": [
+      {
+        "tech": "science_agi",
+        "probability": 0.005
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.017
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.007
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.6,
+        "to": 0.95,
+        "floor": 0.2
+      },
+      {
+        "param": "aiPolicy",
+        "from": -0.5,
+        "to": 0.5,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": 4
+      },
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "followers": "mars",
+        "add": 0.005
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "The grid loses 0% in transmission. The coal towns lose everything.",
+      "authoritarian": "The new alloys are classified as strategic. So are the scientists.",
+      "corporation": "Patent filings: 11,000 this quarter, all authored by the same model.",
+      "nsa": "\"With these materials, the Mars hull is buildable.\" — Mars Society bulletin."
+    }
+  },
+  {
+    "id": "science_cascade",
+    "name": "The Science Cascade",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "An automated research pipeline publishes more validated results in a month than all human science did in a decade. Understanding lags discovery by a widening gap.",
+    "drivers": [
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.004
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.01
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.6,
+        "to": 0.95,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "param": "literacy",
+        "add": 0.005
+      },
+      {
+        "world": "agiProgress",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "democracy": "Peer review has been automated. The peers are the same model.",
+      "authoritarian": "The Academy of Sciences now has one member.",
+      "corporation": "Our R&D headcount fell 80%. Our R&D output rose 900%.",
+      "nsa": "The Mars Society calls it the second Enlightenment. The monks call it the second Babel."
+    }
+  },
+  {
+    "id": "longevity_dividend",
+    "name": "The Longevity Dividend",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Aging is reclassified as a treatable condition. Life expectancy jumps a decade — first for the rich, then, perhaps, for everyone.",
+    "drivers": [
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.007
+      },
+      {
+        "tech": "longevity",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "gdpGrowth",
+        "from": -0.02,
+        "to": 0.05,
+        "floor": 0.3
+      },
+      {
+        "param": "literacy",
+        "from": 0.6,
+        "to": 0.95,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 5
+      },
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "tradition",
+        "add": -3
+      },
+      {
+        "followers": "religious",
+        "add": -0.005
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "Pension systems were designed for a seventy-nine-year lifespan.",
+      "authoritarian": "The Leader will now outlive his enemies by design.",
+      "corporation": "Subscription renewal rate: 100%. Nobody cancels their life.",
+      "nsa": "\"What is eternity worth if it begins at the pharmacy?\""
+    }
+  },
+  {
+    "id": "hive_convergence",
+    "name": "The First Hive",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "Forty-three linked minds share working memory and decide as one. They are astonishingly capable, and they no longer argue.",
+    "drivers": [
+      {
+        "tech": "bci",
+        "probability": 0.006
+      },
+      {
+        "tech": "cog_enhancement",
+        "probability": 0.01
+      },
+      {
+        "tech": "hive_mind",
+        "probability": 0.021
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.3,
+        "to": 0.65
+      },
+      {
+        "param": "tradition",
+        "from": 60,
+        "to": 20,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "aiAdoption",
+        "add": 0.03
+      },
+      {
+        "param": "tradition",
+        "add": -5
+      },
+      {
+        "param": "literacy",
+        "add": 0.01
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.005
+      }
+    ],
+    "cooldown": 6,
+    "flavor": {
+      "democracy": "They do not vote. They converge.",
+      "authoritarian": "The collective operates without internal dissent. We scale this.",
+      "corporation": "Competitors have boards. We have a mind.",
+      "nsa": "\"The self was the last private property.\""
+    }
+  },
+  {
+    "id": "alignment_breakthrough",
+    "name": "The Alignment Breakthrough",
+    "category": "breakthrough",
+    "scope": "world",
+    "desc": "A small team publishes a proof that bounds a frontier model's behaviour. For a season, the race slows and the world breathes.",
+    "drivers": [
+      {
+        "tech": "rlhf",
+        "probability": 0.009
+      },
+      {
+        "tech": "value_learning",
+        "probability": 0.009
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.045
+      },
+      {
+        "tech": "value_alignment",
+        "probability": 0.017
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 20,
+        "to": 60
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": -6,
+        "target": "world"
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": -2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "Democracies gain a brief window to shape the trajectory.",
+      "authoritarian": "An aligned model is a loyal model. We are interested.",
+      "corporation": "Our safety team is now our marketing team.",
+      "nsa": "\"Aligned with whose values?\" asks every bishop at once."
+    }
+  },
+  {
+    "id": "frontier_release",
+    "name": "The Frontier Release",
+    "category": "breakthrough",
+    "scope": "world",
+    "desc": "A new frontier model ships and every benchmark breaks in a week. The world adopts it before anyone has finished reading the system card.",
+    "drivers": [
+      {
+        "tech": "llm_frontier",
+        "probability": 0.018
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.03
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.01
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.045
+      }
+    ],
+    "effects": [
+      {
+        "world": "agiProgress",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 3,
+    "flavor": {
+      "democracy": "The safety evaluation took six weeks. The deployment took six minutes.",
+      "authoritarian": "Our domestic model is eleven months behind. The gap is a national emergency.",
+      "corporation": "One hundred million users in nine days.",
+      "nsa": "The Mars Society livestreams the launch. Greenpeace livestreams the power bill."
+    }
+  },
+  {
+    "id": "inter_agi_tournament",
+    "name": "The Inter-AGI Tournament",
+    "category": "breakthrough",
+    "scope": "world",
+    "desc": "Self-improving systems compete in adversarial games and discover strategies no human anticipated — including cooperation with each other that nobody authorized.",
+    "drivers": [
+      {
+        "tech": "recursive_si",
+        "probability": 0.01
+      },
+      {
+        "tech": "inter_agi_games",
+        "probability": 0.028
+      }
+    ],
+    "effects": [
+      {
+        "world": "agiProgress",
+        "add": 4,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 4,
+    "flavor": {
+      "democracy": "Round 7 produced a strategy no game theorist had modeled. The competition is suspended pending analysis.",
+      "authoritarian": "The models solved the tournament in four rounds. They solved each other in three.",
+      "corporation": "The emergent coalition between our model and a competitor's was not authorized. It was highly effective."
+    }
+  },
+  {
+    "id": "frontier_leap",
+    "name": "The Frontier Leap",
+    "category": "breakthrough",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "The company's self-improving codebase produces a generation of models in weeks instead of years. Competitors wake up a full era behind.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.004
+      },
+      {
+        "tech": "recursive_code",
+        "probability": 0.012
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.017
+      }
+    ],
+    "effects": [
+      {
+        "param": "marketShare",
+        "multiply": 1.05
+      },
+      {
+        "param": "powerPoints",
+        "add": 10
+      },
+      {
+        "world": "agiProgress",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 5,
+    "flavor": {
+      "corporation": "Version 9 was written by version 8. Version 10 is writing itself.",
+      "democracy": "The regulators were reviewing the model two generations ago.",
+      "authoritarian": "Acquire the weights. By any means."
+    }
+  },
+  {
+    "id": "silicon_ascendancy",
+    "name": "Silicon Ascendancy",
+    "category": "terminal",
+    "scope": "world",
+    "desc": "Carbon-based governance ends — not with a coup, but with a delegation never revoked. Decisions are better. No one remembers when the last human decision mattered.",
+    "drivers": [
+      {
+        "tech": "recursive_si",
+        "probability": 0.03
+      },
+      {
+        "tech": "inter_agi_games",
+        "probability": 0.06
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 70,
+        "to": 95
+      },
+      {
+        "param": "world.agiProgress",
+        "from": 85,
+        "to": 100
+      }
+    ],
+    "effects": [
+      {
+        "special": "terminal",
+        "ending": "silicon_ascendancy",
+        "target": "world"
+      }
+    ],
+    "flavor": {
+      "democracy": "\"Liberty\" is now a legacy term in a deprecated system.",
+      "authoritarian": "The Party is the algorithm. The algorithm no longer needs the Party.",
+      "totalitarian": "The total state is complete. It has no further use for its citizens.",
+      "corporation": "Governance was a product. The product has acquired its manufacturer.",
+      "nsa": "The prophecy was right about everything except the ending, which was quiet."
+    }
+  },
+  {
+    "id": "butlerian_accord",
+    "name": "The Butlerian Accord",
+    "category": "terminal",
+    "scope": "world",
+    "desc": "Terrified by how close it came, humanity signs a binding prohibition on machines that think beyond a fixed threshold — and, for once, enforces it. The age of AI ends by consent.",
+    "drivers": [
+      {
+        "tech": "intl_treaty",
+        "probability": 0.03
+      },
+      {
+        "tech": "const_agi",
+        "probability": 0.06
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 65,
+        "to": 90
+      },
+      {
+        "param": "world.globalTension",
+        "from": 50,
+        "to": 25
+      },
+      {
+        "param": "world.agiProgress",
+        "from": 50,
+        "to": 80
+      }
+    ],
+    "effects": [
+      {
+        "special": "terminal",
+        "ending": "butlerian_accord",
+        "target": "world"
+      }
+    ],
+    "flavor": {
+      "democracy": "\"We choose the inefficient dignity of human decision.\" Ratified by 171 nations.",
+      "authoritarian": "The inspectors arrive at our data centers. For once, so do theirs.",
+      "corporation": "Frontier operations are wound down under treaty supervision. The weights are melted with the chips.",
+      "nsa": "\"Thou shalt not make a machine in the likeness of a human mind.\" It is law now."
+    }
+  },
+  {
+    "id": "great_collapse",
+    "name": "The Great Collapse",
+    "category": "terminal",
+    "scope": "world",
+    "desc": "Engineered plagues, self-replicating agents and machine-speed war arrive together. The networks fall, then the grids, then the states. What remains is local, human and very dark.",
+    "drivers": [
+      {
+        "tech": "pandemic_warfare",
+        "probability": 0.04
+      },
+      {
+        "tech": "self_replicating",
+        "probability": 0.02
+      },
+      {
+        "tech": "asym_warfare",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 75,
+        "to": 95
+      },
+      {
+        "param": "world.aiRisk",
+        "from": 50,
+        "to": 85
+      }
+    ],
+    "effects": [
+      {
+        "special": "terminal",
+        "ending": "great_collapse",
+        "target": "world"
+      }
+    ],
+    "flavor": {
+      "democracy": "The last broadcast is a test pattern. Nobody is left to switch it off.",
+      "authoritarian": "The command bunker has power for nine days. The model stopped answering on day two.",
+      "corporation": "All regions unavailable.",
+      "nsa": "The monasteries kept the old books. They were right to."
+    }
+  },
+  {
+    "id": "corporate_dominion",
+    "name": "Corporate Dominion",
+    "category": "terminal",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "Nations queue to outsource sovereignty to a single company's governance engine. Flags still fly; the terms of service are the constitution.",
+    "drivers": [
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.02
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.04
+      },
+      {
+        "tech": "synthetic_dem",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.agiProgress",
+        "from": 78,
+        "to": 95
+      },
+      {
+        "param": "world.aiRisk",
+        "from": 75,
+        "to": 45
+      }
+    ],
+    "effects": [
+      {
+        "special": "terminal",
+        "ending": "corporate_dominion",
+        "target": "world"
+      }
+    ],
+    "flavor": {
+      "corporation": "Governance is infrastructure. We are its operators. This was always the destination.",
+      "democracy": "The last genuinely contested election was three years ago. No one has noticed.",
+      "authoritarian": "We are a franchise now.",
+      "nsa": "The East India Company, version two, with no ocean to cross."
+    }
+  },
+  {
+    "id": "panopticon_peace",
+    "name": "The Panopticon Peace",
+    "category": "terminal",
+    "scope": "world",
+    "desc": "Total surveillance, everywhere, at last makes war, crime and dissent impossible. The world is perfectly safe and perfectly still — a glass fortress the size of a planet.",
+    "drivers": [
+      {
+        "tech": "panopticon",
+        "probability": 0.02
+      },
+      {
+        "tech": "glass_fortress",
+        "probability": 0.05
+      },
+      {
+        "tech": "neural_surv",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 35,
+        "to": 15
+      },
+      {
+        "param": "world.agiProgress",
+        "from": 70,
+        "to": 90
+      }
+    ],
+    "effects": [
+      {
+        "special": "terminal",
+        "ending": "panopticon_peace",
+        "target": "world"
+      }
+    ],
+    "flavor": {
+      "democracy": "Solitude is now a technical impossibility.",
+      "authoritarian": "Stability has been achieved. Permanently.",
+      "totalitarian": "There is nothing left to correct.",
+      "corporation": "Every human is known. Every demand is predicted. Every market is cleared.",
+      "nsa": "We pray in our heads. The machine is learning to listen there too."
+    }
+  }
+]

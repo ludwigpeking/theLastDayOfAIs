@@ -1,0 +1,115 @@
+// Research: output per actor, available techs, completion and diffusion.
+import { TECHS } from './techData.js';
+import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techMechanics.js';
+import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp } from './world.js';
+import { nextRandom, randomPick } from './random.js';
+
+export function polityKeyOfActor(world, actorId) {
+    const actorType = actorTypeOf(world, actorId);
+    const actor = getActor(world, actorId);
+    return polityKeyOf(actorType, actor.regime);
+}
+
+// Research points produced per turn.
+export function researchOutputOf(world, actorId) {
+    const actorType = actorTypeOf(world, actorId);
+    const actor = getActor(world, actorId);
+    const polityKey = polityKeyOf(actorType, actor.regime);
+    const techBuff = 1 + sumPolityBuff(actor.techs, polityKey, 'tech_buff') / 100;
+    if (actorType === 'state') {
+        const policyFactor = 1 + 0.3 * actor.aiPolicy;
+        const opennessFactor = 0.75 + 0.25 * actor.internetOpenness;
+        return 0.55 * Math.pow(actor.gdp, 0.8) * actor.literacy * actor.literacy * policyFactor * opennessFactor * techBuff;
+    }
+    if (actorType === 'corporation') {
+        return 0.9 * actor.researchIntensity * Math.pow(Math.max(1, corporationFootprint(world, actor)), 0.8) * techBuff;
+    }
+    return 2.0 * Math.pow(Math.max(1, followerEconomy(world, actor)), 0.75) * techBuff;
+}
+
+export function techIsAvailableTo(world, actorId, techId) {
+    const actor = getActor(world, actorId);
+    const tech = TECH_BY_ID[techId];
+    if (!tech || actor.techs.includes(techId)) return false;
+    if (researchCostFor(techId, polityKeyOfActor(world, actorId)) === null) return false;
+    return tech.pre.every(function (prerequisiteId) { return actor.techs.includes(prerequisiteId); });
+}
+
+export function availableTechsFor(world, actorId) {
+    return TECHS.filter(function (tech) { return techIsAvailableTo(world, actorId, tech.id); })
+        .map(function (tech) { return tech.id; });
+}
+
+export function researchCostForActor(world, actorId, techId) {
+    return researchCostFor(techId, polityKeyOfActor(world, actorId));
+}
+
+export function grantTech(world, actorId, techId, reason) {
+    const actor = getActor(world, actorId);
+    if (!actor || actor.techs.includes(techId) || !TECH_BY_ID[techId]) return false;
+    actor.techs.push(techId);
+    if (actor.research.techId === techId) actor.research = { techId: null, progress: 0 };
+    addLogEntry(world, {
+        kind: 'tech', actorId: actorId, techId: techId, importance: 1,
+        text: displayName(world, actorId) + ' ' + (reason || 'acquires') + ' ' + TECH_BY_ID[techId].name,
+    });
+    return true;
+}
+
+// Adds research points to the current project; completes it when paid.
+export function advanceResearch(world, actorId, researchPoints) {
+    const actor = getActor(world, actorId);
+    if (!actor.research.techId || !techIsAvailableTo(world, actorId, actor.research.techId)) {
+        actor.research = { techId: null, progress: actor.research.progress || 0 };
+        return;
+    }
+    actor.research.progress += researchPoints;
+    const cost = researchCostForActor(world, actorId, actor.research.techId);
+    if (actor.research.progress >= cost) {
+        const completedTechId = actor.research.techId;
+        const overflow = actor.research.progress - cost;
+        actor.research = { techId: null, progress: overflow };
+        grantTech(world, actorId, completedTechId, 'develops');
+    }
+}
+
+// Techs spread: the more actors hold a tech and the older (lower tier) it is, the faster it diffuses.
+export function diffuseTechs(world) {
+    const actors = listActors(world);
+    const holderCount = {};
+    for (const actor of actors) for (const techId of actor.techs) holderCount[techId] = (holderCount[techId] || 0) + 1;
+    for (const actor of actors) {
+        const actorId = actor.id;
+        const actorType = actorTypeOf(world, actorId);
+        let opennessFactor = 1;
+        if (actorType === 'state') opennessFactor = 0.4 + 0.6 * actor.internetOpenness;
+        if (actorType === 'nsa') opennessFactor = 0.5;
+        for (const techId of Object.keys(holderCount)) {
+            if (actor.techs.includes(techId)) continue;
+            if (!techIsAvailableTo(world, actorId, techId)) continue;
+            const tech = TECH_BY_ID[techId];
+            const holderFraction = holderCount[techId] / actors.length;
+            const ageFactor = tech.tier <= 2 ? 2.0 : tech.tier <= 5 ? 1.0 : 0.5;
+            const probability = clamp(0.06 * holderFraction * ageFactor * opennessFactor, 0, 0.12);
+            if (nextRandom(world) < probability) grantTech(world, actorId, techId, 'adopts (diffusion)');
+        }
+    }
+}
+
+// A tech of the source actor leaks to several others (events, open-source releases).
+export function leakTech(world, sourceActorId, recipientCount) {
+    const source = getActor(world, sourceActorId);
+    if (!source || !source.techs.length) return null;
+    const leakableTechs = source.techs.filter(function (techId) { return TECH_BY_ID[techId].tier >= 1; });
+    const techId = randomPick(world, leakableTechs.length ? leakableTechs : source.techs);
+    const candidates = listActors(world).filter(function (actor) {
+        return actor.id !== sourceActorId && techIsAvailableTo(world, actor.id, techId);
+    });
+    let granted = 0;
+    while (granted < recipientCount && candidates.length) {
+        const index = Math.floor(nextRandom(world) * candidates.length);
+        const recipient = candidates.splice(index, 1)[0];
+        if (grantTech(world, recipient.id, techId, 'obtains a leaked copy of')) granted++;
+    }
+    return techId;
+}

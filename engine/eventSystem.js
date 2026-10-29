@@ -1,0 +1,265 @@
+// Tech-driven events. No event is scheduled: each turn every event rolls for every eligible target with
+//   probability = (1 − Π(1 − driverProbability) over driver techs present) × Π condition factors  (capped at 0.5)
+// and applies declarative parameter effects when it fires.
+import {
+    listCountries, presentTechsOf, isAtWar, corporationsPresentIn, changeCountryParameter, changeWorldParameter,
+    shiftPolitics, changeFollowers, addLogEntry, displayName, clamp, listActors,
+} from './world.js';
+import { nextRandom, shuffleInPlace } from './random.js';
+import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
+import { attemptRevolution, attemptCoup, holdElection } from './politics.js';
+import { leakTech } from './research.js';
+
+const MAXIMUM_PROBABILITY = 0.5;
+const COUNTRY_EVENT_SCALE = 0.65;
+const MAXIMUM_WORLD_EVENTS_PER_TURN = 2;
+
+// ── Condition values ────────────────────────────────────────────────────────
+
+function countryConditionValue(world, country, parameterName) {
+    if (parameterName.startsWith('world.')) return world.globals[parameterName.slice(6)];
+    if (parameterName.startsWith('politics.')) return country.politics[parameterName.slice(9)] || 0;
+    if (parameterName.startsWith('followers.')) return country.followers[parameterName.slice(10)] || 0;
+    if (parameterName === 'atWar') return isAtWar(world, country.id) ? 1 : 0;
+    return country[parameterName];
+}
+
+// Average of a condition over countries, weighted by weightOf(country).
+function weightedConditionValue(world, parameterName, weightOf) {
+    if (parameterName.startsWith('world.')) return world.globals[parameterName.slice(6)];
+    let weightedSum = 0;
+    let weightSum = 0;
+    for (const country of listCountries(world)) {
+        const weight = weightOf(country);
+        if (weight <= 0) continue;
+        weightedSum += countryConditionValue(world, country, parameterName) * weight;
+        weightSum += weight;
+    }
+    return weightSum > 0 ? weightedSum / weightSum : 0;
+}
+
+function conditionFactor(condition, value) {
+    if (value === undefined || Number.isNaN(value)) return 0;
+    const floor = condition.floor === undefined ? 0 : condition.floor;
+    const ramp = clamp((value - condition.from) / (condition.to - condition.from), 0, 1);
+    return floor + (1 - floor) * ramp;
+}
+
+function driverProbability(event, presentTechs) {
+    let noneFires = 1;
+    for (const driver of event.drivers) {
+        if (presentTechs.has(driver.tech)) noneFires *= 1 - driver.probability;
+    }
+    return 1 - noneFires;
+}
+
+function conditionsProduct(event, valueOf) {
+    let product = 1;
+    for (const condition of event.conditions || []) {
+        product *= conditionFactor(condition, valueOf(condition.param));
+        if (product === 0) break;
+    }
+    return product;
+}
+
+// ── Probability per scope ───────────────────────────────────────────────────
+
+export function countryEventProbability(world, event, countryId, presentTechs) {
+    const country = world.countries[countryId];
+    if (event.regimes && !event.regimes.includes(country.regime)) return 0;
+    const fromTechs = driverProbability(event, presentTechs || presentTechsOf(world, countryId));
+    if (fromTechs === 0) return 0;
+    const conditions = conditionsProduct(event, function (parameterName) { return countryConditionValue(world, country, parameterName); });
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * COUNTRY_EVENT_SCALE);
+}
+
+function actorEventProbability(world, event, actor, actorType) {
+    const fromTechs = driverProbability(event, new Set(actor.techs));
+    if (fromTechs === 0) return 0;
+    const weightOf = actorType === 'corporation'
+        ? function (country) { return (actor.shares[country.id] || 0) * country.gdp; }
+        : function (country) { return (country.followers[actor.id] || 0) * country.population; };
+    const conditions = conditionsProduct(event, function (parameterName) { return weightedConditionValue(world, parameterName, weightOf); });
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions);
+}
+
+function worldEventProbability(world, event, techsAnywhere) {
+    const fromTechs = driverProbability(event, techsAnywhere);
+    if (fromTechs === 0) return 0;
+    const conditions = conditionsProduct(event, function (parameterName) {
+        return weightedConditionValue(world, parameterName, function (country) { return country.population; });
+    });
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions);
+}
+
+// ── Effects ─────────────────────────────────────────────────────────────────
+
+function applyCountryEffect(world, countryId, effect) {
+    if (effect.politics) { shiftPolitics(world, countryId, effect.politics, effect.add || 0); return; }
+    if (effect.followers) { changeFollowers(world, countryId, effect.followers, effect.add || 0); return; }
+    if (effect.param && effect.param in COUNTRY_PARAMETER_BOUNDS) {
+        changeCountryParameter(world, countryId, effect.param, { add: effect.add, multiply: effect.multiply });
+    }
+}
+
+function applyActorEffect(world, actor, actorType, effect) {
+    if (effect.param === 'powerPoints') { actor.powerPoints = Math.max(0, actor.powerPoints + (effect.add || 0)); return; }
+    if (actorType === 'corporation' && effect.param === 'marketShare') {
+        for (const countryId of Object.keys(actor.shares)) actor.shares[countryId] = clamp(actor.shares[countryId] * (effect.multiply || 1) + (effect.add || 0), 0, 60);
+        return;
+    }
+    if (actorType === 'nsa' && effect.param === 'followersEverywhere') {
+        for (const country of listCountries(world)) {
+            const current = country.followers[actor.id] || 0;
+            country.followers[actor.id] = clamp(current * (effect.multiply || 1) + (effect.add || 0), 0, 0.9);
+        }
+    }
+}
+
+function applySpecial(world, effect, context) {
+    const countryId = context.countryId;
+    switch (effect.special) {
+        case 'revolution':
+            if (countryId) attemptRevolution(world, countryId, { bonus: 0.25, cause: context.eventName });
+            break;
+        case 'coup':
+            if (countryId && world.countries[countryId].legitimacy < 50) attemptCoup(world, countryId, context.eventName);
+            else if (countryId) changeCountryParameter(world, countryId, 'legitimacy', { add: -8 });
+            break;
+        case 'election':
+            if (countryId) holdElection(world, countryId, context.eventName);
+            break;
+        case 'tech_leak':
+            leakTech(world, context.actorId || countryId, 4);
+            break;
+        case 'market_crash':
+            for (const country of listCountries(world)) changeCountryParameter(world, country.id, 'gdp', { multiply: 0.96 });
+            changeWorldParameter(world, 'globalTension', { add: 4 });
+            break;
+        case 'terminal':
+            world.status = 'ended';
+            world.ending = effect.ending;
+            world.endReason = 'terminal';
+            addLogEntry(world, { kind: 'ending', importance: 3, text: 'THE WORLD ENDS AS IT WAS KNOWN: ' + context.eventName });
+            break;
+        default: break;
+    }
+}
+
+function countriesForTarget(world, target, countryId) {
+    if (target === 'all_countries') return listCountries(world).map(function (country) { return country.id; });
+    if (target === 'bloc' && countryId) {
+        const bloc = world.countries[countryId].bloc;
+        if (!bloc) return [countryId];
+        return listCountries(world).filter(function (country) { return country.bloc === bloc; }).map(function (country) { return country.id; });
+    }
+    return countryId ? [countryId] : [];
+}
+
+function applyEventEffects(world, event, context) {
+    for (const effect of event.effects) {
+        if (world.status !== 'running' && effect.special !== 'terminal') break;
+        if (effect.special) { applySpecial(world, effect, context); continue; }
+        const target = effect.target || 'self';
+        if (effect.world) { changeWorldParameter(world, effect.world, { add: effect.add, multiply: effect.multiply }); continue; }
+        if (target === 'present_corporations' && context.countryId) {
+            for (const corporation of corporationsPresentIn(world, context.countryId)) {
+                if (effect.param === 'marketShare') {
+                    corporation.shares[context.countryId] = clamp(corporation.shares[context.countryId] * (effect.multiply || 1) + (effect.add || 0), 0, 60);
+                } else {
+                    applyActorEffect(world, corporation, 'corporation', effect);
+                }
+            }
+            continue;
+        }
+        if (context.actor && target === 'self') { applyActorEffect(world, context.actor, context.actorType, effect); continue; }
+        // Country effects: world-scope events with target "self" affect every country.
+        const scopeTarget = context.scope === 'world' && target === 'self' ? 'all_countries' : target;
+        for (const affectedId of countriesForTarget(world, scopeTarget, context.countryId)) applyCountryEffect(world, affectedId, effect);
+    }
+}
+
+function recordEvent(world, event, targetId, context) {
+    world.eventCooldowns[event.id + '|' + targetId] = world.turn + (event.cooldown === undefined ? 4 : event.cooldown);
+    world.stats.eventsFired.push({ turn: world.turn, eventId: event.id, targetId: targetId, category: event.category, scope: event.scope });
+    const targetLabel = targetId === 'world' ? 'World' : displayName(world, targetId);
+    const importance = event.category === 'terminal' ? 3 : (event.scope === 'world' || event.category === 'tribulation' || event.category === 'politics') ? 2 : 1;
+    addLogEntry(world, {
+        kind: 'event', eventId: event.id, targetId: targetId, category: event.category, importance: importance,
+        text: '[' + event.category.toUpperCase() + '] ' + targetLabel + ': ' + event.name, desc: event.desc,
+        regime: context.countryId ? world.countries[context.countryId].regime : null,
+    });
+}
+
+function isCoolingDown(world, eventId, targetId) {
+    const availableTurn = world.eventCooldowns[eventId + '|' + targetId];
+    return availableTurn !== undefined && world.turn < availableTurn;
+}
+
+// ── Rolling ─────────────────────────────────────────────────────────────────
+
+export function rollEvents(world, events) {
+    const countryEvents = events.filter(function (event) { return event.scope === 'country'; });
+    const actorEvents = events.filter(function (event) { return event.scope === 'actor'; });
+    const worldEvents = events.filter(function (event) { return event.scope === 'world'; });
+
+    // Country events: at most one per country per turn.
+    const countryOrder = shuffleInPlace(world, listCountries(world).map(function (country) { return country.id; }));
+    for (const countryId of countryOrder) {
+        if (world.status !== 'running') return;
+        const presentTechs = presentTechsOf(world, countryId);
+        const candidates = shuffleInPlace(world, countryEvents.slice());
+        for (const event of candidates) {
+            if (isCoolingDown(world, event.id, countryId)) continue;
+            const probability = countryEventProbability(world, event, countryId, presentTechs);
+            if (probability > 0 && nextRandom(world) < probability) {
+                const context = { scope: 'country', countryId: countryId, eventName: event.name };
+                recordEvent(world, event, countryId, context);
+                applyEventEffects(world, event, context);
+                break;
+            }
+        }
+    }
+
+    // Actor events: at most one per corporation / non-state actor per turn.
+    const actorTargets = Object.values(world.corporations).map(function (corporation) { return { actor: corporation, actorType: 'corporation' }; })
+        .concat(Object.values(world.nonStateActors).map(function (nonStateActor) { return { actor: nonStateActor, actorType: 'nsa' }; }));
+    for (const entry of shuffleInPlace(world, actorTargets)) {
+        if (world.status !== 'running') return;
+        const candidates = shuffleInPlace(world, actorEvents.filter(function (event) { return event.actorTypes.includes(entry.actorType); }));
+        for (const event of candidates) {
+            if (isCoolingDown(world, event.id, entry.actor.id)) continue;
+            const probability = actorEventProbability(world, event, entry.actor, entry.actorType);
+            if (probability > 0 && nextRandom(world) < probability) {
+                const context = { scope: 'actor', actor: entry.actor, actorType: entry.actorType, actorId: entry.actor.id, countryId: entry.actorType === 'corporation' ? entry.actor.home : null, eventName: event.name };
+                recordEvent(world, event, entry.actor.id, context);
+                applyEventEffects(world, event, context);
+                break;
+            }
+        }
+    }
+
+    // World events: at most two per turn.
+    const techsAnywhere = new Set();
+    for (const actor of listActors(world)) for (const techId of actor.techs) techsAnywhere.add(techId);
+    let worldEventsFired = 0;
+    for (const event of shuffleInPlace(world, worldEvents.slice())) {
+        if (world.status !== 'running' || worldEventsFired >= MAXIMUM_WORLD_EVENTS_PER_TURN) return;
+        if (isCoolingDown(world, event.id, 'world')) continue;
+        const probability = worldEventProbability(world, event, techsAnywhere);
+        if (probability > 0 && nextRandom(world) < probability) {
+            const context = { scope: 'world', countryId: null, eventName: event.name };
+            recordEvent(world, event, 'world', context);
+            applyEventEffects(world, event, context);
+            worldEventsFired++;
+        }
+    }
+}
+
+// Probability of each event in a country this turn (for UI and tech cards).
+export function eventOutlookForCountry(world, events, countryId) {
+    const presentTechs = presentTechsOf(world, countryId);
+    return events.filter(function (event) { return event.scope === 'country'; }).map(function (event) {
+        return { event: event, probability: isCoolingDown(world, event.id, countryId) ? 0 : countryEventProbability(world, event, countryId, presentTechs) };
+    }).filter(function (entry) { return entry.probability > 0; }).sort(function (first, second) { return second.probability - first.probability; });
+}
