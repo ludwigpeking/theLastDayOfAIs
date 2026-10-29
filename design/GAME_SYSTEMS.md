@@ -64,44 +64,67 @@ World parameters: `agiProgress` (0–100), `aiRisk` (alignment debt, 0–100), `
 
 ## 5. Core formulas
 
-**AI adoption.** `capability` = weighted count of economic/automation techs present in the country
+All constants live in `engine/simulation.js`, `engine/politics.js` and `engine/actions.js`; the values below are the tuned ones.
+
+**AI adoption.** `capability` = automation weight of the techs present in the country
 (own techs + techs of corporations with ≥1% market share there).
-`adoptionTarget = clamp(0.04 + 0.035 × capability) × (1 + 0.5 × aiPolicy) × (infrastructure/100)^0.5`.
-`aiAdoption` moves 20% of the way to its target each turn.
+`adoptionTarget = (0.02 + 0.0068 × capability) × (1 + 0.45 × aiPolicy) × √(infrastructure/100)`, capped at 0.95.
+Adoption moves 10% toward a higher target (4% toward a lower one) each turn. Actions and events that add adoption
+(data centers, AI companions, breakthroughs) go through the same displacement and inequality channel.
 
-**Displacement.** Each increase in adoption displaces `displacementFactor × ΔaiAdoption` of the workforce
-(0.5, rising when labour-replacement techs are present). Displaced workers are re-absorbed at
-`absorption = 0.08 + 0.22 × literacy² + 0.15 × welfare` per turn. `unemployment = naturalRate + displacedPool`.
+**Displacement.** Each step of adoption displaces `(0.8 + displacementBoost) × ΔaiAdoption` of the workforce
+(labour-replacement techs raise the boost). Displaced workers are re-absorbed each turn at
+`(0.05 + 0.12 × literacy² + 0.08 × welfare) × (1 − 0.6 × displacementBoost) × (1 − 0.5 × aiAdoption)` —
+when most work is automated there are few jobs left to absorb anyone. `unemployment = naturalRate + displacedPool`.
 
-**Inequality** rises with `ΔaiAdoption × (1 − welfare)` and corporate concentration; welfare pulls it down.
+**Inequality** rises with `0.4 × ΔaiAdoption × (1 − welfare)`; welfare above 0.25 pulls it down.
 
-**Tradition erosion.** `Δtradition = −(2.0 × aiAdoption + 1.0 × internetOpenness × mediaFactor) × (1 − protection)
-+ 0.5 × religiousFollowers × 10`. Fast erosion produces **anomie**: unrest, religious revival, cults and radicals.
+**Tradition.** `erosion = (2.0 × aiAdoption + 0.9 × internetOpenness × (1 + mediaPower/20)) × (1 − protection) × tradition/60`;
+`renewal = 1.2 × religiousFollowers × (1 − aiAdoption/2)`. Restrictive AI policy and culture-preserving techs protect it.
+Erosion creates **anomie**: unrest, religious revival, and militant recruitment where militants already have a foothold.
 
-**Unrest target** = `100 × (1.3 × unemployment + 0.5 × inequality + 0.03 × erosionRate + 0.4 × (1 − legitimacy/100) + 0.3 × warExhaustion)
-× (1 − surveillance/160) − 15 × welfare`. Unrest moves 40% toward the target each turn.
+**Unrest target** = `(10 + 100 × (1.5 × (unemployment − 0.03)⁺ + 0.6 × (inequality − 0.25)⁺ + 0.35 × (1 − legitimacy/100))
++ 3 × erosion + 25 × warExhaustion + repressionDebt) × (1 − effectiveSurveillance/200) − 12 × welfare`; unrest moves 35% toward it.
+Every crackdown adds 5 to the **repression debt**, which decays 12% a year: quiet now, resentment later.
 
-**Legitimacy** gains from GDP growth, propaganda (authoritarian/totalitarian), welfare and victories; loses from unrest,
-ideology mismatch (`1 − politics[regime]`), repression in democracies, and defeats.
+**Legitimacy** is earned, not accumulated. Each turn it moves 20% toward a target set by fundamentals:
+`15 + 40 × support-of-ruling-ideology + growth − joblessness (scaled by what the regime's people expect) − inequality + welfare − unrest`,
+minus repression in free societies, plus propaganda and surveillance in autocracies. Actions and events swing it temporarily.
 
-**GDP** = `gdp₀ × population/population₀ × productivity/productivity₀`, where
-`productivity = (infrastructure/100)^0.6 × literacy^1.5 × (0.6 + 0.4 × internetOpenness) × (1 + 1.2 × aiAdoption) × (1 − 0.4 × unrest/100) × warFactor × sanctionFactor`.
+**GDP** = `gdp₀ × population/population₀ × productivity/productivity₀ × techs × shocks × sanctions × war`, with
+`productivity = (infrastructure/100)^0.6 × literacy^1.5 × (0.6 + 0.4 × internetOpenness) × (1 + 0.8 × aiAdoption) × (1 − 0.4 × unrest/100)`.
 
 **Power Points.**
-- State: `40 + 25 × log10(gdp) × regimeEfficiency × (0.6 + 0.4 × legitimacy/100)` − standing costs
-  (`welfare × 45 + surveillance × 0.3`).
-- Corporation: `35 + 28 × log10(footprint)`.
-- Non-state actor: `30 + 22 × log10(1 + followerEconomy)`.
+- State: `(70 + 20 × log10(gdp)) × regimeEfficiency × (0.6 + 0.4 × legitimacy/100)` − standing costs
+  (`welfare × 40 × (1 − welfareEfficiency) + surveillance × 0.15`).
+- Corporation: `50 + 25 × log10(footprint)`. Non-state actor: `45 + 22 × log10(1 + followerEconomy)`.
+- Unspent PP carries over (up to three turns of income). Repeating an action in one turn costs +75% each time;
+  each standing policy can change once per turn.
+
+**Research.** Output grows with GDP (states), footprint (corporations) or follower economy (movements), saturating around
+6 000 points a turn. Export controls and cyber operations suppress a target's output for one turn (−25% / −15%, capped at −60%).
+Techs diffuse by holder share, age and openness; progress on a project that arrives by leak or theft carries over.
+
+**World.** AGI progress follows the best actor's frontier techs and never falls. AI risk follows the net risk
+(risk − 0.6 × safety) of the ten riskiest actors. Tension reverts toward `25 + 10 × wars`; each new provocation in a tense
+world matters less.
 
 ## 6. Regime change
 
-- **Elections** (democracy, alib): if another ideology's share exceeds the ruling share by 5 points, power transfers.
-  Populism makes "democracy → authoritarian by the ballot" possible when unemployment is high.
-- **Revolution** (any regime): probability per turn = `sigmoid((unrest − 55 − surveillance × 0.35) / 8) × (1 − legitimacy/100) × 0.5`.
-  The winner is the strongest opposition ideology.
-- **Consolidation**: an authoritarian state with surveillance > 70 and a totalitarian share above its authoritarian share becomes totalitarian.
-- **Coups** and **color revolutions** come only through actions and events.
-- **War defeat** pushes the loser's politics toward the victor's ideology.
+- **Elections** (democracy, alib), every four years: an ideology leading the ruling one by 3 points takes power.
+  Populism (`0.09 × (unemployment − 0.06)` per year toward authoritarianism) makes "democracy → strongman by the ballot" real.
+- **Revolution**: `sigmoid((unrest − 55 − min(30, 0.3 × effectiveSurveillance)) / 8) × (1 − legitimacy/100) × 0.35` per year;
+  the strongest opposition takes power. Incited uprisings and color revolutions add a bonus that grows with unrest, and
+  only install the ideology their backers fight for (if it has ≥15% support) — otherwise they fail.
+- **Honeymoon**: no revolution can succeed within 3 years of a regime change; new regimes start at legitimacy ≥ 50.
+- **Coups** in failing states (legitimacy < 25; totalitarian states only below 18).
+- **Consolidation and thaw** (NPC states only): a surveillance state hardens into totalitarianism; a loosening one thaws.
+  A player decides these themselves ("Seize Total Control", "Democratic Opening", "Controlled Thaw"); their values change
+  with the regime and the score earned so far is carried over.
+- **Pluralism**: opinion slowly relaxes toward diversity (slower under surveillance) — no ideology ever owns everyone,
+  and converting the last holdouts is harder than winning the undecided.
+- **Wars** are decisive when one side dominates; victory over a minor state imposes the victor's ideology and bloc.
+  Belligerents can sue for peace.
 - A **state player whose regime falls is ousted** — the game ends for them.
 
 ## 7. Actions
@@ -157,13 +180,29 @@ Every actor has value weights over indicators measured relative to the start.
 | PP spent / PP earned | > 75% |
 | Distinct action types used per game | ≥ 6; top action < 35% of all actions |
 | Regime changes per game (world) | 3–12 |
+| Countries ending under a new ideology | 3–12 |
+| Wars started per game | 0.5–4 |
 | Largest regime share of countries at end | ≤ 70% |
 | World mean AI adoption at end | ≥ 0.40 |
 | Peak world mean unemployment | 8–25% |
-| Tribulation events per game | 8–35 |
+| Events per turn (world) | 3–9 |
+| Tribulation events per game (world) | 30–120 |
+| Events touching the player per game | 6–30 |
 | Distinct events per game | ≥ 20; top event ≤ 12% of fired |
 | Policy divergence (between-ideology / within-ideology distance) | ≥ 1.5 |
-| Smart bot beats random bot (paired seeds) | ≥ 70% |
+| Smart bot beats random bot (paired seeds) | ≥ 70% per role |
 | State player survival (smart bot) | 50–90% |
-| Role "success" rate (score > 0) per role (smart bot) | 35–80% |
+| Success (survive and finish in the top half of peers*) per role | 35–80% |
 | Sanity | no NaN, all parameters in bounds |
+
+\* Peers: all corporations, all movements, or the states of the same family (free societies vs autocracies).
+
+## 11. How playability is tested
+
+1. **Statistical playtests** — `node tools/playtest.mjs --seeds 8` plays every role with a smart bot (the values-driven AI with
+   little noise), a random bot and a passive bot on the same seeds, and writes `playtests/latest.md`.
+2. **Agent playtests** — AI agents play a role through the text interface (`node tools/play.mjs`) like a human would and
+   report on clarity, agency, pacing, theme and bugs. Their reports drove the second round of changes: invisible hostile
+   actions, export-control spam, research wiped by leaks, legitimacy creeping to 100, runaway corporate shares, uprisings
+   installing the wrong ideology, wars that never ended, and NPCs banning peaceful movements.
+3. **Event catalog** — `node tools/validate-events.mjs` checks every event against the schema.

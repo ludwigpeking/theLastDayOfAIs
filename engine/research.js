@@ -16,15 +16,21 @@ export function researchOutputOf(world, actorId) {
     const actor = getActor(world, actorId);
     const polityKey = polityKeyOf(actorType, actor.regime);
     const techBuff = 1 + sumPolityBuff(actor.techs, polityKey, 'tech_buff') / 100;
+    // Export controls and cyber operations suppress this turn's research (capped at 60%).
+    const suppression = 1 - Math.min(0.6, actor.researchPenalty || 0);
+    let output;
     if (actorType === 'state') {
         const policyFactor = 1 + 0.3 * actor.aiPolicy;
         const opennessFactor = 0.75 + 0.25 * actor.internetOpenness;
-        return 0.55 * Math.pow(actor.gdp, 0.8) * actor.literacy * actor.literacy * policyFactor * opennessFactor * techBuff;
+        output = 0.55 * Math.pow(actor.gdp, 0.8) * actor.literacy * actor.literacy * policyFactor * opennessFactor * techBuff;
+    } else if (actorType === 'corporation') {
+        output = 4.0 * actor.researchIntensity * Math.pow(Math.max(1, corporationFootprint(world, actor)), 0.6) * techBuff;
+    } else {
+        output = 2.0 * Math.pow(Math.max(1, followerEconomy(world, actor)), 0.75) * techBuff;
     }
-    if (actorType === 'corporation') {
-        return 0.9 * actor.researchIntensity * Math.pow(Math.max(1, corporationFootprint(world, actor)), 0.8) * techBuff;
-    }
-    return 2.0 * Math.pow(Math.max(1, followerEconomy(world, actor)), 0.75) * techBuff;
+    // No lab can absorb unlimited compute: output saturates around the cost of a frontier technology.
+    const saturatedOutput = output < 3000 ? output : 3000 + 3000 * (1 - Math.exp(-(output - 3000) / 3000));
+    return saturatedOutput * suppression;
 }
 
 export function techIsAvailableTo(world, actorId, techId) {
@@ -48,7 +54,8 @@ export function grantTech(world, actorId, techId, reason) {
     const actor = getActor(world, actorId);
     if (!actor || actor.techs.includes(techId) || !TECH_BY_ID[techId]) return false;
     actor.techs.push(techId);
-    if (actor.research.techId === techId) actor.research = { techId: null, progress: 0 };
+    // Progress on a project that arrives by other means (leak, theft, diffusion) carries over to the next project.
+    if (actor.research.techId === techId) actor.research = { techId: null, progress: actor.research.progress };
     addLogEntry(world, {
         kind: 'tech', actorId: actorId, techId: techId, importance: 1,
         text: displayName(world, actorId) + ' ' + (reason || 'acquires') + ' ' + TECH_BY_ID[techId].name,

@@ -2,7 +2,7 @@
 import { buildGameData, DATA_FILES } from './data.js';
 import { createWorld, actorTypeOf, getActor, displayName, listCountries, presentTechsOf } from './world.js';
 import { initializeWorld, endTurn, incomeOf, standingCostOf } from './simulation.js';
-import { listAvailableActions, performAction, ACTIONS, findAction, actionCost } from './actions.js';
+import { listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost } from './actions.js';
 import { playTurnForActor, chooseResearch, estimateOptionValue } from './ai.js';
 import { computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES } from './values.js';
 import { availableTechsFor, researchCostForActor, researchOutputOf } from './research.js';
@@ -30,7 +30,7 @@ export function setResearch(world, actorId, techId) {
 }
 
 export {
-    buildGameData, DATA_FILES, endTurn, listAvailableActions, performAction, ACTIONS, findAction, actionCost,
+    buildGameData, DATA_FILES, endTurn, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,
     availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,

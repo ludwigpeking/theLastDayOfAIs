@@ -72,6 +72,8 @@ function sanityProblems(world) {
 
 export function runGame(gameData, settings) {
     const world = createGame(gameData, { playerId: settings.entity, seed: settings.seed, autoResearch: true, maxTurns: settings.maxTurns || 30 });
+    const startFamily = {};
+    for (const country of listCountries(world)) startFamily[country.id] = country.regime === 'democracy' || country.regime === 'alib' ? 'free' : 'autocratic';
     const startRegimes = {};
     for (const country of listCountries(world)) startRegimes[country.id] = country.regime;
     const player = world.player;
@@ -107,11 +109,17 @@ export function runGame(gameData, settings) {
     }).length;
     const lastHistory = world.stats.history[world.stats.history.length - 1];
     const score = computeScore(world, player.id);
+    const peerIds = Object.keys(world.countries).concat(Object.keys(world.corporations), Object.keys(world.nonStateActors))
+        .filter(function (actorId) { return (world.countries[actorId] ? 'state' : world.corporations[actorId] ? 'corporation' : 'nsa') === player.type; })
+        .filter(function (actorId) { return player.type !== 'state' || startFamily[actorId] === startFamily[player.id]; });
+    const peerScores = peerIds.map(function (actorId) { return computeScore(world, actorId).score; }).sort(function (first, second) { return second - first; });
+    const peerRank = peerScores.indexOf(score.score) + 1;
 
     return {
         role: settings.role, entity: settings.entity, seed: settings.seed, personality: settings.personality,
         turnsPlayed: turnsPlayed, endReason: world.endReason, ending: world.ending,
-        score: score.score, indicators: score.indicators,
+        score: score.score, indicators: score.indicators, peerRank: peerRank, peerCount: peerIds.length,
+        topHalf: peerRank <= Math.ceil(peerIds.length / 2),
         survived: player.type !== 'state' || !world.countries[player.id].ousted,
         actionsPerTurn: playerActions / Math.max(1, turnsPlayed),
         zeroActionTurnShare: zeroActionTurns / Math.max(1, turnsPlayed),
@@ -183,8 +191,8 @@ function evaluateTargets(results) {
     for (const roleEntry of ROLES) {
         const smart = results.filter(function (result) { return result.role === roleEntry.role && result.personality === 'smart'; });
         if (!smart.length) continue;
-        const successRate = smart.filter(function (result) { return result.score > 0 && result.survived; }).length / smart.length;
-        rows.push({ label: 'Success rate (score > 0, survived) — ' + roleEntry.role, value: successRate, minimum: 0.35, maximum: 0.8, pass: successRate >= 0.35 && successRate <= 0.8 });
+        const successRate = smart.filter(function (result) { return result.topHalf && result.survived; }).length / smart.length;
+        rows.push({ label: 'Success rate (top half of peers, survived) — ' + roleEntry.role, value: successRate, minimum: 0.35, maximum: 0.8, pass: successRate >= 0.35 && successRate <= 0.8 });
         const paired = smart.map(function (smartResult) {
             const randomResult = results.find(function (candidate) {
                 return candidate.personality === 'random' && candidate.entity === smartResult.entity && candidate.seed === smartResult.seed;

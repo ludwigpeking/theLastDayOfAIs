@@ -7165,27 +7165,27 @@
     "drivers": [
       {
         "tech": "corp_sovereign",
-        "probability": 0.02
+        "probability": 0.01
       },
       {
         "tech": "gov_service",
-        "probability": 0.04
+        "probability": 0.02
       },
       {
         "tech": "synthetic_dem",
-        "probability": 0.03
+        "probability": 0.015
       }
     ],
     "conditions": [
       {
         "param": "world.agiProgress",
-        "from": 78,
-        "to": 95
+        "from": 85,
+        "to": 100
       },
       {
-        "param": "world.aiRisk",
-        "from": 75,
-        "to": 45
+        "param": "aiPolicy",
+        "from": 0.5,
+        "to": 0.95
       }
     ],
     "effects": [

@@ -17,12 +17,12 @@ export function effectiveSurveillance(country) {
 
 // Per-turn probability that unrest turns into a successful revolution.
 export function revolutionProbability(country) {
-    const pressure = (country.unrest - 55 - effectiveSurveillance(country) * 0.35) / 8;
+    const pressure = (country.unrest - 55 - Math.min(30, effectiveSurveillance(country) * 0.3)) / 8;
     return sigmoid(pressure) * (1 - country.legitimacy / 100) * 0.35;
 }
 
 function strongestOpposition(country, preferredIdeology) {
-    if (preferredIdeology && preferredIdeology !== country.regime && country.politics[preferredIdeology] >= 0.15) return preferredIdeology;
+    if (preferredIdeology) return preferredIdeology !== country.regime && country.politics[preferredIdeology] >= 0.15 ? preferredIdeology : null;
     let best = null;
     let bestShare = -1;
     for (const ideology of POLITICAL_IDEOLOGIES) {
@@ -203,7 +203,7 @@ export function sideStrength(world, mainId, supporterIds, morale) {
     return strength;
 }
 
-function endWar(world, war, outcome) {
+export function endWar(world, war, outcome) {
     const attacker = world.countries[war.attacker];
     const defender = world.countries[war.defender];
     world.wars = world.wars.filter(function (candidate) { return candidate.id !== war.id; });
@@ -215,7 +215,7 @@ function endWar(world, war, outcome) {
         shiftPolitics(world, war.defender, attacker.regime, 0.15);
         if (defender.type === 'minor') defender.bloc = attacker.type === 'major' ? attacker.id : attacker.bloc;
         addLogEntry(world, { kind: 'war', importance: 3, text: 'VICTORY: ' + displayName(world, war.attacker) + ' defeats ' + displayName(world, war.defender) });
-        if (defender.legitimacy < 35 && defender.regime !== attacker.regime) forceRegimeChange(world, war.defender, attacker.regime, 'imposed by the victor');
+        if ((defender.type === 'minor' || defender.legitimacy < 35) && defender.regime !== attacker.regime) forceRegimeChange(world, war.defender, attacker.regime, 'imposed by the victor');
     } else if (outcome === 'defender') {
         changeCountryParameter(world, war.defender, 'legitimacy', { add: 8 });
         changeCountryParameter(world, war.attacker, 'legitimacy', { add: -12 });
@@ -249,8 +249,8 @@ export function updateWars(world) {
         defender.warExhaustion = clamp(defender.warExhaustion + 0.12, 0, 1);
         changeWorldParameter(world, 'globalTension', { add: 1.5 });
 
-        war.attackerMorale = clamp(war.attackerMorale - 6 - 20 * (0.5 - attackerShare), 0, 100);
-        war.defenderMorale = clamp(war.defenderMorale - 4 - 20 * (attackerShare - 0.5), 0, 100);
+        war.attackerMorale = clamp(war.attackerMorale - 6 - 50 * (0.5 - attackerShare), 0, 100);
+        war.defenderMorale = clamp(war.defenderMorale - 4 - 50 * (attackerShare - 0.5), 0, 100);
 
         if (war.attackerMorale <= 0) endWar(world, war, 'defender');
         else if (war.defenderMorale <= 0) endWar(world, war, 'attacker');

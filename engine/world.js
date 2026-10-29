@@ -67,7 +67,7 @@ export function createWorld(gameData, options) {
             policyChangesThisTurn: 0,
             ousted: false,
         };
-        if (country.regime === 'democracy' || country.regime === 'alib') ensurePlurality(country, country.regime, 0.05);
+        if (country.regime === 'democracy' || country.regime === 'alib') ensurePlurality(country, country.regime, 0.08);
         country.productivityBase = computeProductivity(country);
         world.countries[country.id] = country;
     }

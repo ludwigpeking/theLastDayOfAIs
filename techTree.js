@@ -4,11 +4,14 @@
 
 import { TECHS, NEW_TIER, NEW_COL } from './engine/techData.js';
 
-// Module-level vars set by initTechTree
-let G, addLog, updateHUD;
+// Module-level vars set by initTechTree.
+// research: adapter to the simulation engine —
+//   isResearched(techId), currentProject() → { techId, progress, cost } | null, costFor(techId) → number | null,
+//   start(techId) → boolean, cancel(), drivenEvents(techId) → [{ name, probability }], mechanicsSummary(techId) → string
+let research, addLog, updateHUD;
 
 export function initTechTree(deps) {
-    G = deps.G;
+    research = deps.research;
     addLog = deps.addLog;
     updateHUD = deps.updateHUD;
 }
@@ -118,9 +121,9 @@ function tcDraw(){
   TECHS.forEach(node=>{
     const{x,y,w,h}=tcR(node,L);
     const iS=tcSelNode&&tcSelNode.id===node.id,isA=tcSelNode&&anc.has(node.id),isD=tcSelNode&&des.has(node.id),isDm=tcSelNode&&!iS&&!isA&&!isD,isNo=node.access[tcCP]===false;
-    const isDone=G.techs.has(node.id);
+    const isDone=research.isResearched(node.id);
     const isResearching=tcIsResearching(node.id);
-    const canDo=node.pre.every(p=>G.techs.has(p));
+    const canDo=node.pre.every(research.isResearched);
     const isReady=canDo&&!isDone&&!isResearching;
     const dom=TC_DOM_META[node.domain];
     let bgF,bC,bW,tC;
@@ -148,7 +151,8 @@ function tcUpdateCard(){
   const inn=tcEl('div','tc-nc-inner');card.appendChild(inn);
   const tr=tcEl('div','tc-nc-toprow'),tg=tcEl('span','tc-nc-tag'),cs=tcEl('span','tc-nc-cost');
   tg.textContent=dom.label;tg.style.background=C;tg.style.color=Cd;
-  cs.textContent=tcSelNode.cost+' PP';cs.style.color=C+'99';
+  const cardCost=research.costFor(tcSelNode.id);
+  cs.textContent=(cardCost===null?tcSelNode.cost:cardCost)+' research pts';cs.style.color=C+'99';
   tr.appendChild(tg);tr.appendChild(cs);inn.appendChild(tr);
   const ti=tcEl('div','tc-nc-title');ti.textContent=tcSelNode.name;ti.style.color=C;inn.appendChild(ti);
   const d1=tcEl('div','tc-nc-divider');d1.style.background=C+'33';inn.appendChild(d1);
@@ -171,8 +175,18 @@ function tcUpdateCard(){
     acv.textContent=a===true?'Yes':a==='partial'?'~':'No';acv.style.color=a===true?Cd:a==='partial'?'#aa8800':'#555';
     ac.appendChild(acl);ac.appendChild(acv);ar.appendChild(ac);});
   inn.appendChild(ar);
-  const done=G.techs.has(tcSelNode.id),canDo=tcSelNode.pre.every(p=>G.techs.has(p)),acc=tcSelNode.access[tcCP];
-  const ec=acc==='partial'?Math.ceil(tcSelNode.cost*1.5):tcSelNode.cost;
+  const mechanicsLabel=tcEl('div','tc-nc-label');mechanicsLabel.textContent='Effect on the World';mechanicsLabel.style.color=C+'88';inn.appendChild(mechanicsLabel);
+  const mechanicsText=tcEl('div','tc-nc-desc');mechanicsText.textContent=research.mechanicsSummary(tcSelNode.id);mechanicsText.style.color=C+'dd';inn.appendChild(mechanicsText);
+  const drivenEvents=research.drivenEvents(tcSelNode.id);
+  if(drivenEvents.length){
+    const eventsLabel=tcEl('div','tc-nc-label');eventsLabel.textContent='Drives Events (chance per year where present)';eventsLabel.style.color=C+'88';inn.appendChild(eventsLabel);
+    const eventsText=tcEl('div','tc-nc-desc');
+    eventsText.textContent=drivenEvents.map(function (drivenEvent) { return drivenEvent.name + ' ' + Math.round(drivenEvent.probability * 100) + '%'; }).join(' · ');
+    eventsText.style.color=C+'dd';inn.appendChild(eventsText);
+  }
+  const done=research.isResearched(tcSelNode.id),canDo=tcSelNode.pre.every(research.isResearched),acc=tcSelNode.access[tcCP];
+  const engineCost=research.costFor(tcSelNode.id);
+  const ec=engineCost===null?(acc==='partial'?Math.ceil(tcSelNode.cost*1.5):tcSelNode.cost):engineCost;
   const rEntry = tcGetResearch(tcSelNode.id);
   const isResearching = !!rEntry;
   const progress = isResearching ? rEntry.progress : 0;
@@ -189,8 +203,9 @@ function tcUpdateCard(){
     const fill=tcEl('div','');fill.style.cssText=`width:${done?100:pct}%;height:100%;background:${done?'#4ade80':'#4a9eff'};border-radius:3px;transition:width 0.3s;`;
     bar.appendChild(fill);inn.appendChild(bar);
   }
-  if(G.researching.length>1){
-    const ql=tcEl('div','tc-nc-label');ql.textContent=`Tech output split across ${G.researching.length} projects (1/${G.researching.length} each)`;ql.style.color='#888';ql.style.fontSize='11px';inn.appendChild(ql);
+  const currentProject=research.currentProject();
+  if(rc==='can'&&currentProject){
+    const switchNote=tcEl('div','tc-nc-label');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#888';inn.appendChild(switchNote);
   }
   const rb=tcEl('button','tc-nc-research '+rc);rb.textContent=rt;
   if(rc==='can')rb.onclick=e=>{e.stopPropagation();tcResearch(tcSelNode.id,ec);}
@@ -201,62 +216,34 @@ function tcUpdateCard(){
   card.addEventListener('click',e=>e.stopPropagation());
   tcCardLayer.appendChild(card);
 }
-function applyTechEffects(id) {
-  const tech = TC_NM[id];
-  if (!tech || !tech.effects) return;
-  const fx = tech.effects[tcCP];
-  if (!fx) return;
-  if (!G.techBuffs) G.techBuffs = { tech_buff:0, gdp_buff:0, mil_buff:0 };
-  const STAT_KEYS = ['tech_buff','gdp_buff','mil_buff'];
-  const applied = [];
-  for (const k of STAT_KEYS) {
-    if (fx[k] && fx[k] !== 0) {
-      G.techBuffs[k] += fx[k];
-      applied.push(`${k.replace('_',' ')} ${fx[k]>0?'+':''}${fx[k]}%`);
-    }
-  }
-  if (applied.length) addLog(`  Effects: ${applied.join(', ')}`);
-}
+// Buffs and research completion are applied by the simulation engine; kept for API compatibility.
+function applyTechEffects() {}
 function tcIsResearching(id){
-  return G.researching.some(r=>r.id===id);
+  const project = research.currentProject();
+  return Boolean(project && project.techId === id);
 }
 function tcGetResearch(id){
-  return G.researching.find(r=>r.id===id);
+  const project = research.currentProject();
+  return project && project.techId === id ? project : null;
 }
-function tcResearch(id,cost){
-  if(G.techs.has(id))return;
-  if(tcIsResearching(id))return;
-  const n=TC_NM[id];
-  // Cost 0 techs complete instantly
-  if(cost<=0){
-    G.techs.add(id);G.agi=Math.min(100,G.agi+2);
-    addLog(`TECH UNLOCKED: ${n?n.name:id}`,'hi');
-    applyTechEffects(id);
-    speakTech(id,null);
-    updateHUD();tcDraw();tcUpdateCard();
-    return;
-  }
-  G.researching.push({id, progress:0, cost});
-  addLog(`Started research: ${n?n.name:id} (cost ${cost})`);
+function tcResearch(id){
+  if(research.isResearched(id)||tcIsResearching(id))return;
+  const techNode=TC_NM[id];
+  if(!research.start(id)){ addLog('Cannot research '+(techNode?techNode.name:id)+' yet.'); return; }
+  addLog('Started research: '+(techNode?techNode.name:id)+' ('+research.costFor(id)+' points)');
   updateHUD();tcDraw();tcUpdateCard();
 }
 function tcCancelResearch(id){
-  const idx=G.researching.findIndex(r=>r.id===id);
-  if(idx<0)return;
-  const n=TC_NM[id];
-  addLog(`Cancelled research: ${n?n.name:id}`);
-  G.researching.splice(idx,1);
+  if(!tcIsResearching(id))return;
+  const techNode=TC_NM[id];
+  research.cancel();
+  addLog('Cancelled research: '+(techNode?techNode.name:id));
   updateHUD();tcDraw();tcUpdateCard();
 }
+// Called by the game when the engine reports a completed technology.
 function tcCompleteResearch(id){
-  const idx=G.researching.findIndex(r=>r.id===id);
-  if(idx<0)return;
-  G.researching.splice(idx,1);
-  G.techs.add(id);G.agi=Math.min(100,G.agi+2);
-  const n=TC_NM[id];addLog(`TECH UNLOCKED: ${n?n.name:id}`,'hi');
-  applyTechEffects(id);
   speakTech(id,null);
-  updateHUD();tcDraw();tcUpdateCard();
+  tcDraw();tcUpdateCard();
 }
 function tcFitView(){
   if(!tcWrap)return;
@@ -334,7 +321,7 @@ window.confirmResearch = function(id, cost) {
     const tech = TC_NM[id];
     if (!tech) return;
     if (tech.access[tcCP]===false) { addLog('Your polity cannot access this technology.'); return; }
-    if (!tech.pre.every(p=>G.techs.has(p))) { addLog(`Prerequisites not met: ${tech.pre.join(', ')}`); return; }
+    if (!tech.pre.every(research.isResearched)) { addLog('Prerequisites not met: ' + tech.pre.join(', ')); return; }
     tcResearch(id, cost);
 };
 

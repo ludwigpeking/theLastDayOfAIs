@@ -120,7 +120,8 @@ function applySpecial(world, effect, context) {
     const countryId = context.countryId;
     switch (effect.special) {
         case 'revolution':
-            if (countryId) attemptRevolution(world, countryId, { bonus: 0.25, cause: context.eventName });
+            // An event can tip an angry country over the edge; a calm one shrugs it off.
+            if (countryId) attemptRevolution(world, countryId, { bonus: 0.3 * clamp((world.countries[countryId].unrest - 40) / 40, 0, 1), cause: context.eventName });
             break;
         case 'coup':
             if (countryId && world.countries[countryId].legitimacy < 50) attemptCoup(world, countryId, context.eventName);

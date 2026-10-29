@@ -45,6 +45,7 @@ function payIncome(world) {
         actor.powerPoints = Math.min(actor.powerPoints + income.net, income.net * 3);
         actor.actionsThisTurn = {};
         actor.policyChangesThisTurn = {};
+        actor.corporateActionsThisTurn = 0;
     }
 }
 
@@ -62,8 +63,8 @@ function updateGlobals(world) {
     let riskTotal = 0;
     for (const netRisk of netRisks.slice(0, 10)) riskTotal += Math.max(0, netRisk);
     const safetyTotal = 0;
-    world.globals.agiProgress = clamp(115 * Math.pow(bestFrontier / FRONTIER_SCORE_MAXIMUM, 1.3), 0, 100);
-    const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 900)), 0, 100);
+    world.globals.agiProgress = clamp(Math.max(world.globals.agiProgress, 120 * Math.pow(bestFrontier / FRONTIER_SCORE_MAXIMUM, 1.25)), 0, 100);
+    const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 600)), 0, 100);
     world.globals.aiRisk = clamp(world.globals.aiRisk + 0.2 * (riskTarget - world.globals.aiRisk), 0, 100);
     const tensionTarget = 25 + 10 * world.wars.length;
     world.globals.globalTension = clamp(world.globals.globalTension + 0.25 * (tensionTarget - world.globals.globalTension), 0, 100);
@@ -78,7 +79,7 @@ function updateCountryEconomyAndSociety(world, country) {
 
     // AI adoption follows a ceiling set by the technologies present and by policy.
     const capability = sumMechanic(presentTechs, 'automation');
-    const adoptionTarget = clamp((0.02 + 0.006 * capability) * (1 + 0.45 * country.aiPolicy) * Math.sqrt(country.infrastructure / 100), 0, 0.95);
+    const adoptionTarget = clamp((0.02 + 0.0068 * capability) * (1 + 0.45 * country.aiPolicy) * Math.sqrt(country.infrastructure / 100), 0, 0.95);
     const previousAdoption = country.aiAdoption;
     const adoptionRate = adoptionTarget > country.aiAdoption ? 0.1 : 0.04;
     country.aiAdoption = clamp(country.aiAdoption + adoptionRate * (adoptionTarget - country.aiAdoption), 0, 0.98);
@@ -99,11 +100,12 @@ function updateCountryEconomyAndSociety(world, country) {
     const protection = Math.min(0.6, sumMechanic(presentTechs, 'cultureProtection') + 0.25 * Math.max(0, -country.aiPolicy));
     let religiousShare = 0;
     for (const nonStateId of FOLLOWER_GROUPS.religious) religiousShare += country.followers[nonStateId] || 0;
-    const erosion = (1.6 * country.aiAdoption + 0.6 * country.internetOpenness * (1 + mediaPresent / 25)) * (1 - protection) * (country.tradition / 60);
-    const renewal = 6 * religiousShare * (1 - country.aiAdoption * 0.5);
-    const previousTradition = country.tradition;
-    country.tradition = clamp(country.tradition - erosion + renewal * 0.25, 0, 100);
-    country.traditionChange = country.tradition - previousTradition;
+    const erosion = (2.0 * country.aiAdoption + 0.9 * country.internetOpenness * (1 + mediaPresent / 20)) * (1 - protection) * (country.tradition / 60);
+    const renewal = 1.2 * religiousShare * (1 - country.aiAdoption * 0.5);
+    country.tradition = clamp(country.tradition - erosion + renewal, 0, 100);
+    const traditionLastTurn = country.traditionLastTurn === undefined ? country.tradition : country.traditionLastTurn;
+    country.traditionChange = country.tradition - traditionLastTurn;
+    country.traditionLastTurn = country.tradition;
 
     // GDP from productivity, techs, shocks and sanctions.
     const gdpBuff = sumPolityBuff(country.techs, polityKey, 'gdp_buff') / 100;
@@ -136,14 +138,16 @@ function updateCountryEconomyAndSociety(world, country) {
     // Legitimacy: performance, mismatch with the people's ideology, repression, propaganda.
     const regimeSupport = country.politics[country.regime];
     const mismatchWeight = { democracy: 1.0, alib: 0.9, authoritarian: 0.6, totalitarian: 0.3 }[country.regime];
-    let legitimacyChange = clamp(40 * (country.gdpGrowth - 0.02), -4, 4)
-        - 0.06 * (country.unrest - 30)
-        - 6 * Math.max(0, 0.5 - regimeSupport) * mismatchWeight
-        + 3 * (country.welfare - 0.3) * (country.unemployment > 0.06 ? 1 : 0.3)
-        + 0.05 * (50 - country.legitimacy);
-    if (country.regime === 'democracy' || country.regime === 'alib') legitimacyChange -= Math.max(0, (country.surveillance - 30) / 40);
-    else legitimacyChange += Math.min(1.0, sumMechanic(country.techs, 'mediaPower') / 25);
-    country.legitimacy = clamp(country.legitimacy + legitimacyChange, 0, 100);
+    let legitimacyTarget = 15
+        + 40 * Math.min(1, regimeSupport / 0.6) * mismatchWeight + 40 * (1 - mismatchWeight)
+        + clamp(150 * (country.gdpGrowth - 0.02), -15, 10)
+        - 120 * { democracy: 1.0, alib: 0.7, authoritarian: 0.8, totalitarian: 0.6 }[country.regime] * Math.max(0, country.unemployment - 0.05) - 30 * Math.max(0, country.inequality - 0.4)
+        + 12 * country.welfare * (country.unemployment > 0.06 ? 1 : 0.4)
+        - 0.25 * Math.max(0, country.unrest - 30);
+    if (country.regime === 'democracy' || country.regime === 'alib') legitimacyTarget -= Math.max(0, (country.surveillance - 30) / 3);
+    else legitimacyTarget += Math.min(10, sumMechanic(country.techs, 'mediaPower') / 3) + country.surveillance * 0.1;
+    country.legitimacyTarget = clamp(legitimacyTarget, 5, 95);
+    country.legitimacy = clamp(country.legitimacy + 0.2 * (country.legitimacyTarget - country.legitimacy), 0, 100);
 }
 
 // ── Ideology drift ──────────────────────────────────────────────────────────
@@ -159,7 +163,7 @@ function updateIdeologies(world) {
             shiftPolitics(world, country.id, source.regime, projection / 100 * country.internetOpenness * 0.0025);
         }
         // Populism: joblessness and inequality breed strongmen.
-        const populistPressure = 0.12 * Math.max(0, country.unemployment - 0.06) + 0.04 * Math.max(0, country.inequality - 0.4);
+        const populistPressure = 0.09 * Math.max(0, country.unemployment - 0.06) + 0.04 * Math.max(0, country.inequality - 0.4);
         if (populistPressure > 0) shiftPolitics(world, country.id, 'authoritarian', populistPressure);
         // Prosperity in open societies favours liberal ideas.
         if (country.gdpGrowth > 0.03 && country.internetOpenness > 0.5) shiftPolitics(world, country.id, country.aiPolicy > 0.5 ? 'alib' : 'democracy', 0.004);
@@ -176,7 +180,11 @@ function updateIdeologies(world) {
         const erosion = Math.max(0, -country.traditionChange);
         if (erosion > 0) {
             changeFollowers(world, country.id, 'religious', 0.0012 * erosion * (1 + 5 * country.unemployment));
-            if (country.unrest > 45) changeFollowers(world, country.id, 'militant', 0.0006 * erosion * (country.unrest / 50));
+            if (country.unrest > 45) {
+                for (const nonStateId of FOLLOWER_GROUPS.militant) {
+                    if ((country.followers[nonStateId] || 0) >= 0.01) changeFollowers(world, country.id, nonStateId, 0.0004 * erosion * (country.unrest / 50));
+                }
+            }
         }
         // Secularization under automation and open networks.
         for (const nonStateId of FOLLOWER_GROUPS.religious) {
@@ -192,10 +200,22 @@ function updateIdeologies(world) {
 
 // ── Research ────────────────────────────────────────────────────────────────
 
+// An idle research slot of the player is filled by advisors; the player can switch at any time.
+function assignAdvisorResearch(world, actor) {
+    if (actor.research.techId) return;
+    const chosen = chooseResearch(world, actor.id);
+    if (chosen) addLogEntry(world, { kind: 'tech', actorId: actor.id, importance: 1, text: 'Your advisors start researching ' + chosen + ' — change it in the tech tree if you prefer' });
+}
+
 function updateResearch(world) {
     for (const actor of listActors(world)) {
-        if (!isPlayer(world, actor.id) || world.player.autoResearch) chooseResearch(world, actor.id);
+        const isHumanPlayer = isPlayer(world, actor.id) && !world.player.autoResearch;
+        if (isHumanPlayer) assignAdvisorResearch(world, actor);
+        else chooseResearch(world, actor.id);
         advanceResearch(world, actor.id, researchOutputOf(world, actor.id));
+        // When the project completes, advisors line up the next one so the slot is never idle.
+        if (isHumanPlayer) assignAdvisorResearch(world, actor);
+        actor.researchPenalty = 0;
     }
     diffuseTechs(world);
 }

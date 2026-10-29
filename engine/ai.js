@@ -1,8 +1,8 @@
 // Decision AI for NPCs and playtest bots. Every option is scored by the actor's values
 // (marginal value of its expected changes × success chance, per PP spent).
 // Personalities: 'npc' (values + noise), 'smart' (values, little noise), 'random', 'greedy' (one action type), 'passive'.
-import { listAvailableActions, performAction } from './actions.js';
-import { marginalValue, STATE_VALUE_WEIGHTS, stateIdeologyOf } from './values.js';
+import { listAvailableActions, performAction, corporateSaturation } from './actions.js';
+import { marginalValue, STATE_VALUE_WEIGHTS, stateIdeologyOf, relationBetweenStates } from './values.js';
 import { actorTypeOf, getActor, diminishedAddition } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { TECH_MECHANICS, TECH_BY_ID } from './techMechanics.js';
@@ -32,6 +32,11 @@ function valueOfSpecialChange(world, actorId, change) {
             return change.actorId === actorId ? share * researchWeight * aiMasteryWeight(world, actorId) : -share * 0.15;
         }
         case 'stolenTech': return 0.06 * aiMasteryWeight(world, actorId);
+        case 'researchPenalty': {
+            if (actorType !== 'state' || !world.countries[change.actorId]) return 0;
+            const remaining = Math.max(0, 0.6 - (world.countries[change.actorId].researchPenalty || 0));
+            return -relationBetweenStates(world, actorId, change.actorId) * 0.1 * Math.min(change.delta, remaining) * aiMasteryWeight(world, actorId);
+        }
         case 'softPower': return actorType === 'state' ? 0.0025 * change.delta * (change.toId === 'all' ? 6 : 1) : 0;
         case 'regime': {
             if (actorType === 'state') {
@@ -69,7 +74,8 @@ export function estimateOptionValue(world, actorId, option) {
     let value = 0;
     for (const change of changes) {
         if (change.kind === 'param' && change.key !== 'gdp' && world.countries[change.countryId]) {
-            const appliedDelta = diminishedAddition(world.countries[change.countryId], change.key, change.delta);
+            const saturation = actorTypeOf(world, actorId) === 'corporation' && change.countryId === option.targetId ? corporateSaturation(world, change.countryId) : 1;
+            const appliedDelta = diminishedAddition(world.countries[change.countryId], change.key, change.delta * saturation);
             value += marginalValue(world, actorId, Object.assign({}, change, { delta: appliedDelta }));
         } else if (['param', 'politics', 'followers', 'world', 'share', 'bannedCorporation', 'bannedNonState'].includes(change.kind)) {
             value += marginalValue(world, actorId, change);
@@ -92,7 +98,7 @@ function scoreOptions(world, actorId, noise) {
     const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints; });
     for (const option of options) {
         const value = estimateOptionValue(world, actorId, option);
-        option.utility = value / option.cost * 100 * (1 + noise * gaussianNoise(world));
+        option.utility = value / option.cost * 100 * Math.exp(noise * gaussianNoise(world));
     }
     return options;
 }

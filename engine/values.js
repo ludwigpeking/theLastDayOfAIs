@@ -6,10 +6,10 @@ import {
 } from './world.js';
 
 export const STATE_VALUE_WEIGHTS = {
-    democracy:     { prosperity: 1.0, legitimacy: 1.2, stability: 0.8, liberty: 1.0, control: -0.4, equality: 0.6, employment: 0.8, tradition: 0.2, military: 0.3, aiMastery: 0.6, ideologicalReach: 1.5, purity: 0.8, bloc: 0.4 },
+    democracy:     { prosperity: 1.0, legitimacy: 1.2, stability: 0.8, liberty: 0.6, control: -0.4, equality: 0.6, employment: 0.8, tradition: 0.2, military: 0.3, aiMastery: 0.6, ideologicalReach: 1.5, purity: 0.8, bloc: 0.4 },
     authoritarian: { prosperity: 1.0, legitimacy: 0.8, stability: 1.2, liberty: -0.3, control: 0.8, equality: 0.2, employment: 0.6, tradition: 0.5, military: 0.8, aiMastery: 0.8, ideologicalReach: 1.0, purity: 1.0, bloc: 0.6 },
     totalitarian:  { prosperity: 0.4, legitimacy: 0.4, stability: 1.0, liberty: -0.8, control: 1.4, equality: 0.1, employment: 0.3, tradition: 0.2, military: 1.2, aiMastery: 0.6, ideologicalReach: 1.0, purity: 1.4, bloc: 0.6 },
-    alib:          { prosperity: 1.4, legitimacy: 0.6, stability: 0.4, liberty: 1.4, control: -1.0, equality: -0.1, employment: 0.3, tradition: -0.1, military: 0.1, aiMastery: 1.0, ideologicalReach: 1.0, purity: 0.6, bloc: 0.2 },
+    alib:          { prosperity: 1.4, legitimacy: 0.6, stability: 0.4, liberty: 0.9, control: -1.0, equality: -0.1, employment: 0.3, tradition: -0.1, military: 0.1, aiMastery: 1.0, ideologicalReach: 1.0, purity: 0.6, bloc: 0.2 },
 };
 
 // Policy positions each ideology drifts toward. This is where ideologies take different paths.
@@ -17,7 +17,7 @@ export const IDEAL_POLICIES = {
     democracy:     { aiPolicy: 0.15, welfare: 0.55, surveillance: 20, internetOpenness: 0.9 },
     authoritarian: { aiPolicy: 0.55, welfare: 0.30, surveillance: 70, internetOpenness: 0.45 },
     totalitarian:  { aiPolicy: 0.35, welfare: 0.25, surveillance: 95, internetOpenness: 0.1 },
-    alib:          { aiPolicy: 0.95, welfare: 0.05, surveillance: 10, internetOpenness: 1.0 },
+    alib:          { aiPolicy: 0.95, welfare: 0.15, surveillance: 10, internetOpenness: 1.0 },
 };
 
 export const CORPORATION_VALUE_WEIGHTS = { footprint: 2.0, reach: 0.6, techs: 0.8, adoption: 0.3, freedom: 0.4, bans: 0.5 };
@@ -33,10 +33,13 @@ function totalPopulation(world) {
     return total;
 }
 
+// Half population share, half share of countries: one giant changing sides is not the whole story.
 export function populationShareRuledBy(world, ideology) {
     let ruled = 0;
-    for (const country of listCountries(world)) if (country.regime === ideology) ruled += country.population;
-    return ruled / totalPopulation(world);
+    let countriesRuled = 0;
+    const countries = listCountries(world);
+    for (const country of countries) if (country.regime === ideology) { ruled += country.population; countriesRuled++; }
+    return 0.5 * ruled / totalPopulation(world) + 0.5 * countriesRuled / countries.length;
 }
 
 export function populationWeightedMean(world, parameterName) {
@@ -154,10 +157,11 @@ function nonStateIndicatorSnapshot(world, nonStateActor) {
     return {
         totalFollowers: worldTotals(world).followers,
         followers: globalFollowers(world, nonStateActor.id),
-        strongholds: listCountries(world).filter(function (country) {
-            return (country.followers[nonStateActor.id] || 0) > 0.15;
-        }).length,
-        aiPolicy: populationWeightedMean(world, 'aiPolicy'),
+        // Each country counts gradually from 5% to 20% followers.
+        strongholds: listCountries(world).reduce(function (sum, country) {
+            return sum + clamp(((country.followers[nonStateActor.id] || 0) - 0.05) / 0.15, 0, 1);
+        }, 0),
+        aiPolicy: gdpWeightedMean(world, 'aiPolicy'),
         ideologyReach: ideologyReach,
         tradition: populationWeightedMean(world, 'tradition'),
         tension: world.globals.globalTension,
@@ -225,7 +229,7 @@ export function computeScore(world, actorId) {
         const now = nonStateIndicatorSnapshot(world, actor);
         weights = NONSTATE_VALUE_WEIGHTS;
         indicators = {
-            followers: safeLogRatio(now.followers + 1, base.followers + 1) - 1.0 * safeLogRatio(now.totalFollowers + 1, base.totalFollowers + 1),
+            followers: safeLogRatio(now.followers + 1, base.followers + 1) - 0.6 * safeLogRatio(now.totalFollowers + 1, base.totalFollowers + 1),
             strongholds: (now.strongholds - base.strongholds) / 5,
             aiAgenda: (actor.aiStance || 0) * (now.aiPolicy - base.aiPolicy),
             ideologyAgenda: now.ideologyReach - base.ideologyReach,
