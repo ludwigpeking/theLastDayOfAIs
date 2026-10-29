@@ -15,6 +15,279 @@ export function setGlobeClick(id) {
     if (earthShader) earthShader.uniforms.uClick.value = id;
 }
 
+// Capital cities (lat, lon) for war arc endpoints
+const CAPITALS = {
+    USA:[38.90,-77.04],  CHN:[39.90,116.40],  IND:[28.61,77.21],  EU:[50.85,4.35],
+    RUS:[55.76,37.62],   UKR:[50.45,30.52],   BRA:[-15.79,-47.88], JPN:[35.68,139.69],
+    GBR:[51.51,-0.13],   CAN:[45.42,-75.70],  KOR:[37.57,126.98], SAU:[24.71,46.68],
+    AUS:[-35.28,149.13], PRK:[39.04,125.76],  VNM:[21.03,105.85], ISR:[31.77,35.21],
+    IRN:[35.69,51.39],   TWN:[25.03,121.57],  MEX:[19.43,-99.13], IDN:[-6.21,106.85],
+    PAK:[33.68,73.05],   TUR:[39.93,32.86],   EGY:[30.04,31.24],  NGA:[9.08,7.40],
+    BGD:[23.81,90.41],   ETH:[9.03,38.74],    PHL:[14.60,120.98], COD:[-4.44,15.27],
+    SGP:[1.35,103.82],   VUT:[-17.73,168.32],
+};
+
+// Convert lat/lon to 3D position on sphere of given radius
+function latLonTo3D(lat, lon, R) {
+    const phi = (90 - lat) * Math.PI / 180;
+    const theta = (lon + 180) * Math.PI / 180;
+    return new THREE.Vector3(
+        -R * Math.sin(phi) * Math.cos(theta),
+        R * Math.cos(phi),
+        R * Math.sin(phi) * Math.sin(theta)
+    );
+}
+
+// War arc management
+const warArcGroup = new THREE.Group();
+const warLabelGroup = new THREE.Group();  // separate so labels face camera
+let activeWarArcs = [];  // track for cleanup
+
+export function updateWarArcs(wars) {
+    // Clean up old arcs
+    while (warArcGroup.children.length) {
+        const c = warArcGroup.children[0];
+        c.geometry?.dispose();
+        c.material?.dispose();
+        warArcGroup.remove(c);
+    }
+    while (warLabelGroup.children.length) {
+        const c = warLabelGroup.children[0];
+        c.geometry?.dispose();
+        c.material?.dispose();
+        warLabelGroup.remove(c);
+    }
+    activeWarArcs = [];
+
+    if (!wars || !wars.length) return;
+
+    const R = 100; // earth radius
+
+    for (const war of wars) {
+        const atkLL = CAPITALS[war.attacker];
+        const defLL = CAPITALS[war.defender];
+        if (!atkLL || !defLL) continue;
+
+        const p0 = latLonTo3D(atkLL[0], atkLL[1], R);
+        const p3 = latLonTo3D(defLL[0], defLL[1], R);
+
+        // Midpoint raised above surface for the arc
+        const mid = new THREE.Vector3().addVectors(p0, p3).multiplyScalar(0.5);
+        const dist = p0.distanceTo(p3);
+        const arcHeight = R + Math.max(15, dist * 0.35);
+        mid.normalize().multiplyScalar(arcHeight);
+
+        // Control points for cubic bezier (two controls pulling arc outward)
+        const ctrl1 = new THREE.Vector3().lerpVectors(p0, mid, 0.5);
+        ctrl1.normalize().multiplyScalar(arcHeight * 0.92);
+        const ctrl2 = new THREE.Vector3().lerpVectors(p3, mid, 0.5);
+        ctrl2.normalize().multiplyScalar(arcHeight * 0.92);
+
+        const curve = new THREE.CubicBezierCurve3(p0, ctrl1, ctrl2, p3);
+        const points = curve.getPoints(48);
+
+        // Create two-color line: red from attacker, orange from defender, meeting at middle
+        const colors = [];
+        const atkColor = new THREE.Color(0xff3030);
+        const defColor = new THREE.Color(0xff8800);
+        for (let i = 0; i <= 48; i++) {
+            const t = i / 48;
+            const c = t < 0.5 ? atkColor.clone().lerp(new THREE.Color(0xffaa00), t * 2) :
+                                defColor.clone().lerp(new THREE.Color(0xff4444), (t - 0.5) * 2);
+            colors.push(c.r, c.g, c.b);
+        }
+
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        const material = new THREE.LineBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.85,
+            linewidth: 2,
+            depthTest: true,
+        });
+        const line = new THREE.Line(geometry, material);
+        warArcGroup.add(line);
+
+        // Animated pulse particles along the arc
+        const pulseGeo = new THREE.BufferGeometry();
+        const pulseCount = 5;
+        const pulsePositions = new Float32Array(pulseCount * 3);
+        const pulseSizes = new Float32Array(pulseCount);
+        for (let i = 0; i < pulseCount; i++) pulseSizes[i] = 3.0;
+        pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePositions, 3));
+        pulseGeo.setAttribute('size', new THREE.BufferAttribute(pulseSizes, 1));
+        const pulseMat = new THREE.PointsMaterial({
+            color: 0xff5533, size: 3, transparent: true, opacity: 0.9,
+            blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+        });
+        const pulsePoints = new THREE.Points(pulseGeo, pulseMat);
+        pulsePoints.userData.curve = curve;
+        pulsePoints.userData.offset = Math.random();
+        warArcGroup.add(pulsePoints);
+
+        // Label at arc apex showing power comparison
+        const atkF = war.attackerFlag || '⚔';
+        const defF = war.defenderFlag || '🛡';
+        const labelText = `${atkF}${war.atkMorale}% vs ${war.defMorale}%${defF}`;
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath();
+        if (ctx.roundRect) { ctx.roundRect(0, 8, 256, 48, 8); } else { ctx.rect(0, 8, 256, 48); }
+        ctx.fill();
+        ctx.font = 'bold 22px Segoe UI, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff9944';
+        ctx.fillText(labelText, 128, 42);
+        const labelTex = new THREE.CanvasTexture(canvas);
+        const labelMat = new THREE.SpriteMaterial({
+            map: labelTex, transparent: true, depthTest: false,
+        });
+        const sprite = new THREE.Sprite(labelMat);
+        sprite.position.copy(mid);
+        sprite.scale.set(18, 4.5, 1);
+        warLabelGroup.add(sprite);
+
+        activeWarArcs.push({ curve, pulsePoints });
+    }
+
+    // Update war country shading via shader uniform
+    if (earthShader) {
+        const warIds = new Set();
+        for (const war of wars) {
+            // Find country IDs from code
+            for (const [id, code] of idToCode) {
+                if (code === war.attacker || code === war.defender) warIds.add(id);
+            }
+        }
+        const ids = Array.from(warIds).slice(0, 8);
+        const arr = earthShader.uniforms.uWarIds.value;
+        arr.fill(0);
+        for (let i = 0; i < ids.length; i++) arr[i] = ids[i];
+        earthShader.uniforms.uWarCount.value = ids.length * 1.0;
+    }
+}
+
+// Animate war arc pulses (called in render loop)
+function animateWarArcs() {
+    const t = Date.now() * 0.001;
+    for (const arc of activeWarArcs) {
+        const { curve, pulsePoints } = arc;
+        const pos = pulsePoints.geometry.attributes.position;
+        const off = pulsePoints.userData.offset;
+        for (let i = 0; i < 5; i++) {
+            const frac = ((t * 0.3 + off + i * 0.2) % 1.0);
+            const p = curve.getPoint(frac);
+            pos.setXYZ(i, p.x, p.y, p.z);
+        }
+        pos.needsUpdate = true;
+    }
+}
+
+// ── Procedural cloud field (shared by the cloud layer and the earth's cloud shadows) ──
+// Clouds = domain-warped 3D gradient-noise fBm sampled on the unit sphere (earth-local space).
+//  • Evolution: the 3D noise volume slowly translates through the sphere, so systems form and dissolve.
+//  • Wind: each latitude band is rotated about the polar axis at its own speed (trades blow west,
+//    westerlies east). Two phases cross-fade (flow-map trick) so the latitude shear never grows unbounded.
+//  • Climate: coverage follows latitude — cloudy equator (ITCZ), clear subtropics, stormy mid-latitudes.
+const CLOUD_FIELD_GLSL = `
+uniform float uCloudTime;   // seconds
+
+vec3 cloudHashGradient(vec3 latticePoint) {
+    vec3 hashInput = vec3(dot(latticePoint, vec3(127.1, 311.7,  74.7)),
+                          dot(latticePoint, vec3(269.5, 183.3, 246.1)),
+                          dot(latticePoint, vec3(113.5, 271.9, 124.6)));
+    return -1.0 + 2.0 * fract(sin(hashInput) * 43758.5453123);
+}
+
+float cloudGradientNoise(vec3 samplePosition) {
+    vec3 cellOrigin  = floor(samplePosition);
+    vec3 cellOffset  = fract(samplePosition);
+    vec3 blendWeight = cellOffset * cellOffset * cellOffset * (cellOffset * (cellOffset * 6.0 - 15.0) + 10.0);
+    float corner000 = dot(cloudHashGradient(cellOrigin + vec3(0.0, 0.0, 0.0)), cellOffset - vec3(0.0, 0.0, 0.0));
+    float corner100 = dot(cloudHashGradient(cellOrigin + vec3(1.0, 0.0, 0.0)), cellOffset - vec3(1.0, 0.0, 0.0));
+    float corner010 = dot(cloudHashGradient(cellOrigin + vec3(0.0, 1.0, 0.0)), cellOffset - vec3(0.0, 1.0, 0.0));
+    float corner110 = dot(cloudHashGradient(cellOrigin + vec3(1.0, 1.0, 0.0)), cellOffset - vec3(1.0, 1.0, 0.0));
+    float corner001 = dot(cloudHashGradient(cellOrigin + vec3(0.0, 0.0, 1.0)), cellOffset - vec3(0.0, 0.0, 1.0));
+    float corner101 = dot(cloudHashGradient(cellOrigin + vec3(1.0, 0.0, 1.0)), cellOffset - vec3(1.0, 0.0, 1.0));
+    float corner011 = dot(cloudHashGradient(cellOrigin + vec3(0.0, 1.0, 1.0)), cellOffset - vec3(0.0, 1.0, 1.0));
+    float corner111 = dot(cloudHashGradient(cellOrigin + vec3(1.0, 1.0, 1.0)), cellOffset - vec3(1.0, 1.0, 1.0));
+    return mix(mix(mix(corner000, corner100, blendWeight.x), mix(corner010, corner110, blendWeight.x), blendWeight.y),
+               mix(mix(corner001, corner101, blendWeight.x), mix(corner011, corner111, blendWeight.x), blendWeight.y),
+               blendWeight.z);
+}
+
+float cloudFractalNoise(vec3 samplePosition, int octaveCount) {
+    float noiseSum       = 0.0;
+    float octaveAmplitude = 0.5;
+    for (int octaveIndex = 0; octaveIndex < 6; octaveIndex++) {
+        if (octaveIndex >= octaveCount) break;
+        noiseSum        += octaveAmplitude * cloudGradientNoise(samplePosition);
+        samplePosition   = samplePosition * 2.03 + vec3(17.1, 3.7, 9.2);
+        octaveAmplitude *= 0.5;
+    }
+    return noiseSum;
+}
+
+vec3 rotateAboutPolarAxis(vec3 direction, float eastwardAngle) {
+    float angleCosine = cos(eastwardAngle);
+    float angleSine   = sin(eastwardAngle);
+    return vec3(direction.x * angleCosine + direction.z * angleSine,
+                direction.y,
+               -direction.x * angleSine   + direction.z * angleCosine);
+}
+
+// Raw (un-thresholded) cloud field for one wind phase: x = cloud body, y = fine internal detail
+vec2 cloudFieldPhase(vec3 surfaceDirection, float advectionSeconds, float windAngularSpeed, int octaveCount) {
+    vec3  advectedDirection = rotateAboutPolarAxis(surfaceDirection, -windAngularSpeed * advectionSeconds);
+    vec3  evolutionOffset   = vec3(0.011, 0.007, -0.009) * uCloudTime;   // noise volume drifts → clouds form/dissolve
+    vec3  samplePosition    = advectedDirection * 6.5 + evolutionOffset;   // base frequency → cloud grain size
+    // Domain warp: low-frequency noise bends the coordinates → swirls, fronts, comma-shaped systems
+    vec3  warpVector = vec3(cloudFractalNoise(samplePosition + vec3( 0.0,  0.0,  0.0), 2),
+                            cloudFractalNoise(samplePosition + vec3( 5.2,  1.3,  2.8), 2),
+                            cloudFractalNoise(samplePosition + vec3(-3.7,  7.1, -1.9), 2));
+    vec3  warpedPosition = samplePosition + 1.0 * warpVector;
+    float cloudBody      = cloudFractalNoise(warpedPosition, octaveCount);
+    float internalDetail = cloudFractalNoise(warpedPosition * 4.0 + vec3(31.4, -7.7, 12.9), 2);   // clumps inside the cloud
+    return vec2(cloudBody, internalDetail);
+}
+
+// Cloud density 0..1 at a unit direction in earth-local space
+float cloudDensityAt(vec3 surfaceDirection, int octaveCount) {
+    float latitudeDegrees = degrees(asin(clamp(surfaceDirection.y, -1.0, 1.0)));
+    float absoluteLatitude = abs(latitudeDegrees);
+
+    // Zonal wind (radians/second, game-time scaled): trades westward, westerlies eastward, polar easterlies westward
+    float windProfile = mix(-0.6, 1.0, smoothstep(20.0, 35.0, absoluteLatitude));
+    windProfile       = mix(windProfile, -0.4, smoothstep(60.0, 72.0, absoluteLatitude));
+    float windAngularSpeed = 0.004 * windProfile;
+
+    // Two-phase flow: each phase advects for one period then resets while its weight is zero
+    float flowPeriodSeconds = 6.0;   // short period keeps the two phases nearly aligned → no ghosting
+    float phaseFraction0 = fract(uCloudTime / flowPeriodSeconds);
+    float phaseFraction1 = fract(uCloudTime / flowPeriodSeconds + 0.5);
+    float phaseWeight0   = 1.0 - abs(2.0 * phaseFraction0 - 1.0);
+    vec2  rawField = phaseWeight0         * cloudFieldPhase(surfaceDirection, (phaseFraction0 - 0.5) * flowPeriodSeconds, windAngularSpeed, octaveCount)
+                   + (1.0 - phaseWeight0) * cloudFieldPhase(surfaceDirection, (phaseFraction1 - 0.5) * flowPeriodSeconds, windAngularSpeed, octaveCount);
+
+    // Climatology: ITCZ at the equator, dry subtropical highs ~25°, storm tracks ~55°
+    float equatorialBand   = exp(-pow(latitudeDegrees / 8.0, 2.0));
+    float subtropicalBand  = exp(-pow((absoluteLatitude - 25.0) / 8.0, 2.0));
+    float stormTrackBand   = exp(-pow((absoluteLatitude - 55.0) / 12.0, 2.0));
+    float coverageFraction = clamp(0.45 + 0.30 * equatorialBand - 0.30 * subtropicalBand + 0.30 * stormTrackBand, 0.0, 1.0);
+    float densityThreshold = mix(0.158, -0.142, coverageFraction);   // ≈30% of the globe visibly clouded (opacity > 10%)
+
+    // Opacity varies inside each cloud: thin translucent wisps at the edges, near-opaque thick cores.
+    // Height above the threshold ≈ cloud thickness (measured: median 0.07, 90th percentile 0.18).
+    float heightAboveThreshold = rawField.x - densityThreshold;
+    float cloudFootprint       = smoothstep(0.0, 0.03, heightAboveThreshold);
+    float cloudThickness       = smoothstep(0.0, 0.25, heightAboveThreshold + 0.12 * rawField.y);
+    return cloudFootprint * cloudThickness;
+}
+`;
+
 // ── main initialisation ─────────────────────────────────────────────────────
 // callbacks:
 //   onReady()                   — GeoJSON loaded, show intro
@@ -69,10 +342,12 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
     const diffTex   = tl.load('mapping/diffuseMap.png');
     const heightTex = tl.load('mapping/height_Map.png');
     const lightTex  = tl.load('mapping/LightMap.png');
+    // Ocean mask (data, linear): R = sea coverage, G = coastal proximity (blurred land, sea only)
+    const oceanMaskTex = tl.load('mapping/oceanMask.png');
     diffTex.colorSpace  = THREE.SRGBColorSpace;
     lightTex.colorSpace = THREE.SRGBColorSpace;
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    [diffTex, heightTex, lightTex].forEach(t => { t.anisotropy = maxAniso; });
+    [diffTex, heightTex, lightTex, oceanMaskTex].forEach(t => { t.anisotropy = maxAniso; });
 
     // Country mask canvas (kept as canvas — needed for getImageData CPU picking)
     const maskC = document.createElement('canvas');
@@ -95,13 +370,17 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
     bordC.width = 4096;  bordC.height = 2048;
     bordX = bordC.getContext('2d');
 
+    // Uniform objects shared by the cloud layer and the earth's cloud shadows (updated every frame)
+    const cloudTimeUniform              = { value: 0.0 };
+    const sunDirectionEarthLocalUniform = { value: new THREE.Vector3(1, 0, 0) };
+
     // Earth material — MeshPhongMaterial patched for night-side city lights
     earthMat = new THREE.MeshPhongMaterial({
         map:              diffTex,
         bumpMap:          heightTex,
         bumpScale:        10.0,
         shininess:        10,
-        specular:         new THREE.Color(0x222222),
+        specular:         new THREE.Color(0x000000),   // land is matte; ocean specular is done in the shader below
         emissive:         new THREE.Color(0xffffff),
         emissiveMap:      lightTex,
         emissiveIntensity: 1.0,
@@ -113,17 +392,26 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
         shader.uniforms.uBorder = { value: bordT };
         shader.uniforms.uHover  = { value: 0.0 };
         shader.uniforms.uClick  = { value: 0.0 };
+        shader.uniforms.uWarIds = { value: new Float32Array(8) };
+        shader.uniforms.uWarCount = { value: 0 };
+        shader.uniforms.uOceanMask           = { value: oceanMaskTex };
+        shader.uniforms.uWaveSlopeRoughness  = { value: 0.12 };   // updated per frame from camera distance
+        shader.uniforms.uSunGlintIntensity   = { value: 6.0 };    // sun glint is the brightest thing on Earth seen from orbit
+        shader.uniforms.uCloudTime              = cloudTimeUniform;               // shared with the cloud layer
+        shader.uniforms.uSunDirectionEarthLocal = sunDirectionEarthLocalUniform;
 
         // Inject a guaranteed UV varying into the vertex shader
         shader.vertexShader = shader.vertexShader.replace(
             'void main() {',
             `varying vec2 vMyUv;
+varying vec3 vEarthLocalPosition;
 void main() {`
         );
         shader.vertexShader = shader.vertexShader.replace(
             '#include <uv_vertex>',
             `#include <uv_vertex>
-vMyUv = uv;`
+vMyUv = uv;
+vEarthLocalPosition = position;`
         );
 
         // Inject uniforms, helper, and matching varying into fragment shader
@@ -133,6 +421,13 @@ vMyUv = uv;`
 uniform vec3 uSunDirView;
 uniform sampler2D uMask, uBorder;
 uniform float uHover, uClick;
+uniform float uWarIds[8];
+uniform float uWarCount;
+uniform sampler2D uOceanMask;
+uniform float uWaveSlopeRoughness, uSunGlintIntensity;
+varying vec3 vEarthLocalPosition;
+uniform vec3 uSunDirectionEarthLocal;
+${CLOUD_FIELD_GLSL}
 float decId(vec3 c){ return c.r*255.*65536.+c.g*255.*256.+c.b*255.; }
 void main() {`
         );
@@ -153,10 +448,60 @@ vec3 screenBlend = 1.0 - (1.0 - baseLitColor) * (1.0 - totalEmissiveRadiance);
 vec3 outgoingLight = mix(baseLitColor + totalEmissiveRadiance, screenBlend, 0.7);`
         );
 
+        // Ocean: Fresnel sky reflection + Cox–Munk sun glint (Beckmann microfacet) + coastal shallow tint
+        shader.fragmentShader = shader.fragmentShader.replace(
+            'vec3 outgoingLight = mix(baseLitColor + totalEmissiveRadiance, screenBlend, 0.7);',
+            `vec3 outgoingLight = mix(baseLitColor + totalEmissiveRadiance, screenBlend, 0.7);
+{
+    vec2  oceanSample        = texture2D(uOceanMask, vMyUv).rg;
+    float oceanCoverage      = oceanSample.r;
+    float coastalProximity   = oceanSample.g;
+    vec3  surfaceNormal      = normalize(normal);
+    vec3  viewDirection      = normalize(vViewPosition);
+    vec3  halfVector         = normalize(uSunDirView + viewDirection);
+    float sunCosine          = max(dot(surfaceNormal, uSunDirView), 0.0);
+    float viewCosine         = max(dot(surfaceNormal, viewDirection), 0.1);   // clamp avoids blow-up at the limb
+    float halfCosine         = max(dot(surfaceNormal, halfVector), 1e-3);
+
+    // Schlick Fresnel, water F0 = 0.02
+    float fresnelReflectance = 0.02 + 0.98 * pow(1.0 - viewCosine, 5.0);
+
+    // Beckmann distribution: wave-slope variance acts as roughness (sub-pixel waves folded into the BRDF)
+    float roughnessSquared    = uWaveSlopeRoughness * uWaveSlopeRoughness;
+    float halfCosineSquared   = halfCosine * halfCosine;
+    float slopeTangentSquared = (1.0 - halfCosineSquared) / halfCosineSquared;
+    float glintDistribution   = exp(-slopeTangentSquared / roughnessSquared)
+                              / (3.14159265 * roughnessSquared * halfCosineSquared * halfCosineSquared);
+    float glintRadiance       = fresnelReflectance * glintDistribution / (4.0 * viewCosine) * sunCosine;
+
+    float daylightAmount = smoothstep(-0.1, 0.3, dot(surfaceNormal, uSunDirView));
+    vec3  sunGlint       = vec3(1.0, 0.95, 0.85) * glintRadiance * uSunGlintIntensity;
+    vec3  skyReflection  = vec3(0.35, 0.55, 0.85) * fresnelReflectance * daylightAmount * 0.3;
+
+    // Shallow coastal shelves read turquoise; open ocean stays deep
+    vec3  shallowWaterTint = mix(vec3(1.0), vec3(0.85, 1.25, 1.15), coastalProximity);
+    vec3  oceanLight       = outgoingLight * shallowWaterTint + sunGlint + skyReflection;
+
+    outgoingLight = mix(outgoingLight, oceanLight, oceanCoverage);
+}
+{
+    // Cloud shadows: follow the sun ray up to the cloud layer (parallax — shadows slide away near the terminator).
+    // Fewer octaves than the cloud layer → naturally soft shadow edges.
+    vec3  groundDirection        = normalize(vEarthLocalPosition);
+    float sunElevationCosine     = max(dot(groundDirection, uSunDirectionEarthLocal), 0.15);
+    float cloudLayerAltitude     = 0.006;   // 0.6 units above a radius-100 globe, on the unit sphere
+    vec3  shadowCasterDirection  = normalize(groundDirection + uSunDirectionEarthLocal * (cloudLayerAltitude / sunElevationCosine));
+    float cloudShadowDensity     = cloudDensityAt(shadowCasterDirection, 3);
+    float cloudShadowDaylight    = smoothstep(-0.1, 0.3, dot(normalize(normal), uSunDirView));
+    outgoingLight *= 1.0 - 0.40 * cloudShadowDensity * cloudShadowDaylight;   // thick cores cast darker shadows than wisps
+}`
+        );
+
         // Country overlay before output — try both include names used across Three.js versions
         const overlayGlsl = `vec4 _m = texture2D(uMask, vMyUv); float _id = decId(_m.rgb);
 if(_id>0.&&uHover>0.&&abs(_id-uHover)<.5) outgoingLight = mix(outgoingLight, vec3(1.,1.,1.), 0.15);
 if(_id>0.&&uClick>0.&&abs(_id-uClick)<.5)  outgoingLight = mix(outgoingLight, vec3(.933,.933,1.), 0.20);
+for(int i=0;i<8;i++){ if(float(i)>=uWarCount) break; if(_id>0.&&abs(_id-uWarIds[i])<.5){ outgoingLight = mix(outgoingLight, vec3(0.85,0.15,0.1), 0.18 + 0.06*sin(vMyUv.x*80.0)); break; } }
 outgoingLight = mix(outgoingLight, vec3(.8,.9,1.), texture2D(uBorder, vMyUv).r * .6);`;
 
         if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
@@ -185,35 +530,166 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
     earth = new THREE.Mesh(earthGeo, earthMat);
     scene.add(earth);
 
-    // Atmosphere glow
-    scene.add(new THREE.Mesh(
-        new THREE.SphereGeometry(106, 48, 48),
+    // War arcs overlay — parented to earth so they rotate with the globe
+    earth.add(warArcGroup);
+    earth.add(warLabelGroup);
+
+    // Cloud layer — child of earth so it turns with the globe; procedural weather moves on top of that
+    const sunDirectionWorld = new THREE.Vector3().copy(sunLight.position).normalize();
+    const cloudMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(100.6, 128, 128),
         new THREE.ShaderMaterial({
-            uniforms: { uLight: { value: sunLight.position } },
+            uniforms: {
+                uCloudTime:    cloudTimeUniform,
+                uSunDirection: { value: sunDirectionWorld },
+            },
             vertexShader: `
-                uniform vec3 uLight;
-                varying float vFresnel;
-                varying float vSun;
+                varying vec3 vEarthLocalDirection;
+                varying vec3 vWorldNormal;
                 void main(){
-                    vec3 wn = normalize(mat3(modelMatrix) * normal);
-                    vec3 vd = normalize(cameraPosition - (modelMatrix * vec4(position, 1.)).xyz);
-                    vFresnel = pow(max(0.0, 1.0 - abs(dot(wn, vd))), 1.8);
-                    vSun = smoothstep(-0.2, 0.4, dot(wn, normalize(uLight)));
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+                    vEarthLocalDirection = normalize(position);
+                    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                    gl_Position  = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }`,
             fragmentShader: `
-                varying float vFresnel;
-                varying float vSun;
+                uniform vec3  uSunDirection;
+                varying vec3  vEarthLocalDirection;
+                varying vec3  vWorldNormal;
+                ${CLOUD_FIELD_GLSL}
                 void main(){
-                    vec3 inner = vec3(0.55, 0.78, 1.0);
-                    vec3 outer = vec3(0.75, 0.88, 1.0);
-                    vec3 color  = mix(inner, outer, vFresnel);
-                    float alpha = vFresnel * 0.22 * vSun;
-                    gl_FragColor = vec4(color, alpha);
+                    float cloudDensity = cloudDensityAt(normalize(vEarthLocalDirection), 6);
+                    if (cloudDensity <= 0.0) discard;
+
+                    float sunCosine      = dot(normalize(vWorldNormal), uSunDirection);
+                    float daylightAmount = smoothstep(-0.15, 0.25, sunCosine);
+                    // Light reaching clouds near the terminator has crossed more air → warmer
+                    vec3  sunlightTint   = mix(vec3(1.0, 0.78, 0.62), vec3(1.0, 0.98, 0.95), smoothstep(0.0, 0.2, sunCosine));
+                    vec3  daylitColor    = sunlightTint * (0.55 + 0.45 * max(sunCosine, 0.0));
+                    vec3  nightColor     = vec3(0.012, 0.015, 0.022);   // clouds hide city lights at night
+                    gl_FragColor = vec4(mix(nightColor, daylitColor, daylightAmount), cloudDensity * 0.92);   // opacity comes from thickness, not a global veil
                 }`,
-            side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+            transparent: true, depthWrite: false,
         })
-    ));
+    );
+    cloudMesh.renderOrder = -2;   // before the atmosphere, so the clouds are hazed at the limb too
+    earth.add(cloudMesh);
+
+    // Atmosphere — single-scattering ray march (Rayleigh + Mie), density falls off exponentially with altitude.
+    // Front faces of the shell cover both the halo and the planet disk, so the surface also gets limb haze.
+    // Blend: result = inScatteredLight + surface * viewTransmittance  (extinction dims the surface at the limb)
+    const atmosphereMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(106, 96, 96),
+        new THREE.ShaderMaterial({
+            uniforms: {
+                uSunDirection:     { value: sunDirectionWorld },
+                uPlanetRadius:     { value: 100.0 },
+                uAtmosphereRadius: { value: 106.0 },
+            },
+            vertexShader: `
+                varying vec3 vWorldPosition;
+                void main(){
+                    vWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }`,
+            fragmentShader: `
+                uniform vec3  uSunDirection;
+                uniform float uPlanetRadius, uAtmosphereRadius;
+                varying vec3  vWorldPosition;
+
+                const float PI = 3.14159265;
+                const vec3  rayleighScatteringPerUnit = vec3(0.032, 0.073, 0.180);  // blue scatters most (λ^-4)
+                const float rayleighScaleHeight       = 0.6;
+                const float mieScatteringPerUnit      = 0.04;
+                const float mieScaleHeight            = 0.25;
+                const float mieAsymmetry              = 0.76;                       // forward-scattering haze
+                const float sunIntensity              = 12.0;
+                const int   viewSampleCount           = 16;
+                const int   lightSampleCount          = 6;
+
+                // Returns (near, far) distances along the ray; near > far means no hit
+                vec2 intersectSphere(vec3 rayOrigin, vec3 rayDirection, float sphereRadius) {
+                    float projectedCenterDistance = dot(rayOrigin, rayDirection);
+                    float closestApproachSquared  = dot(rayOrigin, rayOrigin) - projectedCenterDistance * projectedCenterDistance;
+                    float halfChordSquared        = sphereRadius * sphereRadius - closestApproachSquared;
+                    if (halfChordSquared < 0.0) return vec2(1e9, -1e9);
+                    float halfChord = sqrt(halfChordSquared);
+                    return vec2(-projectedCenterDistance - halfChord, -projectedCenterDistance + halfChord);
+                }
+
+                void main(){
+                    vec3 rayOrigin    = cameraPosition;
+                    vec3 rayDirection = normalize(vWorldPosition - cameraPosition);
+
+                    vec2 atmosphereHit = intersectSphere(rayOrigin, rayDirection, uAtmosphereRadius);
+                    if (atmosphereHit.x > atmosphereHit.y) discard;
+                    float rayStartDistance = max(atmosphereHit.x, 0.0);
+                    float rayEndDistance   = atmosphereHit.y;
+                    vec2 planetHit = intersectSphere(rayOrigin, rayDirection, uPlanetRadius);
+                    if (planetHit.x < planetHit.y && planetHit.x > 0.0) rayEndDistance = min(rayEndDistance, planetHit.x);
+
+                    float viewStepLength = (rayEndDistance - rayStartDistance) / float(viewSampleCount);
+                    vec3  rayleighInScatterSum = vec3(0.0);
+                    vec3  mieInScatterSum      = vec3(0.0);
+                    float rayleighViewDepth    = 0.0;
+                    float mieViewDepth         = 0.0;
+
+                    for (int viewSampleIndex = 0; viewSampleIndex < viewSampleCount; viewSampleIndex++) {
+                        vec3  samplePosition  = rayOrigin + rayDirection * (rayStartDistance + (float(viewSampleIndex) + 0.5) * viewStepLength);
+                        float sampleAltitude  = length(samplePosition) - uPlanetRadius;
+                        float rayleighDensity = exp(-sampleAltitude / rayleighScaleHeight) * viewStepLength;
+                        float mieDensity      = exp(-sampleAltitude / mieScaleHeight) * viewStepLength;
+                        rayleighViewDepth += rayleighDensity;
+                        mieViewDepth      += mieDensity;
+
+                        // Soft planet shadow: how far the sun ray passes from the planet centre
+                        float sunwardProjection   = dot(samplePosition, uSunDirection);
+                        float sunRayClosestRadius = sunwardProjection > 0.0
+                            ? uPlanetRadius + 1.0
+                            : length(samplePosition - sunwardProjection * uSunDirection);
+                        float sunlitFraction = smoothstep(uPlanetRadius - 0.6, uPlanetRadius + 0.6, sunRayClosestRadius);
+                        if (sunlitFraction <= 0.0) continue;
+
+                        float lightPathLength = intersectSphere(samplePosition, uSunDirection, uAtmosphereRadius).y;
+                        float lightStepLength = lightPathLength / float(lightSampleCount);
+                        float rayleighLightDepth = 0.0;
+                        float mieLightDepth      = 0.0;
+                        for (int lightSampleIndex = 0; lightSampleIndex < lightSampleCount; lightSampleIndex++) {
+                            vec3  lightSamplePosition = samplePosition + uSunDirection * ((float(lightSampleIndex) + 0.5) * lightStepLength);
+                            float lightSampleAltitude = max(length(lightSamplePosition) - uPlanetRadius, 0.0);
+                            rayleighLightDepth += exp(-lightSampleAltitude / rayleighScaleHeight) * lightStepLength;
+                            mieLightDepth      += exp(-lightSampleAltitude / mieScaleHeight) * lightStepLength;
+                        }
+
+                        vec3 totalOpticalDepth = rayleighScatteringPerUnit * (rayleighViewDepth + rayleighLightDepth)
+                                               + mieScatteringPerUnit * 1.1 * (mieViewDepth + mieLightDepth);
+                        vec3 pathTransmittance = exp(-totalOpticalDepth) * sunlitFraction;
+                        rayleighInScatterSum += rayleighDensity * pathTransmittance;
+                        mieInScatterSum      += mieDensity * pathTransmittance;
+                    }
+
+                    float scatteringCosine  = dot(rayDirection, uSunDirection);
+                    float rayleighPhase     = 3.0 / (16.0 * PI) * (1.0 + scatteringCosine * scatteringCosine);
+                    float asymmetrySquared  = mieAsymmetry * mieAsymmetry;
+                    float miePhase          = 3.0 / (8.0 * PI) * ((1.0 - asymmetrySquared) * (1.0 + scatteringCosine * scatteringCosine))
+                                            / ((2.0 + asymmetrySquared) * pow(1.0 + asymmetrySquared - 2.0 * mieAsymmetry * scatteringCosine, 1.5));
+
+                    vec3 inScatteredLight = sunIntensity * (rayleighPhase * rayleighScatteringPerUnit * rayleighInScatterSum
+                                                          + miePhase * mieScatteringPerUnit * mieInScatterSum);
+                    inScatteredLight = 1.0 - exp(-inScatteredLight);   // soft tone map, no hard clipping at the limb
+
+                    vec3  viewTransmittance    = exp(-(rayleighScatteringPerUnit * rayleighViewDepth + mieScatteringPerUnit * 1.1 * mieViewDepth));
+                    float averageTransmittance = dot(viewTransmittance, vec3(1.0 / 3.0));
+                    gl_FragColor = vec4(inScatteredLight, averageTransmittance);
+                }`,
+            side: THREE.FrontSide, transparent: true, depthWrite: false,
+            blending: THREE.CustomBlending,
+            blendEquation: THREE.AddEquation,
+            blendSrc: THREE.OneFactor,
+            blendDst: THREE.SrcAlphaFactor,
+        })
+    );
+    atmosphereMesh.renderOrder = -1;   // first among transparents: hazes the planet, but not the war arcs and labels
+    scene.add(atmosphereMesh);
 
     // ── Build country mask + border texture from GeoJSON ─────────────────────
     function buildMask(geo, drawBorder = true) {
@@ -267,7 +743,7 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         mouse.x = (e.clientX / innerWidth) * 2 - 1;
         mouse.y = -(e.clientY / innerHeight) * 2 + 1;
         ray.setFromCamera(mouse, camera);
-        const hits = ray.intersectObject(earth);
+        const hits = ray.intersectObject(earth, false);   // surface only — skip clouds and war arcs (earth children)
         if (hits.length) {
             const uv = hits[0].uv;
             dbgEl.textContent = `${(uv.x*360-180).toFixed(1)}° ${(90-uv.y*180).toFixed(1)}°`;
@@ -292,7 +768,7 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         mouse.x = (e.clientX / innerWidth) * 2 - 1;
         mouse.y = -(e.clientY / innerHeight) * 2 + 1;
         ray.setFromCamera(mouse, camera);
-        const hits = ray.intersectObject(earth);
+        const hits = ray.intersectObject(earth, false);   // surface only — skip clouds and war arcs (earth children)
         if (hits.length) {
             const id = pickId(hits[0].uv.x, hits[0].uv.y);
             if (earthShader) earthShader.uniforms.uClick.value = id || 0;
@@ -311,15 +787,26 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
     // ── Animate ──────────────────────────────────────────────────────────────
     const _sunWorld = new THREE.Vector3();
     const _sunView  = new THREE.Vector3();
+    const earthInverseRotation = new THREE.Quaternion();
     (function animate() {
         requestAnimationFrame(animate);
         if (spinning) earth.rotation.y += 0.00003;
+        cloudTimeUniform.value = performance.now() * 0.001;
+        // Sun direction in earth-local space, for cloud-shadow parallax on the ground
+        sunDirectionEarthLocalUniform.value.copy(sunDirectionWorld).applyQuaternion(earthInverseRotation.copy(earth.quaternion).invert());
         const t = Date.now() * 0.00002;
         moon.position.set(6030 * Math.cos(t), 0, 6030 * Math.sin(t));
         // Keep uSunDirView in sync with camera orientation
         _sunWorld.copy(sunLight.position).normalize();
         _sunView.copy(_sunWorld).transformDirection(camera.matrixWorldInverse);
         if (earthShader) earthShader.uniforms.uSunDirView.value.copy(_sunView);
+        // Farther camera → more wave detail below pixel size → wider, softer glint
+        if (earthShader) {
+            const cameraDistance = camera.position.length();
+            const zoomOutFraction = THREE.MathUtils.clamp((cameraDistance - controls.minDistance) / (controls.maxDistance - controls.minDistance), 0, 1);
+            earthShader.uniforms.uWaveSlopeRoughness.value = THREE.MathUtils.lerp(0.10, 0.22, zoomOutFraction);
+        }
+        animateWarArcs();
         controls.update();
         renderer.render(scene, camera);
     })();

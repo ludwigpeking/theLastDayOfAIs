@@ -430,3 +430,20 @@ These happen automatically during simulation tick, not as player actions:
 infrastructure maintenance cost = population × infrastructure level /100 per turn
 if infrastructure maintenance cost is not paid, infrastructure level will decay by 7% x shortage percentage per turn.
 
+## War
+
+Ukrain and Russia are at war at the start of the game. War can be declared by authoritarian and totalitarian states, but not democracies. War is resolved through a military contest each turn, with the following mechanics:
+
+- immobile military size = (0.1 mil size/ 1M population) x population size; these can not join offensive war, but can join defensive war.
+- mobile military size = mil size - immobile military size; these can join offensive war.
+- each turn, the two militaries fight. the defensive side has defense bonus x 3. 
+
+- watch the shader code, and make a shader code to highlight the countries in war, and the military size, and the change of military size. 
+
+- war reduces the military size of both sides. infrastructure loss, more on defensive side. 
+- total war : reduced military cost to allow a larger size of military, but with population loss.
+- the faction leader is obligated to support the minor country in defensive war. it automatically start boycott against the aggressor. also can choose different levels of support:
+1. start with lend lease, transfering its 15% military expenses to the minor country. 
+2. defensive support:directly transfer 15% militray size to the minor country.
+3. full involvement: join the war as a belligerent, with its full military size, and also get the war effect.
+

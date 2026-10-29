@@ -1,5 +1,5 @@
 
-import { initGlobe, setGlobeClick } from './globe.js';
+import { initGlobe, setGlobeClick, updateWarArcs } from './globe.js';
 import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, getPolityKey, clearTcSelection, tcCompleteResearch, TC_NM } from './techTree.js';
 
 // Load game data from external JSON files
@@ -51,6 +51,10 @@ const SIM = {
     BASE_INCOME: { major: 100, minor: 60, tech: 80, nsa: 50 },
     SP_DRIFT_RATE: 0.004,        // regime drift per unit soft power differential per turn
     WAR_NOISE: 0.30,             // ±30% randomness in war outcomes
+    WAR_ATTRITION: 0.06,         // fraction of military lost per combat turn
+    WAR_DEF_BONUS: 3,            // defender combat multiplier
+    WAR_MORALE_DECAY_ATK: 8,     // morale loss rate for attacker
+    WAR_MORALE_DECAY_DEF: 6,     // morale loss rate for defender
     REGIME_VALUES: { anarcho_liberal: 0, democracy: 1, authoritarian: 2, totalitarian: 3 },
     REGIME_NAMES: ['anarcho_liberal','democracy','authoritarian','totalitarian'],
     // Ideology buffs: multiplied by entity's share in the country each turn
@@ -301,6 +305,7 @@ const G = {
     actionLog: [], // {turn, actor, actorType, action, effects}
     techBuffs: { tech_buff: 0, gdp_buff: 0, mil_buff: 0 },
     researching: [], // [{id, progress, cost}, ...]
+    wars: [], // [{id, attacker, defender, isTotal, startTurn, attackerAllies, defenderAllies, support, atkMorale, defMorale, ...}]
 };
 
 initTechTree({ G, addLog, updateHUD });
@@ -384,12 +389,16 @@ window.startGame = function(){
     // Pre-compute all country stats (GDP, military, tech output, entropy) at game start
     for (const code of Object.keys(COUNTRIES)) recomputeCountryStats(code);
     calcPlayerIncome(); // populate G.income/G.expenses for domestic tab
+    // Seed initial wars: Russia-Ukraine conflict (started 2022, ongoing)
+    seedInitialWars();
+    syncWarArcs();
     showScreen(null);
     document.getElementById('hud').style.display='block';
     updateHUD(); renderTechTree();
     addLog(`You are ${G.roleName}. The simulation begins — Year 2025.`,'hi');
     if (G.techs.size > 0) addLog(`Starting with ${G.techs.size} researched technologies.`);
     addLog(`AI Security Dilemma in full force. Every turn without action is a gift to adversaries.`,'hi');
+    if (G.wars.length > 0) addLog(`⚔️ ${G.wars.length} active conflict(s) ongoing.`, 'crit');
 };
 
 // ═══════════════════════════════════════════
@@ -441,7 +450,18 @@ function onCountryClick(code, rawName){
             <div class="stat"><span class="stat-k">Infrastructure</span><span class="stat-v">${cs?.infra??c.infra}</span></div>
             <div class="stat"><span class="stat-k">Literacy</span><span class="stat-v">${((cs?.lit??c.lit)*100).toFixed(0)}%</span></div>
             <div class="stat"><span class="stat-k">Internet</span><span class="stat-v">${((cs?.net??c.net)*100).toFixed(0)}%</span></div>
-            <div class="stat"><span class="stat-k">Tech Output</span><span class="stat-v">${cs?.techOutput?.toLocaleString()??'—'}</span></div>`;
+            <div class="stat"><span class="stat-k">Tech Output</span><span class="stat-v">${cs?.techOutput?.toLocaleString()??'—'}</span></div>
+            ${(()=>{
+                const wars = getWars(code);
+                if (!wars.length) return '';
+                return wars.map(w => {
+                    const enemy = w.attacker === code ? w.defender : w.attacker;
+                    const ef = COUNTRIES[enemy]?.f || enemy;
+                    const en = COUNTRIES[enemy]?.name || enemy;
+                    const role = w.attacker === code ? 'Attacking' : w.defender === code ? 'Defending' : 'Supporting';
+                    return `<div class="stat"><span class="stat-k">⚔️ ${role}</span><span class="stat-v">${ef} ${en} (M:${w.attacker===code?w.atkMorale:w.defMorale}%)</span></div>`;
+                }).join('');
+            })()}`;
     } else {
         stats.innerHTML=`<div class="stat-na">No data for this territory.</div>`;
     }
@@ -701,6 +721,27 @@ function initCountryState() {
     initSoftPowerMatrix();
 }
 
+function seedInitialWars() {
+    // Russia-Ukraine war (ongoing since 2022)
+    const warId = ++_warIdCounter;
+    const war = {
+        id: warId,
+        attacker: 'RUS', defender: 'UKR',
+        isTotal: false,
+        startTurn: -2, // started "2 turns ago"
+        atkMorale: 70,  // already worn down
+        defMorale: 85,  // defending homeland, higher morale
+        atkCommitted: calcMobileMil('RUS'),
+        defCommitted: calcMobileMil('UKR'),
+        attackerAllies: [],
+        defenderAllies: ['USA', 'EU', 'GBR'],
+        supportLendLease: { 'USA': 0.005, 'EU': 0.004, 'GBR': 0.003 },
+        log: [],
+    };
+    G.wars.push(war);
+    addLog('⚔️ Russia-Ukraine war continues (Year 3). Western lend-lease ongoing.', 'crit');
+}
+
 function regimeVal(regime) {
     return SIM.REGIME_VALUES[regime] ?? 1;
 }
@@ -790,32 +831,341 @@ function simSoftPowerDrift() {
     }
 }
 
-function resolveWar(attacker, defender, isTotal) {
-    const atkCs = G.cs[attacker], defCs = G.cs[defender];
-    if (!atkCs || !defCs) return;
-    const atkMil = atkCs.military * (isTotal ? 1.6 : 1.0);
-    const defMil = defCs.military;
-    const noise  = 1 + (Math.random() - 0.5) * 2 * SIM.WAR_NOISE;
-    const atkWins = atkMil * noise > defMil;
+// ═══════════════════════════════════════════
+//  MULTI-TURN WAR SYSTEM
+// ═══════════════════════════════════════════
+
+let _warIdCounter = 0;
+
+// Immobile military = garrison that can't be sent to war
+// Formula: 0.1 mil per 1M population × population
+function calcImmobileMil(code) {
+    const cs = G.cs[code];
+    if (!cs) return 0;
+    return +(0.1 * cs.pop).toFixed(1);
+}
+
+// Mobile military = total milSize − immobile (clamped to 0)
+function calcMobileMil(code) {
+    const cs = G.cs[code];
+    if (!cs) return 0;
+    return Math.max(0, +(cs.milSize - calcImmobileMil(code)).toFixed(1));
+}
+
+// Check if a country is already at war (as attacker or defender)
+function isAtWar(code) {
+    return G.wars.some(w => w.attacker === code || w.defender === code ||
+        (w.attackerAllies && w.attackerAllies.includes(code)) ||
+        (w.defenderAllies && w.defenderAllies.includes(code)));
+}
+
+// Get wars involving a country
+function getWars(code) {
+    return G.wars.filter(w => w.attacker === code || w.defender === code ||
+        (w.attackerAllies && w.attackerAllies.includes(code)) ||
+        (w.defenderAllies && w.defenderAllies.includes(code)));
+}
+
+// Initiate a new war between attacker and defender
+function initiateWar(attacker, defender, isTotal) {
     const af = COUNTRIES[attacker]?.f || attacker, df = COUNTRIES[defender]?.f || defender;
     const an = COUNTRIES[attacker]?.name || attacker, dn = COUNTRIES[defender]?.name || defender;
-    if (atkWins) {
-        defCs.infra    = Math.max(10, defCs.infra - 10);
-        defCs.milSize  = Math.max(1,  +(defCs.milSize * 0.65).toFixed(1));
+
+    // Can't declare war if already at war with same target
+    if (G.wars.some(w => (w.attacker === attacker && w.defender === defender) ||
+                          (w.attacker === defender && w.defender === attacker))) {
+        addLog(`⚔️ ${af} ${an} is already at war with ${df} ${dn}.`);
+        return;
+    }
+
+    const warId = ++_warIdCounter;
+    const atkMobile = calcMobileMil(attacker);
+    const defMobile = calcMobileMil(defender);
+
+    const war = {
+        id: warId,
+        attacker, defender,
+        isTotal,
+        startTurn: G.turn,
+        atkMorale: 100,
+        defMorale: 100,
+        atkCommitted: atkMobile,  // mobile mil committed at start
+        defCommitted: defMobile,
+        attackerAllies: [],
+        defenderAllies: [],
+        supportLendLease: {},  // code -> fraction of GDP sent as aid
+        log: [],
+    };
+
+    // In total war: attacker commits ALL military (including garrison)
+    if (isTotal) {
+        war.atkCommitted = G.cs[attacker]?.milSize || atkMobile;
+    }
+
+    G.wars.push(war);
+    addLog(`⚔️ WAR DECLARED: ${af} ${an} attacks ${df} ${dn}${isTotal ? ' (TOTAL WAR)' : ''}!`, 'crit');
+    logAction(an, 'state', `War declared → ${dn}`, isTotal ? 'total war' : 'war');
+
+    // Check faction obligations — defender's faction leader must support
+    checkFactionObligations(war);
+}
+
+// Check if faction leader is obligated to support the defender
+function checkFactionObligations(war) {
+    const defFaction = G.faction[war.defender] ?? COUNTRIES[war.defender]?.faction;
+    if (!defFaction) return;
+    // The faction leader is the major power
+    const leader = defFaction;
+    if (leader === war.attacker) return; // faction leader is the attacker, no obligation
+    if (!COUNTRIES[leader]) return;
+
+    // Don't auto-commit if already at war
+    if (isAtWar(leader) && leader !== G.playerCode) return;
+
+    // If faction leader is the player, show a popup asking for support level
+    if (leader === G.playerCode) {
+        const df = COUNTRIES[war.defender]?.f || war.defender;
+        const dn = COUNTRIES[war.defender]?.name || war.defender;
+        const af = COUNTRIES[war.attacker]?.f || war.attacker;
+        const an = COUNTRIES[war.attacker]?.name || war.attacker;
+        pendingFactionSupport = war;
+        showFactionSupportPopup(war, leader);
+        return;
+    }
+
+    // NPC faction leader: auto-support based on regime
+    const regime = G.cs[leader]?.regime || COUNTRIES[leader]?.regime;
+    if (regime === 'democracy') {
+        // Democracies send lend-lease (5% GDP as military aid)
+        war.defenderAllies.push(leader);
+        war.supportLendLease[leader] = 0.05;
+        const lf = COUNTRIES[leader]?.f || leader;
+        addLog(`🤝 ${lf} ${COUNTRIES[leader]?.name} sends military aid to defend ${COUNTRIES[war.defender]?.f} ${COUNTRIES[war.defender]?.name}.`);
+    } else {
+        // Authoritarian/totalitarian: full defensive support
+        war.defenderAllies.push(leader);
+        const lf = COUNTRIES[leader]?.f || leader;
+        addLog(`🤝 ${lf} ${COUNTRIES[leader]?.name} joins war defending ${COUNTRIES[war.defender]?.f} ${COUNTRIES[war.defender]?.name}.`);
+    }
+}
+
+let pendingFactionSupport = null;
+
+function showFactionSupportPopup(war, leader) {
+    const df = COUNTRIES[war.defender]?.f || war.defender;
+    const dn = COUNTRIES[war.defender]?.name || war.defender;
+    const af = COUNTRIES[war.attacker]?.f || war.attacker;
+    const an = COUNTRIES[war.attacker]?.name || war.attacker;
+    const popup = document.getElementById('popup');
+    popup.classList.remove('off');
+    popup.innerHTML = `
+        <div style="font-size:0.7rem;letter-spacing:0.2em;color:#e05050;margin-bottom:4px;">CRISIS</div>
+        <div style="font-size:1.1rem;font-weight:700;color:#4a9eff;margin-bottom:12px;">⚔️ FACTION OBLIGATION</div>
+        <div style="font-size:0.85rem;line-height:1.6;color:#c0d0e0;margin-bottom:20px;">
+            ${af} ${an} has declared war on ${df} ${dn}, your faction ally.<br>
+            As faction leader, you are obligated to respond. Choose your level of support:
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+            <div class="act-btn" onclick="factionSupportChoice('lendlease')">
+                <span>🏭 Lend-Lease (5% GDP as aid)</span>
+            </div>
+            <div class="act-btn" onclick="factionSupportChoice('defend')">
+                <span>🛡️ Defensive Support (commit mobile military)</span>
+            </div>
+            <div class="act-btn" onclick="factionSupportChoice('full')">
+                <span>⚔️ Full War (join as co-belligerent)</span>
+            </div>
+            <div class="act-btn" onclick="factionSupportChoice('none')">
+                <span>❌ Refuse (lose faction influence)</span>
+            </div>
+        </div>`;
+}
+
+window.factionSupportChoice = function(choice) {
+    const war = pendingFactionSupport;
+    if (!war) return;
+    const pc = G.playerCode;
+    const pf = COUNTRIES[pc]?.f || pc;
+    const pn = COUNTRIES[pc]?.name || pc;
+    const df = COUNTRIES[war.defender]?.f || war.defender;
+    const dn = COUNTRIES[war.defender]?.name || war.defender;
+
+    switch (choice) {
+        case 'lendlease':
+            war.defenderAllies.push(pc);
+            war.supportLendLease[pc] = 0.05;
+            addLog(`🏭 ${pf} ${pn} sends lend-lease aid to ${df} ${dn}.`);
+            break;
+        case 'defend':
+            war.defenderAllies.push(pc);
+            addLog(`🛡️ ${pf} ${pn} commits defensive forces for ${df} ${dn}.`);
+            break;
+        case 'full':
+            war.defenderAllies.push(pc);
+            addLog(`⚔️ ${pf} ${pn} joins the war defending ${df} ${dn}!`, 'crit');
+            break;
+        case 'none':
+            // Lose faction influence — defender may leave faction
+            G.faction[war.defender] = null;
+            addLog(`❌ ${pf} ${pn} refuses to support ${df} ${dn}. Faction bond broken.`, 'crit');
+            break;
+    }
+    pendingFactionSupport = null;
+    document.getElementById('popup').classList.add('off');
+    updateHUD();
+};
+
+// Process one turn of combat for all active wars
+function warTick() {
+    const ended = [];
+    for (const war of G.wars) {
+        const atkCs = G.cs[war.attacker], defCs = G.cs[war.defender];
+        if (!atkCs || !defCs) { ended.push(war.id); continue; }
+
+        const af = COUNTRIES[war.attacker]?.f || war.attacker;
+        const df = COUNTRIES[war.defender]?.f || war.defender;
+        const an = COUNTRIES[war.attacker]?.name || war.attacker;
+        const dn = COUNTRIES[war.defender]?.name || war.defender;
+
+        // Gather forces
+        let atkForce = Math.min(war.atkCommitted, calcMobileMil(war.attacker));
+        let defForce = Math.min(war.defCommitted, calcMobileMil(war.defender));
+
+        // Ally contributions
+        for (const ally of war.defenderAllies) {
+            if (war.supportLendLease[ally]) {
+                // Lend-lease: add fraction of GDP as military boost
+                const allyGdp = G.cs[ally]?.gdp || 0;
+                defForce += allyGdp * war.supportLendLease[ally] * 0.1;
+            } else {
+                // Direct military support: contribute mobile forces
+                defForce += calcMobileMil(ally) * 0.3; // 30% of ally mobile mil
+            }
+        }
+        for (const ally of war.attackerAllies) {
+            if (war.supportLendLease[ally]) {
+                const allyGdp = G.cs[ally]?.gdp || 0;
+                atkForce += allyGdp * war.supportLendLease[ally] * 0.1;
+            } else {
+                atkForce += calcMobileMil(ally) * 0.3;
+            }
+        }
+
+        // Defense bonus ×3
+        const effectiveDef = defForce * SIM.WAR_DEF_BONUS;
+
+        // Combat noise
+        const noise = 1 + (Math.random() - 0.5) * 2 * SIM.WAR_NOISE;
+        const atkPower = atkForce * noise;
+        const defPower = effectiveDef * (1 + (Math.random() - 0.5) * 0.4);
+
+        // Attrition — both sides lose forces
+        const atkLoss = +(atkForce * SIM.WAR_ATTRITION * (defPower / (atkPower + 0.1))).toFixed(1);
+        const defLoss = +(defForce * SIM.WAR_ATTRITION * (atkPower / (defPower + 0.1))).toFixed(1);
+
+        atkCs.milSize = Math.max(1, +(atkCs.milSize - atkLoss).toFixed(1));
+        atkCs.military = atkCs.milSize;
+        defCs.milSize = Math.max(1, +(defCs.milSize - defLoss).toFixed(1));
         defCs.military = defCs.milSize;
-        ideologyPushToward(defender, atkCs.regime, 0.25);
-        recomputeCountryStats(defender);
-        addLog(`⚔️ VICTORY: ${af} ${an} defeated ${df} ${dn}. Infra −10, military crushed.`, 'crit');
-        if (isTotal) {
-            atkCs.infra = Math.min(99, atkCs.infra + 2);
+        war.atkCommitted = Math.max(0, +(war.atkCommitted - atkLoss).toFixed(1));
+        war.defCommitted = Math.max(0, +(war.defCommitted - defLoss).toFixed(1));
+
+        // Infrastructure damage from fighting (defender takes more)
+        defCs.infra = Math.max(10, defCs.infra - 2);
+        if (war.isTotal) {
+            atkCs.infra = Math.max(10, atkCs.infra - 1);
+            // Total war: population loss
+            defCs.pop = Math.max(1, +(defCs.pop * 0.995).toFixed(2));
+            atkCs.pop = Math.max(1, +(atkCs.pop * 0.998).toFixed(2));
+        }
+
+        // Morale decay — attacker decays faster
+        war.atkMorale = Math.max(0, war.atkMorale - SIM.WAR_MORALE_DECAY_ATK);
+        war.defMorale = Math.max(0, war.defMorale - SIM.WAR_MORALE_DECAY_DEF);
+
+        // Morale boost/penalty based on combat ratio
+        if (atkPower > defPower) {
+            war.defMorale = Math.max(0, war.defMorale - 5);
+            war.atkMorale = Math.min(100, war.atkMorale + 2);
+        } else {
+            war.atkMorale = Math.max(0, war.atkMorale - 5);
+            war.defMorale = Math.min(100, war.defMorale + 2);
+        }
+
+        const turnsSince = G.turn - war.startTurn + 1;
+        const winner = atkPower > defPower ? 'attacker' : 'defender';
+        addLog(`⚔️ ${af} vs ${df} Turn ${turnsSince}: ${winner === 'attacker' ? af : df} prevails. ATK mil −${atkLoss}, DEF mil −${defLoss}. Morale: ${af} ${war.atkMorale}% / ${df} ${war.defMorale}%`);
+
+        // Recompute stats after losses
+        recomputeCountryStats(war.attacker);
+        recomputeCountryStats(war.defender);
+
+        // End conditions: morale collapse or military destroyed
+        if (war.atkMorale <= 0 || war.atkCommitted <= 1) {
+            endWar(war, 'defender');
+            ended.push(war.id);
+        } else if (war.defMorale <= 0 || war.defCommitted <= 1) {
+            endWar(war, 'attacker');
+            ended.push(war.id);
+        }
+    }
+    // Remove ended wars
+    G.wars = G.wars.filter(w => !ended.includes(w.id));
+}
+
+// Resolve end of a war
+function endWar(war, victor) {
+    const af = COUNTRIES[war.attacker]?.f || war.attacker;
+    const df = COUNTRIES[war.defender]?.f || war.defender;
+    const an = COUNTRIES[war.attacker]?.name || war.attacker;
+    const dn = COUNTRIES[war.defender]?.name || war.defender;
+    const atkCs = G.cs[war.attacker], defCs = G.cs[war.defender];
+
+    if (victor === 'attacker') {
+        // Attacker wins: defender loses infra, regime pushed, faction shifts
+        if (defCs) {
+            defCs.infra = Math.max(10, defCs.infra - 8);
+            ideologyPushToward(war.defender, atkCs?.regime || 'authoritarian', 0.3);
+            recomputeCountryStats(war.defender);
+        }
+        // Minor countries may become faction of attacker
+        if (COUNTRIES[war.defender]?.type === 'minor') {
+            G.faction[war.defender] = war.attacker;
+        }
+        addLog(`🏆 WAR OVER: ${af} ${an} defeats ${df} ${dn}! Infra crushed, regime destabilized.`, 'crit');
+        if (war.isTotal && atkCs) {
+            atkCs.infra = Math.min(99, atkCs.infra + 3);
         }
     } else {
-        atkCs.infra    = Math.max(10, atkCs.infra - 6);
-        atkCs.milSize  = Math.max(1,  +(atkCs.milSize * 0.75).toFixed(1));
-        atkCs.military = atkCs.milSize;
-        recomputeCountryStats(attacker);
-        addLog(`💀 DEFEAT: ${af} ${an} campaign against ${df} ${dn} failed. Infra −6, military weakened.`, 'crit');
+        // Defender wins: attacker suffers heavy losses, retreats
+        if (atkCs) {
+            atkCs.infra = Math.max(10, atkCs.infra - 5);
+            recomputeCountryStats(war.attacker);
+        }
+        addLog(`🛡️ WAR OVER: ${df} ${dn} repels ${af} ${an}! Attacker retreats with heavy losses.`, 'crit');
     }
+    logAction(victor === 'attacker' ? an : dn, 'state', `Won war against ${victor === 'attacker' ? dn : an}`, `${war.isTotal ? 'total ' : ''}war ended turn ${G.turn}`);
+}
+
+// Sync war visuals on globe
+function syncWarArcs() {
+    const warData = G.wars.map(w => ({
+        attacker: w.attacker,
+        defender: w.defender,
+        atkMorale: w.atkMorale,
+        defMorale: w.defMorale,
+        isTotal: w.isTotal,
+        attackerFlag: COUNTRIES[w.attacker]?.f || '?',
+        defenderFlag: COUNTRIES[w.defender]?.f || '?',
+        attackerAllies: w.attackerAllies,
+        defenderAllies: w.defenderAllies,
+    }));
+    updateWarArcs(warData);
+}
+
+// Legacy wrapper for player action dispatch
+function resolveWar(attacker, defender, isTotal) {
+    initiateWar(attacker, defender, isTotal);
 }
 
 function applyActionEffect(actId, targetCode) {
@@ -918,7 +1268,7 @@ function applyActionEffect(actId, targetCode) {
             }
             break;
         case 'war': case 'twar':
-            if (tgt && tgt !== pc) resolveWar(pc, tgt, actId === 'twar');
+            if (tgt && tgt !== pc) { resolveWar(pc, tgt, actId === 'twar'); syncWarArcs(); }
             break;
         case 'priv_army':
             // Build private military force
@@ -1068,6 +1418,14 @@ function npcStateAct(code) {
                     logAction(cname, 'state', `Cyber attack → ${COUNTRIES[t]?.name}`, `${COUNTRIES[t]?.name}: infra −2`);
                 }
             }});
+            // Total war vs weak (only if not already at war)
+            if (cs.military > 150 && !isAtWar(code)) opts.push({ weight: 1, fn: () => {
+                const prey = others.filter(k => G.cs[k] && G.cs[k].military < cs.military * 0.4 && COUNTRIES[k].type === 'minor' && !isAtWar(k));
+                if (prey.length) {
+                    const t = rndPick(prey);
+                    initiateWar(code, t, true);
+                }
+            }});
         }
 
         if (regime === 'authoritarian') {
@@ -1095,13 +1453,12 @@ function npcStateAct(code) {
                 recomputeCountryStats(t);
                 logAction(cname, 'state', `Espionage → ${COUNTRIES[t]?.name}`, `${COUNTRIES[t]?.name}: infra −1`);
             }});
-            // War vs very weak
-            if (cs.military > 200) opts.push({ weight: 1, fn: () => {
-                const prey = others.filter(k => G.cs[k] && G.cs[k].military < cs.military * 0.3 && COUNTRIES[k].type === 'minor');
+            // War vs very weak (only if not already at war)
+            if (cs.military > 200 && !isAtWar(code)) opts.push({ weight: 1, fn: () => {
+                const prey = others.filter(k => G.cs[k] && G.cs[k].military < cs.military * 0.3 && COUNTRIES[k].type === 'minor' && !isAtWar(k));
                 if (prey.length) {
                     const t = rndPick(prey);
-                    logAction(cname, 'state', `War → ${COUNTRIES[t]?.name}`, 'armed conflict');
-                    resolveWar(code, t, false);
+                    initiateWar(code, t, false);
                 }
             }});
         }
@@ -1324,6 +1681,9 @@ function simTick() {
     }
     // Soft power driven ideology drift
     simSoftPowerDrift();
+    // Process active wars
+    if (G.wars.length > 0) warTick();
+    syncWarArcs();
     // Natural infrastructure recovery for war-damaged countries
     for (const code of Object.keys(COUNTRIES)) {
         const cs = G.cs[code];
@@ -1613,7 +1973,42 @@ function renderDomestic() {
             ${cs.ideoEntropy ? `<div class="dom-stat"><span class="dom-k">IDEOLOGY ENTROPY</span><span class="dom-v">${cs.ideoEntropy.toFixed(1)}</span></div>` : ''}
             ${mults.soft_power  ? `<div class="dom-stat"><span class="dom-k">SOFT POWER BONUS</span><span class="dom-v">+${(mults.soft_power*100).toFixed(0)}%</span></div>` : ''}
         </div>` : ''}
+        ${renderWarSection()}
     `;
+}
+
+function renderWarSection() {
+    if (!G.wars.length) return '';
+    // Show wars involving player or all wars
+    const playerWars = G.playerCode ? G.wars.filter(w =>
+        w.attacker === G.playerCode || w.defender === G.playerCode ||
+        w.attackerAllies.includes(G.playerCode) || w.defenderAllies.includes(G.playerCode)
+    ) : [];
+    const otherWars = G.wars.filter(w => !playerWars.includes(w));
+
+    let html = '<div class="dom-section-title">ACTIVE CONFLICTS</div><div class="dom-stats">';
+    for (const w of [...playerWars, ...otherWars]) {
+        const af = COUNTRIES[w.attacker]?.f || '?';
+        const df = COUNTRIES[w.defender]?.f || '?';
+        const an = COUNTRIES[w.attacker]?.name || w.attacker;
+        const dn = COUNTRIES[w.defender]?.name || w.defender;
+        const turns = G.turn - w.startTurn;
+        const involved = playerWars.includes(w);
+        const role = w.attacker === G.playerCode ? 'ATTACKING' :
+                     w.defender === G.playerCode ? 'DEFENDING' :
+                     w.defenderAllies.includes(G.playerCode) ? 'SUPPORTING DEF.' :
+                     w.attackerAllies.includes(G.playerCode) ? 'SUPPORTING ATK.' : '';
+        const allies = [];
+        if (w.defenderAllies.length) allies.push(`DEF allies: ${w.defenderAllies.map(a => COUNTRIES[a]?.f || a).join('')}`);
+        if (w.attackerAllies.length) allies.push(`ATK allies: ${w.attackerAllies.map(a => COUNTRIES[a]?.f || a).join('')}`);
+        const tip = `${an} vs ${dn}\nTurn ${turns} of combat\nATK morale: ${w.atkMorale}% | DEF morale: ${w.defMorale}%\nATK committed: ${w.atkCommitted} | DEF committed: ${w.defCommitted}\n${w.isTotal ? 'TOTAL WAR\n' : ''}${allies.join('\n')}`;
+        html += `<div class="dom-stat dom-wide dom-war${involved ? ' dom-war-involved' : ''}" title="${tip}">
+            <span class="dom-k">⚔️ ${af} vs ${df} ${w.isTotal ? '(TOTAL)' : ''}</span>
+            <span class="dom-v">${role || `T${turns}`} | ATK ${w.atkMorale}% DEF ${w.defMorale}%</span>
+        </div>`;
+    }
+    html += '</div>';
+    return html;
 }
 
 // ═══════════════════════════════════════════

@@ -71,6 +71,8 @@
         .dom-pos { color: #4ac87a !important; }
         .dom-neg { color: #e05050 !important; }
         .dom-wide { grid-column: 1 / -1; }
+        .dom-stat.dom-war { border-color: rgba(224,80,80,0.4) !important; background: rgba(224,80,80,0.08) !important; }
+        .dom-stat.dom-war-involved { border-color: rgba(224,80,80,0.6) !important; background: rgba(224,80,80,0.15) !important; border-width: 2px; }
         .stat-faction { color: #4a7a5a; font-size: 0.8rem; }
         .stat-ind { color: #4a9eff; font-size: 0.8rem; }
         .stat-na { font-size: 0.75rem; color: #2a4a5a; margin-top: 4px; padding: 8px; }
