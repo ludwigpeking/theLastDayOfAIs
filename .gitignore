@@ -1,4 +1,5 @@
 .DS_Store
 node_modules/
-mapping/diffuseMap.psdplaytests/*.json
+mapping/diffuseMap.psd
+playtests/*.json
 playtests/sessions/
