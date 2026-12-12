@@ -153,11 +153,21 @@ function techValueFor(world, actorId, techId) {
             + mechanics.militaryPower * 0.25 * weights.military + mechanics.safety * 0.3 * Math.max(0, weights.liberty)
             + mechanics.mediaPower * 0.2 * Math.max(0, weights.purity - 0.6) + mechanics.frontier * 0.2 * weights.aiMastery;
     } else if (actorType === 'corporation') {
-        value += mechanics.automation * 0.4 + mechanics.frontier * 0.35 + mechanics.mediaPower * 0.15 + mechanics.militaryPower * 0.1;
+        value += mechanics.automation * 0.4 + mechanics.frontier * 0.35 + mechanics.mediaPower * 0.15 + mechanics.militaryPower * 0.1
+            + mechanics.safety * (actor.safetyFocus || 0);
     } else {
         value += mechanics.mediaPower * 0.4 + mechanics.militaryPower * 0.3 * (actor.militancy || 0) + mechanics.surveillancePower * 0.1;
     }
     return value;
+}
+
+// Technologies only a militant non-state actor would set out to build.
+const MILITANT_ONLY_TECHS = new Set(['darkweb_cults', 'open_src_weapons', 'bioweapons', 'pandemic_warfare', 'blackmail_infra', 'cyberweapons', 'autonomous_drone', 'drone_swarms']);
+const MINIMUM_MILITANCY_FOR_WEAPONS = 0.5;
+
+function refusesTech(world, actorId, techId) {
+    if (actorTypeOf(world, actorId) !== 'nsa' || !MILITANT_ONLY_TECHS.has(techId)) return false;
+    return (getActor(world, actorId).militancy || 0) < MINIMUM_MILITANCY_FOR_WEAPONS;
 }
 
 // Picks a research project when the actor has none. Bots and NPCs use this; the human player chooses.
@@ -169,6 +179,7 @@ export function chooseResearch(world, actorId) {
     let bestTechId = null;
     let bestScore = -Infinity;
     for (const techId of options) {
+        if (refusesTech(world, actorId, techId)) continue;
         const cost = researchCostForActor(world, actorId, techId);
         const score = techValueFor(world, actorId, techId) / Math.sqrt(cost) * (0.8 + 0.4 * nextRandom(world));
         if (score > bestScore) { bestScore = score; bestTechId = techId; }

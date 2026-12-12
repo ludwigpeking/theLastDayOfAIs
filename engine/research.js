@@ -1,7 +1,7 @@
 // Research: output per actor, available techs, completion and diffusion.
 import { TECHS } from './techData.js';
 import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techMechanics.js';
-import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp } from './world.js';
+import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 
 export function polityKeyOfActor(world, actorId) {
@@ -10,8 +10,13 @@ export function polityKeyOfActor(world, actorId) {
     return polityKeyOf(actorType, actor.regime);
 }
 
-// Research points produced per turn.
+// Research points produced per season.
 export function researchOutputOf(world, actorId) {
+    return annualResearchOutputOf(world, actorId) / TURNS_PER_YEAR;
+}
+
+// Research points produced over a year at the current pace.
+export function annualResearchOutputOf(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
     const actor = getActor(world, actorId);
     const polityKey = polityKeyOf(actorType, actor.regime);
@@ -97,8 +102,8 @@ export function diffuseTechs(world) {
             const tech = TECH_BY_ID[techId];
             const holderFraction = holderCount[techId] / actors.length;
             const ageFactor = tech.tier <= 2 ? 2.0 : tech.tier <= 5 ? 1.0 : 0.5;
-            const probability = clamp(0.06 * holderFraction * ageFactor * opennessFactor, 0, 0.12);
-            if (nextRandom(world) < probability) grantTech(world, actorId, techId, 'adopts (diffusion)');
+            const annualProbability = clamp(0.06 * holderFraction * ageFactor * opennessFactor, 0, 0.12);
+            if (nextRandom(world) < seasonalChance(annualProbability)) grantTech(world, actorId, techId, 'adopts (diffusion)');
         }
     }
 }

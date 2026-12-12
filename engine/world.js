@@ -3,8 +3,43 @@
 import { COUNTRY_PARAMETER_BOUNDS, WORLD_PARAMETER_BOUNDS, POLITICAL_IDEOLOGIES, FOLLOWER_GROUPS } from './schema.js';
 import { TECH_BY_ID } from './techMechanics.js';
 
-export const START_YEAR = 2025;
-export const DEFAULT_MAX_TURNS = 30;
+// One turn is one season. The game starts in the winter of 2027, the first season after the real past.
+export const START_YEAR = 2027;
+export const END_YEAR = 2085;
+export const TURNS_PER_YEAR = 4;
+export const SEASON_NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'];
+export const DEFAULT_MAX_TURNS = (END_YEAR - START_YEAR) * TURNS_PER_YEAR;
+
+// The model was tuned with one turn a year. These convert its yearly rates to one season.
+// A chance per year, or the share of a gap closed per year → the same per season.
+export function seasonalChance(annualChance) {
+    return 1 - Math.pow(1 - clamp(annualChance, 0, 1), 1 / TURNS_PER_YEAR);
+}
+// An amount added per year → the amount per season.
+export function seasonalAmount(annualAmount) {
+    return annualAmount / TURNS_PER_YEAR;
+}
+// A factor applied once per year → the factor per season.
+export function seasonalFactor(annualFactor) {
+    return Math.pow(Math.max(0, annualFactor), 1 / TURNS_PER_YEAR);
+}
+// A duration in years → turns.
+export function turnsInYears(years) {
+    return Math.round(years * TURNS_PER_YEAR);
+}
+// The calendar date of the current turn as a fractional year: 2031.5 is the summer of 2031.
+export function calendarDate(world) {
+    return world.year + world.season / TURNS_PER_YEAR;
+}
+export function seasonLabel(world) {
+    return SEASON_NAMES[world.season] + ' ' + world.year;
+}
+// Each actor that the computer plays acts once a year, in its own season, with a year of power points.
+export function actingSeasonOf(world, actorId) {
+    let hash = 0;
+    for (let index = 0; index < actorId.length; index++) hash = (hash * 31 + actorId.charCodeAt(index)) >>> 0;
+    return hash % TURNS_PER_YEAR;
+}
 
 export function clamp(value, minimum, maximum) {
     if (Number.isNaN(value)) return minimum;
@@ -27,6 +62,7 @@ export function createWorld(gameData, options) {
         version: 2,
         turn: 1,
         year: START_YEAR,
+        season: 0,
         maxTurns: settings.maxTurns || DEFAULT_MAX_TURNS,
         randomState: (settings.seed === undefined ? Date.now() : settings.seed) >>> 0,
         status: 'running',
@@ -98,7 +134,7 @@ export function createWorld(gameData, options) {
             attacker: warSource.attacker, defender: warSource.defender,
             attackerSupporters: warSource.attackerSupporters.slice(), defenderSupporters: warSource.defenderSupporters.slice(),
             attackerMorale: warSource.attackerMorale, defenderMorale: warSource.defenderMorale,
-            startTurn: 1 - (START_YEAR - warSource.startYear),
+            startTurn: 1 - turnsInYears(START_YEAR - warSource.startYear),
         });
     }
 
@@ -327,5 +363,5 @@ export function capFollowerTotal(country) {
 // ── Log ─────────────────────────────────────────────────────────────────────
 
 export function addLogEntry(world, entry) {
-    world.log.push(Object.assign({ turn: world.turn, year: world.year }, entry));
+    world.log.push(Object.assign({ turn: world.turn, year: world.year, season: world.season, date: calendarDate(world) }, entry));
 }

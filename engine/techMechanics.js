@@ -149,3 +149,16 @@ export function sumPolityBuff(techIds, polityKey, buffName) {
 
 // Maximum possible frontier score (all techs held) — normalizes world AGI progress.
 export const FRONTIER_SCORE_MAXIMUM = sumMechanic(TECHS.map(function (tech) { return tech.id; }), 'frontier');
+
+// Frontier score of Recursive Self-Improvement and everything it builds on: an actor this capable has reached AGI.
+function prerequisiteClosureOf(techId) {
+    const held = new Set([techId]);
+    const queue = [techId];
+    while (queue.length) {
+        for (const prerequisiteId of TECH_BY_ID[queue.pop()].pre) {
+            if (!held.has(prerequisiteId)) { held.add(prerequisiteId); queue.push(prerequisiteId); }
+        }
+    }
+    return Array.from(held);
+}
+export const AGI_FRONTIER_SCORE = sumMechanic(prerequisiteClosureOf('recursive_si'), 'frontier');

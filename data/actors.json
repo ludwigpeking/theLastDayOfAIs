@@ -1,5 +1,5 @@
 {
-  "_comment": "Agendas of non-state actors and profiles of corporations. aiStance -1 (abolish AI) .. +1 (accelerate). ideologyAffinity: political ideologies the actor pushes. traditionStance -1 (dissolve) .. +1 (preserve). militancy 0..1 enables violent actions. enemies: countries the actor attacks. corporations: home country, research intensity (research per unit footprint), aggression (appetite for expansion vs caution).",
+  "_comment": "Agendas of non-state actors and profiles of corporations. aiStance -1 (abolish AI) .. +1 (accelerate). ideologyAffinity: political ideologies the actor pushes. traditionStance -1 (dissolve) .. +1 (preserve). militancy 0..1 enables violent actions. enemies: countries the actor attacks. corporations: home country, research intensity (research per unit footprint), aggression (appetite for expansion vs caution), safetyFocus (0..1, how much the company values safety technologies).",
   "nonStateActors": {
     "catholic": { "aiStance": -0.5, "ideologyAffinity": { "democracy": 0.6, "authoritarian": 0.2 }, "traditionStance": 1.0, "militancy": 0.0, "religious": true,  "enemies": [], "goal": "Keep the human person sacred: restrain AGI, defend family and tradition, grow the faithful." },
     "islamic":  { "aiStance": -0.6, "ideologyAffinity": { "authoritarian": 0.7 },               "traditionStance": 1.0, "militancy": 0.1, "religious": true,  "enemies": [], "goal": "Protect the ummah from godless machines; govern by tradition; grow the faithful." },
@@ -31,6 +31,7 @@
     "skhynix":   { "home": "KOR", "researchIntensity": 1.6, "aggression": 0.4 },
     "tata":      { "home": "IND", "researchIntensity": 1.0, "aggression": 0.5 },
     "reliance":  { "home": "IND", "researchIntensity": 0.9, "aggression": 0.6 },
-    "bhp":       { "home": "AUS", "researchIntensity": 0.4, "aggression": 0.4 }
+    "bhp":       { "home": "AUS", "researchIntensity": 0.4, "aggression": 0.4 },
+    "anthropic": { "home": "USA", "researchIntensity": 6, "aggression": 0.4, "safetyFocus": 1 }
   }
 }

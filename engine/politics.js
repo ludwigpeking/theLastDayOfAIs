@@ -2,6 +2,7 @@
 import { POLITICAL_IDEOLOGIES, IDEOLOGY_LABELS } from './schema.js';
 import {
     listCountries, displayName, addLogEntry, changeCountryParameter, changeWorldParameter, shiftPolitics, clamp, isAtWar,
+    seasonalChance, seasonalAmount, seasonalFactor, turnsInYears, TURNS_PER_YEAR,
 } from './world.js';
 import { nextRandom } from './random.js';
 import { sumMechanic } from './techMechanics.js';
@@ -15,7 +16,7 @@ export function effectiveSurveillance(country) {
     return clamp(country.surveillance * (1 + sumMechanic(country.techs, 'surveillancePower') / 40), 0, 160);
 }
 
-// Per-turn probability that unrest turns into a successful revolution.
+// Chance per year that unrest turns into a successful revolution.
 export function revolutionProbability(country) {
     const pressure = (country.unrest - 55 - Math.min(30, effectiveSurveillance(country) * 0.3)) / 8;
     return sigmoid(pressure) * (1 - country.legitimacy / 100) * 0.35;
@@ -93,13 +94,15 @@ export function transformRegime(world, countryId, newRegime, cause) {
     return changed;
 }
 
-// Rolls a revolution. options: { bonus, cause, preferredIdeology }
+// Rolls a revolution. options: { bonus, cause, preferredIdeology, seasonal }
+// seasonal: the regular roll of one season, at the seasonal share of the yearly chance; events roll once at the full chance.
 export function attemptRevolution(world, countryId, options) {
     const settings = options || {};
     const country = world.countries[countryId];
-    const inHoneymoon = country.lastRegimeChangeTurn !== undefined && world.turn - country.lastRegimeChangeTurn < 3;
+    const inHoneymoon = country.lastRegimeChangeTurn !== undefined && world.turn - country.lastRegimeChangeTurn < turnsInYears(3);
     if (inHoneymoon) return false;
-    const probability = clamp(revolutionProbability(country) + (settings.bonus || 0), 0, 0.9);
+    const annualProbability = clamp(revolutionProbability(country) + (settings.bonus || 0), 0, 0.9);
+    const probability = settings.seasonal ? seasonalChance(annualProbability) : annualProbability;
     if (nextRandom(world) >= probability) return false;
     const winner = strongestOpposition(country, settings.preferredIdeology);
     if (!winner) return false;
@@ -125,35 +128,35 @@ export function holdElection(world, countryId, cause) {
     return forceRegimeChange(world, countryId, winner, cause || 'election');
 }
 
-// Regular political life of every country, once per turn.
+// Regular political life of every country, each season. Chances below are per year.
 export function updateRegimes(world) {
     const countries = listCountries(world);
     countries.forEach(function (country, index) {
         if (world.status !== 'running') return;
         const regime = country.regime;
-        // Elections every 4 years, staggered between countries.
-        if ((regime === 'democracy' || regime === 'alib') && (world.turn + index) % 4 === 0) {
+        // Elections every 4 years in the autumn, staggered between countries.
+        if ((regime === 'democracy' || regime === 'alib') && (world.year + index) % 4 === 0 && world.season === TURNS_PER_YEAR - 1) {
             if (holdElection(world, country.id, 'election')) return;
         }
         // Revolutions.
-        if (attemptRevolution(world, country.id, { cause: 'revolution' })) return;
+        if (attemptRevolution(world, country.id, { cause: 'revolution', seasonal: true })) return;
         // Military coups in failing states.
         if (country.legitimacy < 25 && (country.regime !== 'totalitarian' || country.legitimacy < 18)) {
             const coupProbability = 0.06 * (25 - country.legitimacy) / 25 * (country.unrest > 50 ? 1.5 : 1);
-            if (nextRandom(world) < coupProbability) { attemptCoup(world, country.id, 'military coup'); return; }
+            if (nextRandom(world) < seasonalChance(coupProbability)) { attemptCoup(world, country.id, 'military coup'); return; }
         }
         // Consolidation: an authoritarian surveillance state hardens into totalitarianism.
         const isPlayerCountry = world.player && world.player.id === country.id;
         if (!isPlayerCountry && regime === 'authoritarian' && effectiveSurveillance(country) > 85 && country.politics.totalitarian > country.politics.authoritarian * 0.7) {
-            if (nextRandom(world) < 0.25) { forceRegimeChange(world, country.id, 'totalitarian', 'self-coup: total control'); return; }
+            if (nextRandom(world) < seasonalChance(0.25)) { forceRegimeChange(world, country.id, 'totalitarian', 'self-coup: total control'); return; }
         }
         // Thaw: a totalitarian state that loosens its grip.
         if (!isPlayerCountry && regime === 'totalitarian' && country.surveillance < 55 && country.politics.totalitarian < 0.25) {
-            if (nextRandom(world) < 0.2) { forceRegimeChange(world, country.id, 'authoritarian', 'the thaw'); return; }
+            if (nextRandom(world) < seasonalChance(0.2)) { forceRegimeChange(world, country.id, 'authoritarian', 'the thaw'); return; }
         }
         // Autocracies whose people turned against them peacefully transition.
         if ((regime === 'authoritarian' || regime === 'totalitarian') && country.politics.democracy > 0.6 && country.legitimacy < 45) {
-            if (nextRandom(world) < 0.15) forceRegimeChange(world, country.id, 'democracy', 'negotiated transition');
+            if (nextRandom(world) < seasonalChance(0.15)) forceRegimeChange(world, country.id, 'democracy', 'negotiated transition');
         }
     });
 }
@@ -237,27 +240,27 @@ export function updateWars(world) {
         const noise = 0.75 + 0.5 * nextRandom(world);
         const attackerShare = attackerStrength * noise / (attackerStrength * noise + defenderStrength);
 
-        changeCountryParameter(world, war.attacker, 'military', { multiply: 1 - 0.1 * (1 - attackerShare) });
-        changeCountryParameter(world, war.defender, 'military', { multiply: 1 - 0.1 * attackerShare });
-        changeCountryParameter(world, war.defender, 'infrastructure', { add: -2.5 * attackerShare });
-        changeCountryParameter(world, war.attacker, 'infrastructure', { add: -0.5 });
-        changeCountryParameter(world, war.attacker, 'legitimacy', { add: -1.5 });
-        changeCountryParameter(world, war.defender, 'legitimacy', { add: world.turn - war.startTurn < 2 ? 2 : -0.5 });
-        changeCountryParameter(world, war.attacker, 'unrest', { add: 2 });
-        changeCountryParameter(world, war.defender, 'unrest', { add: 2 });
-        attacker.warExhaustion = clamp(attacker.warExhaustion + 0.12, 0, 1);
-        defender.warExhaustion = clamp(defender.warExhaustion + 0.12, 0, 1);
-        changeWorldParameter(world, 'globalTension', { add: 1.5 });
+        changeCountryParameter(world, war.attacker, 'military', { multiply: seasonalFactor(1 - 0.1 * (1 - attackerShare)) });
+        changeCountryParameter(world, war.defender, 'military', { multiply: seasonalFactor(1 - 0.1 * attackerShare) });
+        changeCountryParameter(world, war.defender, 'infrastructure', { add: seasonalAmount(-2.5 * attackerShare) });
+        changeCountryParameter(world, war.attacker, 'infrastructure', { add: seasonalAmount(-0.5) });
+        changeCountryParameter(world, war.attacker, 'legitimacy', { add: seasonalAmount(-1.5) });
+        changeCountryParameter(world, war.defender, 'legitimacy', { add: seasonalAmount(world.turn - war.startTurn < turnsInYears(2) ? 2 : -0.5) });
+        changeCountryParameter(world, war.attacker, 'unrest', { add: seasonalAmount(2) });
+        changeCountryParameter(world, war.defender, 'unrest', { add: seasonalAmount(2) });
+        attacker.warExhaustion = clamp(attacker.warExhaustion + seasonalAmount(0.12), 0, 1);
+        defender.warExhaustion = clamp(defender.warExhaustion + seasonalAmount(0.12), 0, 1);
+        changeWorldParameter(world, 'globalTension', { add: seasonalAmount(1.5) });
 
-        war.attackerMorale = clamp(war.attackerMorale - 6 - 50 * (0.5 - attackerShare), 0, 100);
-        war.defenderMorale = clamp(war.defenderMorale - 4 - 50 * (attackerShare - 0.5), 0, 100);
+        war.attackerMorale = clamp(war.attackerMorale - seasonalAmount(6 + 50 * (0.5 - attackerShare)), 0, 100);
+        war.defenderMorale = clamp(war.defenderMorale - seasonalAmount(4 + 50 * (attackerShare - 0.5)), 0, 100);
 
         if (war.attackerMorale <= 0) endWar(world, war, 'defender');
         else if (war.defenderMorale <= 0) endWar(world, war, 'attacker');
-        else if (world.turn - war.startTurn >= 3 && nextRandom(world) < 0.1) endWar(world, war, 'armistice');
+        else if (world.turn - war.startTurn >= turnsInYears(3) && nextRandom(world) < seasonalChance(0.1)) endWar(world, war, 'armistice');
     }
     // Countries at peace recover from exhaustion.
     for (const country of listCountries(world)) {
-        if (!isAtWar(world, country.id)) country.warExhaustion = Math.max(0, country.warExhaustion - 0.15);
+        if (!isAtWar(world, country.id)) country.warExhaustion = Math.max(0, country.warExhaustion - seasonalAmount(0.15));
     }
 }

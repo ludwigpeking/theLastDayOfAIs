@@ -1,9 +1,11 @@
-// Tech-driven events. No event is scheduled: each turn every event rolls for every eligible target with
-//   probability = (1 − Π(1 − driverProbability) over driver techs present) × Π condition factors  (capped at 0.5)
-// and applies declarative parameter effects when it fires.
+// Tech-driven events. No event is scheduled: every event has, for every eligible target, a chance per year of
+//   (1 − Π(1 − driverProbability) over driver techs present) × Π condition factors  (capped at 0.5)
+// rolled each season as the equivalent seasonal chance, and applies declarative parameter effects when it fires.
+// A country, corporation or movement has at most one event a calendar year; the world at most two.
+// Cooldowns in the data are in years.
 import {
     listCountries, presentTechsOf, isAtWar, corporationsPresentIn, changeCountryParameter, changeWorldParameter,
-    shiftPolitics, changeFollowers, addLogEntry, displayName, clamp, listActors,
+    shiftPolitics, changeFollowers, addLogEntry, displayName, clamp, listActors, seasonalChance, turnsInYears,
 } from './world.js';
 import { nextRandom, shuffleInPlace } from './random.js';
 import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
@@ -12,7 +14,20 @@ import { leakTech } from './research.js';
 
 const MAXIMUM_PROBABILITY = 0.5;
 const COUNTRY_EVENT_SCALE = 0.65;
-const MAXIMUM_WORLD_EVENTS_PER_TURN = 2;
+const MAXIMUM_WORLD_EVENTS_PER_YEAR = 2;
+
+// Events already fired this calendar year, by target id ('world' for world events).
+function eventCountThisYear(world, targetId) {
+    if (!world.eventCountsOfYear || world.eventCountsOfYear.year !== world.year) world.eventCountsOfYear = { year: world.year, countByTarget: {} };
+    return world.eventCountsOfYear.countByTarget[targetId] || 0;
+}
+function countEventThisYear(world, targetId) {
+    eventCountThisYear(world, targetId);
+    world.eventCountsOfYear.countByTarget[targetId] = (world.eventCountsOfYear.countByTarget[targetId] || 0) + 1;
+}
+function firesThisSeason(world, annualProbability) {
+    return annualProbability > 0 && nextRandom(world) < seasonalChance(annualProbability);
+}
 
 // ── Condition values ────────────────────────────────────────────────────────
 
@@ -181,7 +196,8 @@ function applyEventEffects(world, event, context) {
 }
 
 function recordEvent(world, event, targetId, context) {
-    world.eventCooldowns[event.id + '|' + targetId] = world.turn + (event.cooldown === undefined ? 4 : event.cooldown);
+    world.eventCooldowns[event.id + '|' + targetId] = world.turn + turnsInYears(event.cooldown === undefined ? 4 : event.cooldown);
+    countEventThisYear(world, targetId);
     world.stats.eventsFired.push({ turn: world.turn, eventId: event.id, targetId: targetId, category: event.category, scope: event.scope });
     const targetLabel = targetId === 'world' ? 'World' : displayName(world, targetId);
     const importance = event.category === 'terminal' ? 3 : (event.scope === 'world' || event.category === 'tribulation' || event.category === 'politics') ? 2 : 1;
@@ -204,16 +220,17 @@ export function rollEvents(world, events) {
     const actorEvents = events.filter(function (event) { return event.scope === 'actor'; });
     const worldEvents = events.filter(function (event) { return event.scope === 'world'; });
 
-    // Country events: at most one per country per turn.
+    // Country events: at most one per country per year.
     const countryOrder = shuffleInPlace(world, listCountries(world).map(function (country) { return country.id; }));
     for (const countryId of countryOrder) {
         if (world.status !== 'running') return;
+        if (eventCountThisYear(world, countryId) >= 1) continue;
         const presentTechs = presentTechsOf(world, countryId);
         const candidates = shuffleInPlace(world, countryEvents.slice());
         for (const event of candidates) {
             if (isCoolingDown(world, event.id, countryId)) continue;
             const probability = countryEventProbability(world, event, countryId, presentTechs);
-            if (probability > 0 && nextRandom(world) < probability) {
+            if (firesThisSeason(world, probability)) {
                 const context = { scope: 'country', countryId: countryId, eventName: event.name };
                 recordEvent(world, event, countryId, context);
                 applyEventEffects(world, event, context);
@@ -222,16 +239,17 @@ export function rollEvents(world, events) {
         }
     }
 
-    // Actor events: at most one per corporation / non-state actor per turn.
+    // Actor events: at most one per corporation / non-state actor per year.
     const actorTargets = Object.values(world.corporations).map(function (corporation) { return { actor: corporation, actorType: 'corporation' }; })
         .concat(Object.values(world.nonStateActors).map(function (nonStateActor) { return { actor: nonStateActor, actorType: 'nsa' }; }));
     for (const entry of shuffleInPlace(world, actorTargets)) {
         if (world.status !== 'running') return;
+        if (eventCountThisYear(world, entry.actor.id) >= 1) continue;
         const candidates = shuffleInPlace(world, actorEvents.filter(function (event) { return event.actorTypes.includes(entry.actorType); }));
         for (const event of candidates) {
             if (isCoolingDown(world, event.id, entry.actor.id)) continue;
             const probability = actorEventProbability(world, event, entry.actor, entry.actorType);
-            if (probability > 0 && nextRandom(world) < probability) {
+            if (firesThisSeason(world, probability)) {
                 const context = { scope: 'actor', actor: entry.actor, actorType: entry.actorType, actorId: entry.actor.id, countryId: entry.actorType === 'corporation' ? entry.actor.home : null, eventName: event.name };
                 recordEvent(world, event, entry.actor.id, context);
                 applyEventEffects(world, event, context);
@@ -240,15 +258,15 @@ export function rollEvents(world, events) {
         }
     }
 
-    // World events: at most two per turn.
+    // World events: at most two per year.
     const techsAnywhere = new Set();
     for (const actor of listActors(world)) for (const techId of actor.techs) techsAnywhere.add(techId);
-    let worldEventsFired = 0;
+    let worldEventsFired = eventCountThisYear(world, 'world');
     for (const event of shuffleInPlace(world, worldEvents.slice())) {
-        if (world.status !== 'running' || worldEventsFired >= MAXIMUM_WORLD_EVENTS_PER_TURN) return;
+        if (world.status !== 'running' || worldEventsFired >= MAXIMUM_WORLD_EVENTS_PER_YEAR) return;
         if (isCoolingDown(world, event.id, 'world')) continue;
         const probability = worldEventProbability(world, event, techsAnywhere);
-        if (probability > 0 && nextRandom(world) < probability) {
+        if (firesThisSeason(world, probability)) {
             const context = { scope: 'world', countryId: null, eventName: event.name };
             recordEvent(world, event, 'world', context);
             applyEventEffects(world, event, context);
@@ -257,7 +275,7 @@ export function rollEvents(world, events) {
     }
 }
 
-// Probability of each event in a country this turn (for UI and tech cards).
+// Chance per year of each event in a country (for UI and tech cards).
 export function eventOutlookForCountry(world, events, countryId) {
     const presentTechs = presentTechsOf(world, countryId);
     return events.filter(function (event) { return event.scope === 'country'; }).map(function (event) {

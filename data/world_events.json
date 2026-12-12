@@ -7069,23 +7069,27 @@
     "drivers": [
       {
         "tech": "intl_treaty",
-        "probability": 0.03
+        "probability": 0.04
       },
       {
         "tech": "const_agi",
-        "probability": 0.06
+        "probability": 0.066
+      },
+      {
+        "tech": "oversight_protocols",
+        "probability": 0.01
       }
     ],
     "conditions": [
       {
         "param": "world.aiRisk",
-        "from": 65,
-        "to": 90
+        "from": 55,
+        "to": 85
       },
       {
         "param": "world.globalTension",
-        "from": 50,
-        "to": 25
+        "from": 65,
+        "to": 35
       },
       {
         "param": "world.agiProgress",
@@ -7116,27 +7120,27 @@
     "drivers": [
       {
         "tech": "pandemic_warfare",
-        "probability": 0.04
+        "probability": 0.06
       },
       {
         "tech": "self_replicating",
-        "probability": 0.02
+        "probability": 0.045
       },
       {
         "tech": "asym_warfare",
-        "probability": 0.03
+        "probability": 0.06
       }
     ],
     "conditions": [
       {
         "param": "world.globalTension",
-        "from": 75,
-        "to": 95
+        "from": 40,
+        "to": 70
       },
       {
         "param": "world.aiRisk",
-        "from": 50,
-        "to": 85
+        "from": 45,
+        "to": 80
       }
     ],
     "effects": [
@@ -7165,15 +7169,15 @@
     "drivers": [
       {
         "tech": "corp_sovereign",
-        "probability": 0.01
+        "probability": 0.00275
       },
       {
         "tech": "gov_service",
-        "probability": 0.02
+        "probability": 0.0055
       },
       {
         "tech": "synthetic_dem",
-        "probability": 0.015
+        "probability": 0.0042
       }
     ],
     "conditions": [
@@ -7211,22 +7215,22 @@
     "drivers": [
       {
         "tech": "panopticon",
-        "probability": 0.02
+        "probability": 0.03
       },
       {
         "tech": "glass_fortress",
-        "probability": 0.05
+        "probability": 0.075
       },
       {
         "tech": "neural_surv",
-        "probability": 0.03
+        "probability": 0.045
       }
     ],
     "conditions": [
       {
         "param": "world.globalTension",
-        "from": 35,
-        "to": 15
+        "from": 45,
+        "to": 25
       },
       {
         "param": "world.agiProgress",

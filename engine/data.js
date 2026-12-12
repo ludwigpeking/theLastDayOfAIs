@@ -58,7 +58,7 @@ export function buildGameData(rawFiles) {
         const profile = rawFiles.actors.corporations[entry.id] || { home: 'USA', researchIntensity: 1, aggression: 0.5 };
         return {
             id: entry.id, name: entry.name, icon: entry.ico, sector: entry.type,
-            home: profile.home, researchIntensity: profile.researchIntensity, aggression: profile.aggression,
+            home: profile.home, researchIntensity: profile.researchIntensity, aggression: profile.aggression, safetyFocus: profile.safetyFocus || 0,
             shares: Object.assign({}, entry.shares),
         };
     });

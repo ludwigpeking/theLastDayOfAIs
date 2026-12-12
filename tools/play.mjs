@@ -3,7 +3,7 @@
 //
 //   node tools/play.mjs new <entityId> [--seed N] [--save file]      start a game as a country / corporation / movement
 //   node tools/play.mjs status            [--save file]              your situation, score and recent news
-//   node tools/play.mjs actions [filter]  [--save file]              what you can do this turn (with costs)
+//   node tools/play.mjs actions [filter]  [--save file]              what you can do this season (with costs)
 //   node tools/play.mjs do <actionId> [targetId] [; <actionId> [targetId] ...] [--save file]
 //   node tools/play.mjs research [techId] [--save file]              list available research, or start a project
 //   node tools/play.mjs world             [--save file]              world overview
@@ -16,7 +16,7 @@ import { loadGameData, PROJECT_DIRECTORY } from './loadGameData.mjs';
 import {
     createGame, endTurn, listAvailableActions, listLockedActions, performAction, computeScore, setResearch, availableTechsFor,
     researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor, listCountries, eventOutlookForCountry,
-    revolutionProbability, incomeOf,
+    revolutionProbability, incomeOf, seasonLabel,
 } from '../engine/index.js';
 import { TECH_BY_ID } from '../engine/techMechanics.js';
 import { IDEOLOGY_LABELS } from '../engine/schema.js';
@@ -93,7 +93,7 @@ function describePlayer(world) {
     const actorType = actorTypeOf(world, playerId);
     const score = computeScore(world, playerId);
     const lines = [];
-    lines.push('== ' + world.year + ' (turn ' + Math.min(world.turn, world.maxTurns) + '/' + world.maxTurns + ') — you are ' + displayName(world, playerId) + (world.player.ideology ? ' [' + IDEOLOGY_LABELS[world.player.ideology] + ']' : '') + ' ==');
+    lines.push('== ' + seasonLabel(world) + ' (turn ' + Math.min(world.turn, world.maxTurns) + '/' + world.maxTurns + ') — you are ' + displayName(world, playerId) + (world.player.ideology ? ' [' + IDEOLOGY_LABELS[world.player.ideology] + ']' : '') + ' ==');
     if (world.status !== 'running') {
         lines.push('GAME OVER: ' + world.endReason + (world.ending ? ' — ' + world.ending : ''));
         const peers = Object.keys(world.countries).concat(Object.keys(world.corporations), Object.keys(world.nonStateActors))
@@ -104,7 +104,7 @@ function describePlayer(world) {
         lines.push(world.stats.regimeChanges.length + ' regime changes, ' + world.stats.eventsFired.length + ' events, final AGI progress ' + fixed(world.globals.agiProgress) + ', AI risk ' + fixed(world.globals.aiRisk) + '.');
     }
     const income = incomeOf(world, playerId);
-    lines.push('Power Points: ' + Math.floor(actor.powerPoints) + ' (income ' + fixed(income.gross) + (income.standingCost ? ' − standing policies ' + fixed(income.standingCost) : '') + ' per turn)');
+    lines.push('Power Points: ' + Math.floor(actor.powerPoints) + ' (income ' + fixed(income.gross) + (income.standingCost ? ' − standing policies ' + fixed(income.standingCost) : '') + ' per season)');
     lines.push('Score: ' + fixed(score.score, 2) + ' — ' + Object.keys(score.indicators).map(function (name) {
         const contribution = (score.weights[name] || 0) * score.indicators[name];
         return name + ' ' + (contribution >= 0 ? '+' : '') + fixed(contribution, 2);
@@ -175,7 +175,7 @@ function listActions(world, filterText) {
         if (!byAction.has(option.action.id)) byAction.set(option.action.id, { action: option.action, cost: option.cost, targets: [] });
         if (option.action.targets !== 'self') byAction.get(option.action.id).targets.push(String(option.targetId));
     }
-    const lines = ['You have ' + Math.floor(actor.powerPoints) + ' PP. Repeating an action this turn costs +75% each time. Policy levers can change once per turn.'];
+    const lines = ['You have ' + Math.floor(actor.powerPoints) + ' PP. Repeating an action this season costs +75% each time. Policy levers can change once per season.'];
     for (const entry of byAction.values()) {
         if (filterText && !(entry.action.id + entry.action.label + entry.action.category).toLowerCase().includes(filterText.toLowerCase())) continue;
         const affordable = entry.cost <= actor.powerPoints ? '' : ' (cannot afford)';
@@ -191,7 +191,7 @@ function listActions(world, filterText) {
 }
 
 function worldOverview(world) {
-    const lines = ['== World ' + world.year + ' =='];
+    const lines = ['== World, ' + seasonLabel(world) + ' =='];
     lines.push('AGI progress ' + fixed(world.globals.agiProgress) + ' · AI risk ' + fixed(world.globals.aiRisk) + ' · tension ' + fixed(world.globals.globalTension));
     const regimes = {};
     for (const country of listCountries(world)) (regimes[country.regime] = regimes[country.regime] || []).push(country.id);
@@ -277,7 +277,7 @@ switch (command) {
         const startTurn = world.turn;
         endTurn(world, gameData);
         saveWorld(world);
-        console.log('— The year turns. —');
+        console.log('— The season turns. —');
         console.log('World news:');
         console.log(recentNews(world, startTurn, false).slice(-14).join('\n') || '  (quiet)');
         console.log('Your news:');

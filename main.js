@@ -4,7 +4,7 @@ import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, sto
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
-    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES,
+    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
@@ -171,7 +171,7 @@ window.startGame = function () {
     world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9) });
     showScreen(null);
     document.getElementById('hud').style.display = 'block';
-    addMessage('You are ' + displayName(world, world.player.id) + '. The simulation begins — ' + world.year + '.', 'hi');
+    addMessage('You are ' + displayName(world, world.player.id) + '. The simulation begins — ' + seasonLabel(world) + '. Each turn is one season.', 'hi');
     addMessage('Choose a research project in the TECH TREE. Every technology changes the odds of what happens next.', 'hi');
     if (world.wars.length) addMessage('⚔️ ' + world.wars.length + ' war(s) already rage.', 'crit');
     syncWarArcs();
@@ -192,7 +192,7 @@ function updateHUD() {
     document.getElementById('pp-val').textContent = Math.floor(player().powerPoints);
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
     document.getElementById('agi-fill').style.width = Math.round(world.globals.agiProgress) + '%';
-    document.getElementById('turn-num').textContent = 'TURN ' + world.turn + ' · YEAR ' + world.year;
+    document.getElementById('turn-num').textContent = 'TURN ' + world.turn + ' · ' + seasonLabel(world).toUpperCase();
     document.getElementById('hud-phase').textContent = phaseOf(world.year) + ' · AI risk ' + Math.round(world.globals.aiRisk) + ' · tension ' + Math.round(world.globals.globalTension);
     document.getElementById('role-badge').textContent = displayName(world, world.player.id);
 }
@@ -377,25 +377,25 @@ window.endTurn = function () {
     for (const entry of news) {
         if (entry.importance >= 3 || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi');
     }
-    // What others did to you this year.
+    // What others did to you this season.
     const hostileActions = world.log.filter(function (entry) {
         return entry.turn >= startTurn && entry.kind === 'action' && entry.actorId !== world.player.id && entry.targetId === world.player.id;
     });
     for (const entry of hostileActions.slice(-6)) addMessage(entry.text, 'crit');
     const income = incomeOf(world, world.player.id);
-    addMessage(world.year + ': +' + Math.round(income.net) + ' PP income.' + (player().research.techId ? '' : ' ⚠ No research project — open the TECH TREE.'), player().research.techId ? '' : 'crit');
+    addMessage(seasonLabel(world) + ': +' + Math.round(income.net) + ' PP income.' + (player().research.techId ? '' : ' ⚠ No research project — open the TECH TREE.'), player().research.techId ? '' : 'crit');
 
     if (world.status !== 'running') { refreshAll(); showEnding(); return; }
 
-    // The most important event that touched you this year becomes the headline.
+    // The most important event that touched you this season becomes the headline.
     const playerEvents = news.filter(function (entry) { return entry.kind === 'event' && touchesPlayer(entry); });
     playerEvents.sort(function (first, second) { return second.importance - first.importance; });
     if (playerEvents.length) {
         const headline = playerEvents[0];
         const gameEvent = EVENT_BY_ID[headline.eventId];
         const flavor = gameEvent.flavor && gameEvent.flavor[flavorKeyForPlayer()];
-        const others = playerEvents.length > 1 ? '\n\nAlso this year: ' + playerEvents.slice(1, 4).map(function (entry) { return entry.text.replace(/^\[[A-Z]+\] /, ''); }).join(' · ') : '';
-        showPopup(gameEvent.category.toUpperCase() + ' · ' + world.year, gameEvent.name, gameEvent.desc + (flavor ? '\n\n"' + flavor + '"' : '') + others,
+        const others = playerEvents.length > 1 ? '\n\nAlso this season: ' + playerEvents.slice(1, 4).map(function (entry) { return entry.text.replace(/^\[[A-Z]+\] /, ''); }).join(' · ') : '';
+        showPopup(gameEvent.category.toUpperCase() + ' · ' + SEASON_NAMES[headline.season || 0] + ' ' + headline.year, gameEvent.name, gameEvent.desc + (flavor ? '\n\n"' + flavor + '"' : '') + others,
             gameEvent.effects.map(describeEffect));
     }
     refreshAll();
@@ -501,9 +501,9 @@ function powerSectionHtml() {
         : 'none — open the TECH TREE';
     return '<div class="dom-section-title">POWER</div><div class="dom-stats">'
         + statHtml('POWER POINTS', Math.floor(actor.powerPoints))
-        + statHtml('INCOME / TURN', '+' + Math.round(income.gross), 'dom-pos')
-        + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every turn') : '')
-        + statHtml('RESEARCH', escapeHtml(project), '', '+' + Math.round(researchOutputOf(world, world.player.id)) + ' research points per turn')
+        + statHtml('INCOME / SEASON', '+' + Math.round(income.gross), 'dom-pos')
+        + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
+        + statHtml('RESEARCH', escapeHtml(project), '', '+' + Math.round(researchOutputOf(world, world.player.id)) + ' research points per season')
         + statHtml('TECHNOLOGIES', actor.techs.length)
         + statHtml('AGI PROGRESS', Math.round(world.globals.agiProgress) + '%')
         + statHtml('AI RISK', Math.round(world.globals.aiRisk))
@@ -722,7 +722,8 @@ function renderActionLog() {
             return entry.turn === turn && (entry.kind !== 'action' || entry.actorId === world.player.id || entry.importance >= 1 || entry.targetId === world.player.id);
         });
         if (!entries.length) continue;
-        html += '<div class="dom-section-title">' + (world.year - (world.turn - turn)) + '</div><table class="ldg-table"><tbody>';
+        const firstEntry = entries[0];
+        html += '<div class="dom-section-title">' + SEASON_NAMES[firstEntry.season || 0] + ' ' + firstEntry.year + '</div><table class="ldg-table"><tbody>';
         html += entries.map(function (entry) {
             const isYours = entry.actorId === world.player.id || entry.targetId === world.player.id;
             return '<tr class="' + (isYours ? 'ldg-you' : '') + '" title="' + escapeHtml(entry.desc || '') + '"><td class="ldg-dim">' + (kindLabels[entry.kind] || entry.kind) + '</td><td>' + escapeHtml(entry.text) + '</td></tr>';

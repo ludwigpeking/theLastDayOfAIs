@@ -9,10 +9,11 @@
 import {
     listCountries, isAtWar, corporationsPresentIn, displayName, addLogEntry, changeCountryParameter,
     changeWorldParameter, shiftPolitics, changeFollowers, clamp, actorTypeOf, getActor, corporationFootprint,
+    TURNS_PER_YEAR, turnsInYears,
 } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
-import { researchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
+import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
 import { startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance } from './politics.js';
 
@@ -74,10 +75,10 @@ const STATE_ACTIONS = [
     },
     {
         id: 'fund_research', label: 'Fund AI Research', category: 'technology', targets: 'self',
-        description: 'Crash program: +60% research output this turn.',
+        description: 'Crash program: +60% of a year’s research output.',
         cost: function () { return 30; },
         isAvailable: function (world, actor) { return Boolean(actor.research.techId); },
-        changes: function (world, actor) { return [{ kind: 'research', actorId: actor.id, delta: 0.6 * researchOutputOf(world, actor.id) }]; },
+        changes: function (world, actor) { return [{ kind: 'research', actorId: actor.id, delta: 0.6 * annualResearchOutputOf(world, actor.id) }]; },
     },
     {
         id: 'automate_economy', label: 'Subsidize Automation', category: 'technology', targets: 'self',
@@ -96,14 +97,14 @@ const STATE_ACTIONS = [
     },
     {
         id: 'raise_welfare', label: 'Raise Welfare / UBI', category: 'policy', policy: 'welfare', targets: 'self',
-        description: 'Standing policy: +0.10 welfare. Calms unrest; costs PP every turn.',
+        description: 'Standing policy: +0.10 welfare. Calms unrest; costs PP every season.',
         cost: function () { return 20; },
         isAvailable: function (world, actor) { return actor.welfare < 0.95; },
         changes: function (world, actor) { return [param(actor.id, 'welfare', 0.1), param(actor.id, 'unrest', -3), param(actor.id, 'legitimacy', 1)]; },
     },
     {
         id: 'cut_welfare', label: 'Cut Welfare', category: 'policy', policy: 'welfare', targets: 'self',
-        description: 'Standing policy: −0.10 welfare. Frees PP every turn; angers the street.',
+        description: 'Standing policy: −0.10 welfare. Frees PP every season; angers the street.',
         cost: function () { return 15; },
         isAvailable: function (world, actor) { return actor.welfare > 0.05; },
         changes: function (world, actor) { return [param(actor.id, 'welfare', -0.1), param(actor.id, 'unrest', 3), param(actor.id, 'legitimacy', -2)]; },
@@ -276,7 +277,7 @@ const STATE_ACTIONS = [
         changes: function (world, actor, corporationId) {
             return [
                 { countryId: actor.id, kind: 'bannedCorporation', key: corporationId, delta: 1 },
-                param(actor.id, 'gdp', -0.01), { kind: 'research', actorId: actor.id, delta: 0.4 * researchOutputOf(world, actor.id) },
+                param(actor.id, 'gdp', -0.01), { kind: 'research', actorId: actor.id, delta: 0.4 * annualResearchOutputOf(world, actor.id) },
             ];
         },
         onSuccess: function (world, actor, corporationId) {
@@ -363,14 +364,14 @@ const STATE_ACTIONS = [
     },
     {
         id: 'sanctions', label: 'Impose Sanctions', category: 'diplomacy', targets: 'foreign_country',
-        description: 'Target loses ~3% GDP per turn for 3 turns; you lose a little trade.',
+        description: 'Target loses ~3% GDP for 3 years; you lose a little trade.',
         cost: function () { return 25; },
         isAvailable: function (world, actor, targetId) {
             const target = world.countries[targetId];
             return !(actor.bloc && actor.bloc === target.bloc) && !target.sanctions[actor.id];
         },
         changes: function (world, actor, targetId) {
-            return [{ kind: 'sanction', fromId: actor.id, toId: targetId, delta: 3 }, param(targetId, 'gdp', -0.03 * Math.min(1, actor.gdp / world.countries[targetId].gdp)), param(actor.id, 'gdp', -0.003), worldChange('globalTension', 2)];
+            return [{ kind: 'sanction', fromId: actor.id, toId: targetId, delta: turnsInYears(3) }, param(targetId, 'gdp', -0.03 * Math.min(1, actor.gdp / world.countries[targetId].gdp)), param(actor.id, 'gdp', -0.003), worldChange('globalTension', 2)];
         },
     },
     {
@@ -391,7 +392,7 @@ const STATE_ACTIONS = [
         cost: function () { return 90; },
         isAvailable: function (world, actor, targetId) {
             const target = world.countries[targetId];
-            const restedFromLastWar = actor.lastWarTurn === undefined || world.turn - actor.lastWarTurn >= 5;
+            const restedFromLastWar = actor.lastWarTurn === undefined || world.turn - actor.lastWarTurn >= turnsInYears(5);
             return world.wars.length < 3 && !isAtWar(world, actor.id) && !isAtWar(world, targetId) && restedFromLastWar && target.type !== 'haven' && target.bloc !== actor.id
                 && relationBetweenStates(world, actor.id, targetId) < -0.3 && warOdds(world, actor.id, targetId) > 1.2;
         },
@@ -437,7 +438,7 @@ const STATE_ACTIONS = [
         cost: function () { return 40; },
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            return Boolean(war) && (war.attacker === actor.id || war.defender === actor.id) && world.turn - war.startTurn >= 2;
+            return Boolean(war) && (war.attacker === actor.id || war.defender === actor.id) && world.turn - war.startTurn >= turnsInYears(2);
         },
         changes: function (world, actor) { return [param(actor.id, 'unrest', -4), param(actor.id, 'legitimacy', -3), worldChange('globalTension', -4)]; },
         applyExpectedChanges: false,
@@ -513,7 +514,7 @@ const STATE_ACTIONS = [
     },
     {
         id: 'export_controls', label: 'Chip Export Controls', category: 'technology', targets: 'foreign_country',
-        description: 'Starve a rival of compute: −25% of its research this turn (all controls together cap at −60%).',
+        description: 'Starve a rival of compute: −25% of its research for a year (all controls together cap at −60%).',
         cost: function () { return 30; },
         isAvailable: function (world, actor, targetId) {
             return actor.techs.includes('advanced_semiconductor') && actor.gdp > 1000
@@ -565,10 +566,10 @@ const CORPORATION_ACTIONS = [
     },
     {
         id: 'research_sprint', label: 'Research Sprint', category: 'technology', targets: 'self',
-        description: '+60% research output this turn.',
+        description: '+60% of a year’s research output.',
         cost: function () { return 30; },
         isAvailable: function (world, actor) { return Boolean(actor.research.techId); },
-        changes: function (world, actor) { return [{ kind: 'research', actorId: actor.id, delta: 0.6 * researchOutputOf(world, actor.id) }]; },
+        changes: function (world, actor) { return [{ kind: 'research', actorId: actor.id, delta: 0.6 * annualResearchOutputOf(world, actor.id) }]; },
     },
     {
         id: 'lobby_government', label: 'Lobby Government', category: 'politics', targets: 'any_country',
@@ -675,7 +676,9 @@ const CORPORATION_ACTIONS = [
         },
         applyExpectedChanges: false,
         onSuccess: function (world, actor, countryId) {
-            forceRegimeChange(world, countryId, 'alib', 'corporate takeover by ' + displayName(world, actor.id));
+            // A company town ruled by a private army is unelected rule by force: authoritarian, not the open,
+            // minimal, elected anarcho-liberal state.
+            forceRegimeChange(world, countryId, 'authoritarian', 'corporate takeover by ' + displayName(world, actor.id));
             actor.shares[countryId] = (actor.shares[countryId] || 0) + 10;
             changeCountryParameter(world, countryId, 'aiPolicy', { add: 0.5 });
             changeWorldParameter(world, 'globalTension', { add: 6 });
@@ -946,7 +949,7 @@ export function listLockedActions(world, actorId) {
         if (anyTarget) continue;
         let reason = action.requirement || 'not possible right now';
         if (action.regimes && !action.regimes.includes(actor.regime)) reason = 'only for ' + action.regimes.join(' / ') + ' governments';
-        else if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) reason = 'this policy already changed this turn';
+        else if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) reason = 'this policy already changed this season';
         locked.push({ action: action, reason: reason });
     }
     return locked;
@@ -984,7 +987,11 @@ export function applyChanges(world, actorId, changes) {
             case 'sanction': world.countries[change.toId].sanctions[change.fromId] = change.delta; break;
             case 'researchPenalty': {
                 const penalized = getActor(world, change.actorId);
-                if (penalized) penalized.researchPenalty = Math.min(0.6, (penalized.researchPenalty || 0) + change.delta);
+                // A research penalty lasts a year.
+                if (penalized) {
+                    penalized.researchPenalty = Math.min(0.6, (penalized.researchPenalty || 0) + change.delta);
+                    penalized.researchPenaltyEndTurn = world.turn + TURNS_PER_YEAR;
+                }
                 break;
             }
             case 'blocPull': {

@@ -20,6 +20,7 @@
   {"id":"tata",      "name":"Tata Group",      "ico":"🏭", "type":"Conglomerate",  "shares":{"IND":3.5,"GBR":0.8,"SGP":1.0,"AUS":0.3,"USA":0.3,"EU":0.2}},
   {"id":"reliance",  "name":"Reliance Ind.",   "ico":"🏗️", "type":"Conglomerate",  "shares":{"IND":5.0,"SGP":0.5}},
   {"id":"bhp",       "name":"BHP",             "ico":"⛏️", "type":"Mining",        "shares":{"AUS":6.0,"CHN":0.8,"IND":0.4,"BRA":0.5,"USA":0.3,"NGA":0.2,"JPN":0.3,"KOR":0.4}},
+  {"id":"anthropic", "name":"Anthropic",       "ico":"✳️", "type":"AGI",           "shares":{"USA":0.5,"EU":0.2,"GBR":0.2,"CAN":0.1,"AUS":0.1,"JPN":0.1,"KOR":0.1,"ISR":0.1,"SGP":0.1,"IND":0.1}},
   {"id":"government","name":"Government",      "ico":"🏛️", "type":"Public Sector",  "shares":{
     "PRK":92.0,
     "CHN":53.6,"IRN":55.0,"ETH":48.0,"RUS":50.0,"VNM":42.0,"COD":42.0,"SAU":42.3,
@@ -31,9 +32,9 @@
   {"id":"minor_corps","name":"Minor Corps & SMEs","ico":"🏢","type":"Private Sector","shares":{
     "PRK":8.0,
     "CHN":26.4,"IRN":41.7,"ETH":47.9,"RUS":46.1,"VNM":51.7,"COD":55.2,"SAU":19.7,
-    "EGY":56.1,"UKR":57.7,"BRA":54.8,"EU":48.4,"GBR":50.9,"CAN":54.0,"NGA":58.2,
-    "JPN":50.4,"IND":48.9,"MEX":60.7,"IDN":58.4,"AUS":51.9,"USA":43.8,"ISR":67.3,
-    "PHL":63.4,"TUR":62.1,"KOR":50.2,"PAK":64.9,"TWN":50.9,"SGP":63.8,"VUT":74.6,
+    "EGY":56.1,"UKR":57.7,"BRA":54.8,"EU":48.2,"GBR":50.7,"CAN":53.9,"NGA":58.2,
+    "JPN":50.3,"IND":48.8,"MEX":60.7,"IDN":58.4,"AUS":51.8,"USA":43.3,"ISR":67.2,
+    "PHL":63.4,"TUR":62.1,"KOR":50.1,"PAK":64.9,"TWN":50.9,"SGP":63.7,"VUT":74.6,
     "BGD":75.1
   }}
 ]
