@@ -766,3 +766,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     #event-log { max-height: 190px; padding: 4px 8px; background: rgba(0,4,16,0.55); }
     #panel-objective { max-height: calc(100vh - 100px - 190px - 66px - 22px); }
 }
+
+/* ── The country label follows the pointer over the globe (it used to sit on the view buttons and the legend) ── */
+#hover-label { position: fixed; left: 0; top: 0; bottom: auto; transform: none; z-index: 28; background: rgba(0,4,16,0.96); }

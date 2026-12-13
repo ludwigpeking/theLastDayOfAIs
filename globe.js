@@ -845,6 +845,12 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
 
     window.addEventListener('mousemove', e => {
         if (isTechOpen()) return;
+        // Only the globe itself is inspected: a panel or a button lying over it is not a country.
+        if (e.target.tagName !== 'CANVAS') {
+            if (earthShader) earthShader.uniforms.uHover.value = 0;
+            hoverLabel.classList.add('off');
+            return;
+        }
         mouse.x = (e.clientX / innerWidth) * 2 - 1;
         mouse.y = -(e.clientY / innerHeight) * 2 + 1;
         ray.setFromCamera(mouse, camera);
@@ -858,6 +864,12 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
                 const code = idToCode.get(id);
                 hoverLabel.textContent = getCountryLabel(code, countryMap.get(id));
                 hoverLabel.classList.remove('off');
+                // The label travels with the pointer, so it never lies on the buttons, the legend or a panel.
+                const labelGapPixels = 16;
+                const labelLeft = e.clientX + labelGapPixels + hoverLabel.offsetWidth > innerWidth - 8 ? e.clientX - labelGapPixels - hoverLabel.offsetWidth : e.clientX + labelGapPixels;
+                const labelTop = e.clientY + labelGapPixels + hoverLabel.offsetHeight > innerHeight - 64 ? e.clientY - labelGapPixels - hoverLabel.offsetHeight : e.clientY + labelGapPixels;
+                hoverLabel.style.left = Math.max(8, labelLeft) + 'px';
+                hoverLabel.style.top = Math.max(8, labelTop) + 'px';
             } else { hoverLabel.classList.add('off'); }
         } else {
             dbgEl.textContent = '';
