@@ -769,3 +769,24 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 
 /* ── The country label follows the pointer over the globe (it used to sit on the view buttons and the legend) ── */
 #hover-label { position: fixed; left: 0; top: 0; bottom: auto; transform: none; z-index: 28; background: rgba(0,4,16,0.96); }
+
+/* ── One grid for the game screen (wide screens): two side columns of the same width, the same top and the
+      same bottom; the same frame on every box; the bottom bar in three groups ── */
+@media (min-width: 821px) {
+    #panel-objective, #panel-self, #panel-country, #event-log { width: 320px; box-sizing: border-box; border: 1px solid rgba(74,158,255,0.22); background: rgba(0,4,16,0.92); padding: 12px 14px; }
+    #panel-objective, #event-log { left: 16px; }
+    #panel-self, #panel-country { right: 16px; top: 100px; max-height: calc(100vh - 100px - 68px); }
+    #panel-objective { top: 100px; max-height: calc(100vh - 100px - 68px - 190px - 12px); }
+    #event-log { bottom: 68px; max-height: 190px; }
+    /* panel titles share one size, weight and spacing */
+    .obj-title, #panel-self .p-name, #panel-country .p-name { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.16em; }
+    .obj-title { border-bottom: 1px solid rgba(74,158,255,0.1); padding-bottom: 8px; margin-bottom: 10px; }
+    /* bottom bar: date and tools on the left, the globe control beside the button that ends the season */
+    #btn-spin { margin-left: auto; height: 34px; padding: 0 14px; font-size: 0.7rem; }
+    #hud-bot .hud-btn { height: 34px; }
+    #hud-bot .btn-green { height: 40px; }
+    #map-views { bottom: 68px; }
+}
+/* action rows: the cost keeps to one line in its own column, however long the label */
+.act-btn { gap: 10px; }
+.act-cost { flex: none; white-space: nowrap; text-align: right; }
