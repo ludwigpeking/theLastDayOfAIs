@@ -123,6 +123,41 @@ function gaussianNoise(world) {
     return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second);
 }
 
+// ── Solidarity of the free states ──
+// The democracies share one cause, so they answer for each other: a free state punishes whoever strikes a fellow
+// free state, props up a fellow whose government is failing, and an attacker under a great democracy's
+// sanctions thinks twice before striking a free state again.
+const SOLIDARITY_MEMORY_SEASONS = 8;
+const SOLIDARITY_STRIKES_COUNTED = 6;
+const SOLIDARITY_UTILITY_PER_STRIKE = 0.12;
+const SOLIDARITY_AID_LEGITIMACY = 50;
+const SOLIDARITY_AID_UTILITY_PER_POINT = 0.012;
+const SANCTIONED_ATTACKER_FACTOR = 0.5;
+
+function isFreeState(world, stateId) {
+    const state = world.countries[stateId];
+    return Boolean(state) && state.regime !== 'authoritarian' && state.regime !== 'totalitarian' && !state.machineRule;
+}
+
+// How many times each actor has struck a free state other than the given one in recent seasons.
+function strikesOnFellowFreeStates(world, stateId) {
+    const strikeCountByAttacker = {};
+    const records = world.stats.actions;
+    for (let index = records.length - 1; index >= 0 && world.turn - records[index].turn <= SOLIDARITY_MEMORY_SEASONS; index--) {
+        const record = records[index];
+        if (!record.success || !HOSTILE_ACTION_IDS.includes(record.actionId) || isFreeState(world, record.actorId)) continue;
+        if (!world.countries[record.actorId] || !areFellowFreeStates(world, stateId, String(record.targetId))) continue;
+        strikeCountByAttacker[record.actorId] = (strikeCountByAttacker[record.actorId] || 0) + 1;
+    }
+    return strikeCountByAttacker;
+}
+
+function sanctioningGreatDemocracyCount(world, stateId) {
+    const state = world.countries[stateId];
+    if (!state || !state.sanctions) return 0;
+    return Object.keys(state.sanctions).filter(function (sanctioningId) { return world.countries[sanctioningId] && world.countries[sanctioningId].type === 'major' && isFreeState(world, sanctioningId); }).length;
+}
+
 function scoreOptions(world, actorId, noise) {
     const actor = getActor(world, actorId);
     // A truce with the player holds the actor back from striking at the player.
@@ -133,12 +168,26 @@ function scoreOptions(world, actorId, noise) {
     const isRival = isRivalOfPlayer(world, actorId);
     const playerEvaluation = isRival ? evaluateObjective(world, world.player.id) : null;
     const rivalryWeight = isRival ? RIVALRY_BASE_WEIGHT + RIVALRY_LEAD_WEIGHT * (playerEvaluation ? playerEvaluation.progress : 0) : 0;
+    const actorIsFreeState = isFreeState(world, actorId);
+    const strikeCountByAttacker = actorIsFreeState ? strikesOnFellowFreeStates(world, actorId) : {};
+    const sanctioningCount = actorIsFreeState ? 0 : sanctioningGreatDemocracyCount(world, actorId);
     for (const option of options) {
         let value = estimateOptionValue(world, actorId, option);
         if (isRival) {
             const harmToPlayer = -estimateOptionValueFor(world, world.player.id, actorId, option);
             if (harmToPlayer > 0) value += rivalryWeight * harmToPlayer;
         }
+        let solidarityUtility = 0;
+        const targetId = String(option.targetId);
+        const optionIsHostile = HOSTILE_ACTION_IDS.includes(option.action.id);
+        if (actorIsFreeState && optionIsHostile && strikeCountByAttacker[targetId]) {
+            solidarityUtility = SOLIDARITY_UTILITY_PER_STRIKE * Math.min(SOLIDARITY_STRIKES_COUNTED, strikeCountByAttacker[targetId]);
+        }
+        if (actorIsFreeState && option.action.id === 'foreign_aid' && areFellowFreeStates(world, actorId, targetId)) {
+            solidarityUtility = SOLIDARITY_AID_UTILITY_PER_POINT * Math.max(0, SOLIDARITY_AID_LEGITIMACY - world.countries[targetId].legitimacy);
+        }
+        value += solidarityUtility * option.cost / 100;
+        if (sanctioningCount > 0 && optionIsHostile && isFreeState(world, targetId) && value > 0) value *= Math.pow(SANCTIONED_ATTACKER_FACTOR, sanctioningCount);
         option.utility = value / option.cost * 100 * Math.exp(noise * gaussianNoise(world));
     }
     return options;

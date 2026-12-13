@@ -21,6 +21,9 @@ function frequencyOfDegree(scaleDegree) {
     return D4_HERTZ * Math.pow(2, (SCALE_SEMITONES[stepInOctave] + 12 * octave) / 12);
 }
 
+const LIMITER_THRESHOLD_DECIBELS = -20;
+let loudnessLimiter = null;
+
 function ensureContext() {
     if (audioContext) {
         if (audioContext.state === 'suspended') audioContext.resume();
@@ -36,7 +39,15 @@ function ensureContext() {
     softener.type = 'lowpass';
     softener.frequency.value = 5200;
     masterGain.connect(softener);
-    softener.connect(audioContext.destination);
+    // A limiter before the speakers: whatever plays, a loud passage is held down instead of blaring.
+    loudnessLimiter = audioContext.createDynamicsCompressor();
+    loudnessLimiter.threshold.value = LIMITER_THRESHOLD_DECIBELS;
+    loudnessLimiter.knee.value = 6;
+    loudnessLimiter.ratio.value = 20;
+    loudnessLimiter.attack.value = 0.003;
+    loudnessLimiter.release.value = 0.25;
+    loudnessLimiter.connect(audioContext.destination);
+    softener.connect(loudnessLimiter);
     // Echo: a feedback delay, filtered so each repeat is darker than the last.
     echoInput = audioContext.createGain();
     echoInput.gain.value = 0.32;
@@ -192,7 +203,7 @@ function playAmbientChord() {
 // ── Background music: the album, the synthesized loop, or none ──
 export const MUSIC_MODES = ['album', 'synth', 'off'];
 const MUSIC_MODE_STORAGE_KEY = 'lastDayOfAIs.musicMode';
-const ALBUM_VOLUME = 0.42;
+const ALBUM_VOLUME = 0.32;
 const ALBUM_FADE_SECONDS = 3;
 // The overture opens every session; the requiem plays in the rotation like the others and again on the ending screen.
 const OVERTURE_TRACK = { file: 'music/the-glacial-overture.mp3', title: 'The Glacial Overture' };
@@ -250,6 +261,8 @@ function playAlbumTrack(track) {
     if (!albumPlayer) {
         albumPlayer = new Audio();
         albumPlayer.preload = 'auto';
+        // The album goes through the same limiter as the synthesized sounds, so a loud track cannot exceed it.
+        if (ensureContext() && loudnessLimiter) audioContext.createMediaElementSource(albumPlayer).connect(loudnessLimiter);
         albumPlayer.addEventListener('ended', playNextAlbumTrack);
         // A missing or unreadable file must not leave the game silent: fall back to the synthesized loop.
         albumPlayer.addEventListener('error', function () { albumTrack = null; startSynthAmbient(); announceMusicChange(); });

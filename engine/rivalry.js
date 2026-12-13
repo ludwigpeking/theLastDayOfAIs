@@ -45,8 +45,49 @@ function peerRivalsOf(world, state) {
     });
 }
 
+// The rivalries of the real world in the middle of the 2020s, most dangerous first. Each is a standing
+// dispute over territory, security or regional leadership, not a guess from size or regime.
+const REAL_WORLD_RIVALS = {
+    USA: ['CHN', 'RUS', 'IRN'],   // the contest for primacy; the war in Europe; the Gulf
+    CHN: ['USA', 'IND', 'JPN'],   // primacy; the Himalayan border; the East China Sea
+    EU: ['RUS', 'CHN'],           // the war on its border; trade and technology dependence
+    IND: ['CHN', 'PAK'],          // the Himalayan border; Kashmir
+    RUS: ['UKR', 'USA', 'EU'],    // the war, and those who arm the other side
+    UKR: ['RUS', 'PRK', 'IRN'],   // the invader, and its suppliers of shells and drones
+    JPN: ['CHN', 'PRK', 'RUS'],   // the Senkaku islands; missiles over Japan; the Kuril islands
+    KOR: ['PRK', 'CHN'],          // the armistice line; pressure from Beijing
+    PRK: ['KOR', 'USA', 'JPN'],
+    TWN: ['CHN'],                 // the strait
+    GBR: ['RUS', 'CHN', 'IRN'],
+    CAN: ['RUS', 'CHN'],          // the Arctic; interference and hostage diplomacy
+    AUS: ['CHN'],                 // the Pacific and trade coercion
+    PHL: ['CHN'],                 // the South China Sea
+    VNM: ['CHN'],                 // the South China Sea
+    IDN: ['CHN'],                 // the Natuna waters
+    ISR: ['IRN', 'TUR'],
+    IRN: ['ISR', 'USA', 'SAU'],
+    SAU: ['IRN', 'TUR'],          // leadership of the Gulf and of the Sunni world
+    TUR: ['ISR', 'EGY', 'SAU'],   // the eastern Mediterranean and regional leadership
+    EGY: ['ETH', 'TUR'],          // the Nile dam; Libya and the eastern Mediterranean
+    ETH: ['EGY'],                 // the Nile dam
+    PAK: ['IND'],
+    BGD: ['IND'],                 // water, the border and influence over Dhaka
+    NGA: ['EGY', 'ETH'],          // who speaks for Africa
+    SGP: ['VNM', 'SAU'],          // rival hubs for capital, factories and data centres; Singapore has competitors, not enemies
+};
+
+// A listed rival stops being one when it has fallen, is ruled by a machine, or has become a fellow free state.
+function realWorldRivalsOf(world, state) {
+    return (REAL_WORLD_RIVALS[state.id] || []).map(function (rivalId) { return world.countries[rivalId]; }).filter(function (rival) {
+        return rival && !rival.ousted && !rival.machineRule && !areFellowFreeStates(world, state.id, rival.id);
+    });
+}
+
 function rivalStatesOf(world, stateId) {
     const state = world.countries[stateId];
+    const realWorldRivals = realWorldRivalsOf(world, state);
+    if (realWorldRivals.length) return realWorldRivals;
+    // No standing rivalry (or all of them settled by history): fall back to camp and size.
     if (state.type !== 'major') return peerRivalsOf(world, state);
     const majors = listCountries(world).filter(function (country) { return country.type === 'major' && country.id !== stateId && !country.ousted; });
     // Great powers of the other camp first, then any great power on bad terms with the state.

@@ -193,6 +193,14 @@ function conditionsHtml(evaluation) {
 // ═══════════════════════════════════════════
 //  SCREENS AND ROLE SELECTION
 // ═══════════════════════════════════════════
+// Fills the whole screen, where the browser allows it (it must be asked from a click).
+window.enterFullScreen = function () {
+    const page = document.documentElement;
+    const request = page.requestFullscreen || page.webkitRequestFullscreen;
+    if (!request || document.fullscreenElement || document.webkitFullscreenElement) return;
+    try { const answer = request.call(page); if (answer && answer.catch) answer.catch(function () { /* refused: the game plays in the window */ }); } catch (error) { /* refused */ }
+};
+
 window.showScreen = function (name) {
     document.querySelectorAll('.screen').forEach(function (screen) { screen.classList.add('off'); });
     if (name) document.getElementById('screen-' + name).classList.remove('off');
