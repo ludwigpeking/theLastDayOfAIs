@@ -384,3 +384,30 @@ Rules that go with it:
   Government) and succeeds about half as often in a great power; for the corporate objective captured governments
   must rule 16% of the world economy and no single one counts for more than 15%; Wagner needs three installed
   regimes; a governing party loses an election only when it trails by 3 to 8 points, the more the better its legitimacy.
+
+## 16. Business climate, rivals and solidarity
+
+**Business climate** (0–100, shown in DOMESTIC) is how a state treats private enterprise. It is what makes the
+regimes differ in political economy:
+
+| Regime | Starting point | What moves it |
+|---|---|---|
+| Anarcho-liberal | 85 | No tariffs, low taxes, light rules: the state lives by being open |
+| Democracy | 62 | Voters push the government against business when unrest, inequality or unemployment are high (populism, up to −25) |
+| Authoritarian | 50 | Business on a leash; state firms crowd it out |
+| Totalitarian | 20 | Hardly any private business left |
+
+Light AI rules and an open internet raise it; welfare (the tax burden), a large state sector, disorder and
+sanctions lower it. Capital compares each country with the world average, weighted by economy: each point
+above it adds 0.07% a year to the country's capital, each point below removes as much. An open climate also
+raises inequality. Welfare above about half is ever harder to extend.
+
+**Rivals** come from a table of real standing disputes (`REAL_WORLD_RIVALS` in `engine/rivalry.js`); a rival
+drops out when it has fallen, is ruled by a machine, or has become a fellow free state. Camp and size are only
+the fallback. Free states are never each other's rivals and do not strike each other.
+
+**Solidarity**: a free state punishes whoever strikes a fellow free state, sends aid to one whose legitimacy
+is below 50, and an attacker under a great democracy's sanctions is half as inclined to strike again.
+
+**Corporate influence** diminishes with the level already held (gain × the share not yet held) and with the
+size of the economy; large states shed it faster.

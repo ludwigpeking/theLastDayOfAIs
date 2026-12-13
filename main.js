@@ -15,7 +15,7 @@ import {
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
-import { corporationFootprint, globalFollowers, stateSectorOf } from './engine/world.js';
+import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg } from './art.js';
 import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
@@ -1595,6 +1595,9 @@ function countrySectionsHtml(country, ideologyForIdeals) {
         + statHtml('AI ADOPTION', percent(country.aiAdoption))
         + statHtml('UNEMPLOYMENT', (100 * country.unemployment).toFixed(1) + '%', country.unemployment > 0.1 ? 'dom-neg' : '')
         + statHtml('INEQUALITY', country.inequality.toFixed(2))
+        + statHtml('BUSINESS CLIMATE', Math.round(100 * businessClimateOf(country)) + (world && world.globals.worldBusinessClimate !== undefined ? ' (world ' + Math.round(100 * world.globals.worldBusinessClimate) + ')' : ''),
+            world && businessClimateOf(country) < (world.globals.worldBusinessClimate || 0) ? 'dom-neg' : '',
+            'How open the state is to private business, 0–100. Low taxes and welfare, light AI rules, an open internet and a small state sector raise it; unrest, sanctions and angry voters in a democracy (populism) lower it. Above the world average, capital flows in and the economy grows faster, with rising inequality; below it, capital leaves.')
         + statHtml('TRADITION', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + '/yr)', country.traditionChange < -1 ? 'dom-neg' : '', 'Family, faith, class, elders — the old social fabric')
         + statHtml('LEGITIMACY', Math.round(country.legitimacy), country.legitimacy < 35 ? 'dom-neg' : '')
         + statHtml('UNREST', Math.round(country.unrest), country.unrest > 50 ? 'dom-neg' : '')

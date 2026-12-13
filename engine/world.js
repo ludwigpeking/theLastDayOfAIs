@@ -152,6 +152,25 @@ export function createWorld(gameData, options) {
 }
 
 // The given ideology gets at least `margin` more support than any other (shares stay normalized).
+// ── Business climate: how a state treats private enterprise (0 hostile – 1 open) ──
+// The anarcho-liberal state lives by it: no tariffs, low taxes, light rules. An elected government answers to
+// voters, and when they are angry or unequal it turns on business (populism). An autocracy keeps business on a
+// leash and crowds it out with state firms; a totalitarian state has hardly any left.
+export const BUSINESS_CLIMATE_BY_REGIME = { alib: 0.85, democracy: 0.62, authoritarian: 0.5, totalitarian: 0.2 };
+// 0–1: how hard the voters of a democracy push their government against business.
+export function populistPressureOf(country) {
+    if (country.regime !== 'democracy') return 0;
+    return clamp((country.unrest - 25) / 50 + 1.5 * (country.inequality - 0.35) + 2 * Math.max(0, country.unemployment - 0.06), 0, 1);
+}
+export function businessClimateOf(country) {
+    const taxBurden = 0.35 * (country.welfare - 0.2);
+    const crowdingOut = 0.5 * Math.max(0, stateSectorOf(country) - 0.1);
+    const disorder = 0.15 * Math.max(0, country.unrest - 40) / 60;
+    const sanctionCount = Object.keys(country.sanctions || {}).length;
+    return clamp(BUSINESS_CLIMATE_BY_REGIME[country.regime] + 0.12 * country.aiPolicy + 0.1 * (country.internetOpenness - 0.5)
+        - taxBurden - crowdingOut - 0.25 * populistPressureOf(country) - disorder - 0.04 * sanctionCount, 0.05, 1);
+}
+
 // Share of the economy in state-owned enterprises (0–1). Countries or old saves without a figure fall back on their regime.
 export const DEFAULT_STATE_SECTOR_BY_REGIME = { democracy: 0.08, alib: 0.05, authoritarian: 0.3, totalitarian: 0.8 };
 export function stateSectorOf(country) {
@@ -325,6 +344,8 @@ export function diminishedAddition(country, parameterName, amount) {
     if (parameterName === 'tradition' && amount > 0) return amount * clamp((100 - country.tradition) / 50, 0.1, 1);
     if (parameterName === 'tradition' && amount < 0) return amount * clamp(country.tradition / 50, 0.1, 1);
     if (parameterName === 'aiAdoption' && amount > 0) return amount * clamp(1 - country.aiAdoption, 0, 1);
+    // A welfare state past half of what could be given is ever harder to extend: the money has to come from somewhere.
+    if (parameterName === 'welfare' && amount > 0) return amount * clamp((0.85 - country.welfare) / 0.35, 0.05, 1);
     return amount;
 }
 

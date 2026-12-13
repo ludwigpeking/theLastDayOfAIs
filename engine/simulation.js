@@ -4,7 +4,7 @@ import {
     listCountries, listActors, presentTechsOf, isAtWar, computeProductivity, corporationFootprint, followerEconomy,
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
-    influenceDecayPerYearIn,
+    influenceDecayPerYearIn, businessClimateOf,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf, AGI_FRONTIER_SCORE } from './techMechanics.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
@@ -27,6 +27,7 @@ import { softPowerAppealOf, updateMilestones } from './doctrines.js';
 import { captureState, diffStates, changesAboutPlayer } from './feedback.js';
 import { updateInnerPolitics, updateArrangements, factionSkimOf, brainDrainOf, creedStatesOf } from './factions.js';
 
+const CAPITAL_MOBILITY_PER_YEAR = 0.07;   // yearly growth of a country's capital per whole point of business climate above the world's
 const REGIME_EFFICIENCY = { democracy: 1.0, alib: 0.9, authoritarian: 1.05, totalitarian: 1.15 };
 
 // ── Income ──────────────────────────────────────────────────────────────────
@@ -189,10 +190,16 @@ function updateCountryEconomyAndSociety(world, country) {
     }
     const warFactor = isAtWar(world, country.id) ? 0.97 : 1;
     country.economicShock = 1 + (country.economicShock - 1) * seasonalFactor(0.5);
+    // Capital goes where it is welcome: a climate better than the world's draws investment in, a worse one drives it out.
+    country.businessClimate = businessClimateOf(country);
+    const capitalGrowthPerYear = CAPITAL_MOBILITY_PER_YEAR * (country.businessClimate - (world.globals.worldBusinessClimate === undefined ? country.businessClimate : world.globals.worldBusinessClimate));
+    country.capitalFactor = clamp((country.capitalFactor || 1) * (1 + seasonalAmount(capitalGrowthPerYear)), 0.5, 3);
+    // Open markets pay the owners of capital first.
+    country.inequality = clamp(country.inequality + seasonalAmount(0.004 * (country.businessClimate - 0.6)), 0.15, 0.85);
     const productivity = computeProductivity(country);
     const previousGdp = country.gdp;
     country.gdp = country.gdpBase * (country.population / country.populationBase) * (productivity / country.productivityBase)
-        * (1 + 0.25 * gdpBuff) / (1 + 0.25 * country.gdpBuffBase) * country.economicShock * sanctionFactor * warFactor;
+        * (1 + 0.25 * gdpBuff) / (1 + 0.25 * country.gdpBuffBase) * country.economicShock * sanctionFactor * warFactor * country.capitalFactor;
     // Growth over the last four seasons (annualized from fewer at the start of the game).
     country.gdpOfRecentSeasons = (country.gdpOfRecentSeasons || []).concat([previousGdp]).slice(-TURNS_PER_YEAR);
     const gdpYearAgo = Math.max(0.1, country.gdpOfRecentSeasons[0]);
@@ -469,6 +476,11 @@ export function endTurn(world, gameData, options) {
     reportRivalMoves(world, resolvedTurn);
 
     updateResearch(world);
+    // The climate capital compares each country against: the average of the world, weighted by the size of each economy.
+    let weightedClimateTotal = 0;
+    let worldGdpTotal = 0;
+    for (const country of listCountries(world)) { weightedClimateTotal += businessClimateOf(country) * country.gdp; worldGdpTotal += country.gdp; }
+    world.globals.worldBusinessClimate = weightedClimateTotal / Math.max(1, worldGdpTotal);
     for (const country of listCountries(world)) updateCountryEconomyAndSociety(world, country);
     updateIdeologies(world);
     updateRegimes(world);

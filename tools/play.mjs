@@ -22,6 +22,7 @@ import {
     judgeOutcome, changesAsLines, actionSuccessChance, listDecisions, resolveDecision, CAPTURE_INFLUENCE,
 } from '../engine/index.js';
 import { TECH_BY_ID } from '../engine/techMechanics.js';
+import { businessClimateOf } from '../engine/world.js';
 import { IDEOLOGY_LABELS } from '../engine/schema.js';
 import { corporationFootprint, globalFollowers } from '../engine/world.js';
 import { recruitmentReceptiveness } from '../engine/actions.js';
