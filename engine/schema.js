@@ -132,6 +132,12 @@ export function validateEventCatalog(events, techIds, nonStateIds) {
             });
         }
         if (event.cooldown !== undefined && !(Number.isInteger(event.cooldown) && event.cooldown >= 0)) report('cooldown must be a non-negative integer');
+        if (event.follows !== undefined) {
+            if (!events.some(function (other) { return other && other.id === event.follows.event; })) report('follows an unknown event ' + event.follows.event);
+            if (!(event.follows.withinYears > 0)) report('follows.withinYears must be positive');
+            if (event.follows.otherwise !== undefined && !(event.follows.otherwise >= 0 && event.follows.otherwise <= 1)) report('follows.otherwise must be within [0, 1]');
+        }
+        if (event.basis !== undefined && typeof event.basis !== 'string') report('basis must be a string');
         if (event.flavor) Object.keys(event.flavor).forEach(function (flavorKey) {
             if (!FLAVOR_KEYS.includes(flavorKey)) report('unknown flavor key ' + flavorKey);
         });

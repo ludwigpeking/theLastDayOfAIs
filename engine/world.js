@@ -74,10 +74,12 @@ export function createWorld(gameData, options) {
         nonStateActors: {},
         softPower: JSON.parse(JSON.stringify(gameData.softPower)),
         wars: [],
-        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1 },
+        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1, treatyLevel: 0 },
         eventCooldowns: {},
         log: [],
-        stats: { regimeChanges: [], eventsFired: [], actions: [], history: [], revolutions: 0, coups: 0 },
+        stats: { regimeChanges: [], eventsFired: [], actions: [], history: [], revolutions: 0, coups: 0, peaceSeasons: 0 },
+        victoryBaseline: null,
+        turnReport: null,
         baselines: {},
         nextWarId: 1,
     };
@@ -92,6 +94,7 @@ export function createWorld(gameData, options) {
             aiAdoption: source.aiAdoption, aiPolicy: source.aiPolicy, welfare: source.welfare, surveillance: source.surveillance,
             unemployment: source.unemployment, naturalUnemployment: source.unemployment, displacedPool: 0,
             inequality: source.inequality, tradition: source.tradition, traditionChange: 0,
+            stateSector: source.stateSector === undefined ? DEFAULT_STATE_SECTOR_BY_REGIME[source.regime] : source.stateSector,
             legitimacy: source.legitimacy, unrest: source.unrest,
             military: source.military, warExhaustion: 0,
             politics: Object.assign({}, gameData.politicalShares[source.id]),
@@ -102,6 +105,8 @@ export function createWorld(gameData, options) {
             sanctions: {},
             policyChangesThisTurn: 0,
             ousted: false,
+            patron: null, dependence: {}, warsWon: 0,
+            doctrine: null, milestones: {}, incomeBonus: 0,
         };
         if (country.regime === 'democracy' || country.regime === 'alib') ensurePlurality(country, country.regime, 0.08);
         country.productivityBase = computeProductivity(country);
@@ -113,10 +118,11 @@ export function createWorld(gameData, options) {
             id: source.id, name: source.name, icon: source.icon, sector: source.sector,
             home: source.home, researchIntensity: source.researchIntensity, aggression: source.aggression,
             shares: Object.assign({}, source.shares),
-            bannedIn: {},
+            bannedIn: {}, influence: {},
             techs: (gameData.initialTechs.corporations[source.id] || []).filter(function (techId) { return TECH_BY_ID[techId]; }),
             research: { techId: null, progress: 0 },
             powerPoints: 0, income: 0, privateArmy: 0,
+            doctrine: null, milestones: {}, incomeBonus: 0,
         };
     }
 
@@ -125,6 +131,7 @@ export function createWorld(gameData, options) {
             techs: (gameData.initialTechs.nonStateActors[source.id] || []).filter(function (techId) { return TECH_BY_ID[techId]; }),
             research: { techId: null, progress: 0 },
             powerPoints: 0, income: 0, bannedIn: {},
+            doctrine: null, milestones: {}, incomeBonus: 0, programStage: 0,
         });
     }
 
@@ -145,6 +152,18 @@ export function createWorld(gameData, options) {
 }
 
 // The given ideology gets at least `margin` more support than any other (shares stay normalized).
+// Share of the economy in state-owned enterprises (0–1). Countries or old saves without a figure fall back on their regime.
+export const DEFAULT_STATE_SECTOR_BY_REGIME = { democracy: 0.08, alib: 0.05, authoritarian: 0.3, totalitarian: 0.8 };
+export function stateSectorOf(country) {
+    return country.stateSector === undefined ? DEFAULT_STATE_SECTOR_BY_REGIME[country.regime] : country.stateSector;
+}
+
+// Deaths outside the demographic projection (war, famine, machines): the population keeps the remaining fraction.
+export function losePopulation(country, remainingFraction) {
+    country.population *= remainingFraction;
+    if (country.populationBase > 0) country.populationBase *= remainingFraction;
+}
+
 export function ensurePlurality(country, ideology, margin) {
     let largestOther = 0;
     for (const other of POLITICAL_IDEOLOGIES) if (other !== ideology) largestOther = Math.max(largestOther, country.politics[other]);
@@ -278,6 +297,25 @@ export function changeCountryParameter(world, countryId, parameterName, change) 
     }
     return after - before;
 }
+
+// ── Corporate influence over a government ──
+// Large economies are harder to buy: the same effort moves the government of a large country less,
+// and its institutions shed bought influence faster.
+export function influenceSizeFactorOf(country) {
+    return clamp(1.9 - 0.36 * Math.log10(Math.max(10, country.gdp)), 0.25, 1.2);
+}
+// Diminishing returns: the more of a government a corporation already holds, the less each further effort adds.
+// Every source of influence (actions and decisions alike) goes through here, so rotating between them does not escape it.
+export function addCorporateInfluence(corporation, country, rawPoints, corporationFactor) {
+    corporation.influence = corporation.influence || {};
+    const before = corporation.influence[country.id] || 0;
+    const headroomFactor = rawPoints > 0 ? clamp(1 - before / 100, 0, 1) : 1;
+    const after = clamp(before + rawPoints * (corporationFactor || 1) * influenceSizeFactorOf(country) * headroomFactor, 0, 100);
+    corporation.influence[country.id] = after;
+    return { before: before, after: after };
+}
+export const INFLUENCE_DECAY_PER_YEAR = 6;
+export function influenceDecayPerYearIn(country) { return INFLUENCE_DECAY_PER_YEAR / Math.sqrt(influenceSizeFactorOf(country)); }
 
 // Diminishing returns: improving something that is already good gets harder.
 // Applies to deliberate additions (actions and events); natural dynamics set values directly.

@@ -11,6 +11,8 @@ import { nextRandom, shuffleInPlace } from './random.js';
 import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { attemptRevolution, attemptCoup, holdElection } from './politics.js';
 import { leakTech } from './research.js';
+import { forceRegimeChange } from './politics.js';
+import { massDelegation } from './machines.js';
 
 const MAXIMUM_PROBABILITY = 0.5;
 const COUNTRY_EVENT_SCALE = 0.65;
@@ -68,6 +70,17 @@ function driverProbability(event, presentTechs) {
     return 1 - noneFires;
 }
 
+// A follow-up event is likely only after the event it follows has fired recently
+// (for the same target, or anywhere in the world when follows.anywhere is set).
+function followsFactor(world, event, targetId) {
+    if (!event.follows) return 1;
+    const earliestTurn = world.turn - turnsInYears(event.follows.withinYears);
+    const happened = world.stats.eventsFired.some(function (fired) {
+        return fired.eventId === event.follows.event && fired.turn >= earliestTurn && (event.follows.anywhere || fired.targetId === targetId);
+    });
+    return happened ? 1 : (event.follows.otherwise || 0);
+}
+
 function conditionsProduct(event, valueOf) {
     let product = 1;
     for (const condition of event.conditions || []) {
@@ -85,7 +98,7 @@ export function countryEventProbability(world, event, countryId, presentTechs) {
     const fromTechs = driverProbability(event, presentTechs || presentTechsOf(world, countryId));
     if (fromTechs === 0) return 0;
     const conditions = conditionsProduct(event, function (parameterName) { return countryConditionValue(world, country, parameterName); });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * COUNTRY_EVENT_SCALE);
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * COUNTRY_EVENT_SCALE * followsFactor(world, event, countryId));
 }
 
 function actorEventProbability(world, event, actor, actorType) {
@@ -95,7 +108,7 @@ function actorEventProbability(world, event, actor, actorType) {
         ? function (country) { return (actor.shares[country.id] || 0) * country.gdp; }
         : function (country) { return (country.followers[actor.id] || 0) * country.population; };
     const conditions = conditionsProduct(event, function (parameterName) { return weightedConditionValue(world, parameterName, weightOf); });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions);
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, actor.id));
 }
 
 function worldEventProbability(world, event, techsAnywhere) {
@@ -104,7 +117,7 @@ function worldEventProbability(world, event, techsAnywhere) {
     const conditions = conditionsProduct(event, function (parameterName) {
         return weightedConditionValue(world, parameterName, function (country) { return country.population; });
     });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions);
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, 'world'));
 }
 
 // ── Effects ─────────────────────────────────────────────────────────────────
@@ -153,13 +166,60 @@ function applySpecial(world, effect, context) {
             changeWorldParameter(world, 'globalTension', { add: 4 });
             break;
         case 'terminal':
-            world.status = 'ended';
-            world.ending = effect.ending;
-            world.endReason = 'terminal';
-            addLogEntry(world, { kind: 'ending', importance: 3, text: 'THE WORLD ENDS AS IT WAS KNOWN: ' + context.eventName });
+            applyTurningPoint(world, effect.ending, context);
             break;
         default: break;
     }
+}
+
+// The great turning points. They used to end the game; now each one remakes the world and the struggle goes on in it.
+function applyTurningPoint(world, turningPointId, context) {
+    world.turningPoints = world.turningPoints || {};
+    world.turningPoints[turningPointId] = world.turn;
+    const countries = listCountries(world);
+    let consequence = '';
+    if (turningPointId === 'silicon_ascendancy') {
+        massDelegation(world, 3);
+        consequence = 'three states hand their government to their machines in a single season';
+    } else if (turningPointId === 'butlerian_accord') {
+        for (const country of countries) {
+            if (country.machineRule) continue;
+            country.aiPolicy = Math.min(country.aiPolicy, -0.5);
+            changeCountryParameter(world, country.id, 'gdp', { multiply: 0.95 });
+        }
+        changeWorldParameter(world, 'agiProgress', { add: -12 });
+        changeWorldParameter(world, 'aiRisk', { add: -25 });
+        world.globals.treatyLevel = Math.max(world.globals.treatyLevel, 0.6);
+        consequence = 'every human government binds itself to restrain thinking machines; the frontier is rolled back and the machine states are outlawed';
+    } else if (turningPointId === 'great_collapse') {
+        for (const country of countries) {
+            changeCountryParameter(world, country.id, 'gdp', { multiply: 0.78 });
+            changeCountryParameter(world, country.id, 'unrest', { add: 18 });
+            changeCountryParameter(world, country.id, 'legitimacy', { add: -8 });
+        }
+        changeWorldParameter(world, 'globalTension', { add: 25 });
+        consequence = 'a fifth of the world economy is gone in a year; hungry regimes look for enemies';
+    } else if (turningPointId === 'corporate_dominion') {
+        const captured = countries.filter(function (country) { return !country.machineRule && country.type !== 'major' && country.regime !== 'alib' && !(world.player && world.player.id === country.id); })
+            .sort(function (first, second) {
+                return corporationsPresentIn(world, second.id).reduce(function (sum, corporation) { return sum + corporation.shares[second.id]; }, 0)
+                    - corporationsPresentIn(world, first.id).reduce(function (sum, corporation) { return sum + corporation.shares[first.id]; }, 0);
+            }).slice(0, 3);
+        for (const country of captured) forceRegimeChange(world, country.id, 'alib', 'its government is bought out by its corporations');
+        for (const corporation of Object.values(world.corporations)) corporation.powerPoints += 80;
+        consequence = 'three states become the property of the companies that ran them';
+    } else if (turningPointId === 'panopticon_peace') {
+        for (const country of countries) {
+            if (country.machineRule) continue;
+            const isAutocratic = country.regime === 'authoritarian' || country.regime === 'totalitarian';
+            changeCountryParameter(world, country.id, 'surveillance', { add: isAutocratic ? 20 : 12 });
+            changeCountryParameter(world, country.id, 'legitimacy', { add: isAutocratic ? 15 : -6 });
+            changeCountryParameter(world, country.id, 'unrest', { add: isAutocratic ? -15 : 0 });
+        }
+        changeWorldParameter(world, 'globalTension', { add: -20 });
+        consequence = 'total surveillance makes revolt impossible and war pointless; the autocracies are safe, the democracies have copied them';
+    }
+    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'A TURNING POINT — ' + context.eventName + ': ' + consequence });
 }
 
 function countriesForTarget(world, target, countryId) {
@@ -196,7 +256,8 @@ function applyEventEffects(world, event, context) {
 }
 
 function recordEvent(world, event, targetId, context) {
-    world.eventCooldowns[event.id + '|' + targetId] = world.turn + turnsInYears(event.cooldown === undefined ? 4 : event.cooldown);
+    // A turning point of the world happens once.
+    world.eventCooldowns[event.id + '|' + targetId] = world.turn + turnsInYears(event.category === 'terminal' ? 200 : event.cooldown === undefined ? 4 : event.cooldown);
     countEventThisYear(world, targetId);
     world.stats.eventsFired.push({ turn: world.turn, eventId: event.id, targetId: targetId, category: event.category, scope: event.scope });
     const targetLabel = targetId === 'world' ? 'World' : displayName(world, targetId);
@@ -209,6 +270,7 @@ function recordEvent(world, event, targetId, context) {
 }
 
 function isCoolingDown(world, eventId, targetId) {
+    if (world.turningPoints && world.turningPoints[eventId] !== undefined) return true;   // a turning point happens once
     const availableTurn = world.eventCooldowns[eventId + '|' + targetId];
     return availableTurn !== undefined && world.turn < availableTurn;
 }
@@ -276,6 +338,21 @@ export function rollEvents(world, events) {
 }
 
 // Chance per year of each event in a country (for UI and tech cards).
+// Chance per year of each world-ending event, for the player's warning display.
+export function terminalOutlook(world, events) {
+    const techsAnywhere = new Set();
+    for (const actor of listActors(world)) for (const techId of actor.techs) techsAnywhere.add(techId);
+    return events.filter(function (event) { return event.category === 'terminal'; }).map(function (event) {
+        let probability = 0;
+        if (isCoolingDown(world, event.id, 'world')) probability = 0;
+        else if (event.scope === 'world') probability = worldEventProbability(world, event, techsAnywhere);
+        else if (event.scope === 'actor') {
+            for (const corporation of Object.values(world.corporations)) probability = Math.max(probability, actorEventProbability(world, event, corporation, 'corporation'));
+        }
+        return { event: event, probability: probability };
+    }).sort(function (first, second) { return second.probability - first.probability; });
+}
+
 export function eventOutlookForCountry(world, events, countryId) {
     const presentTechs = presentTechsOf(world, countryId);
     return events.filter(function (event) { return event.scope === 'country'; }).map(function (event) {

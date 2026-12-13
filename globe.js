@@ -27,6 +27,42 @@ const CAPITALS = {
     SGP:[1.35,103.82],   VUT:[-17.73,168.32],
 };
 
+// Where the camera looks when a country is the player's: the middle of the land for the largest countries
+// (their capitals sit near a coast or a border), the capital for the rest.
+const COUNTRY_VIEW_CENTERS = {
+    USA: [39.8, -98.6], CHN: [35.0, 103.0], RUS: [58.0, 70.0], CAN: [56.0, -100.0], BRA: [-10.0, -52.0], AUS: [-25.0, 134.0], IND: [22.0, 79.0], EU: [49.0, 10.0],
+};
+const CAMERA_FLIGHT_SECONDS = 2.2;
+let cameraFlight = null;   // { fromDirection, turn (quaternion from start to goal), distance, startMilliseconds }
+
+// Turns the camera, smoothly, to look straight down on a place of the earth.
+export function focusGlobeOn(latitude, longitude) {
+    if (!earth || !camera) return;
+    earth.updateMatrixWorld();
+    const goalDirection = earth.localToWorld(latLonTo3D(latitude, longitude, 1)).normalize();
+    const fromDirection = camera.position.clone().normalize();
+    cameraFlight = {
+        fromDirection: fromDirection,
+        turn: new THREE.Quaternion().setFromUnitVectors(fromDirection, goalDirection),
+        distance: camera.position.length(),
+        startMilliseconds: performance.now(),
+    };
+}
+
+export function focusGlobeOnCountry(countryCode) {
+    const center = COUNTRY_VIEW_CENTERS[countryCode] || CAPITALS[countryCode];
+    if (center) focusGlobeOn(center[0], center[1]);
+}
+
+function advanceCameraFlight() {
+    if (!cameraFlight) return;
+    const elapsedFraction = Math.min(1, (performance.now() - cameraFlight.startMilliseconds) / (1000 * CAMERA_FLIGHT_SECONDS));
+    const easedFraction = elapsedFraction * elapsedFraction * (3 - 2 * elapsedFraction);
+    const partialTurn = new THREE.Quaternion().slerp(cameraFlight.turn, easedFraction);
+    camera.position.copy(cameraFlight.fromDirection).applyQuaternion(partialTurn).multiplyScalar(cameraFlight.distance);
+    if (elapsedFraction >= 1) cameraFlight = null;
+}
+
 // Convert lat/lon to 3D position on sphere of given radius
 function latLonTo3D(lat, lon, R) {
     const phi = (90 - lat) * Math.PI / 180;
@@ -36,6 +72,50 @@ function latLonTo3D(lat, lon, R) {
         R * Math.cos(phi),
         R * Math.sin(phi) * Math.sin(theta)
     );
+}
+
+// Data view as a grain map: every country is tiled edge to edge with small grains, and each grain takes the colour of one
+// component (an ideology, a corporation, ...) so that the share of grains of a colour is the share of that component.
+// The texture holds, per country id (column), up to VIEW_COMPONENT_COUNT components (rows): colour, and in the
+// fourth channel the cumulative share up to and including that component.
+const VIEW_TEXTURE_WIDTH = 512;
+const VIEW_COMPONENT_COUNT = 8;
+const GRAIN_ROW_COUNT = 450;   // grains from pole to pole: one grain is 0.4 degrees of latitude
+const viewComponentData = new Uint8Array(VIEW_TEXTURE_WIDTH * VIEW_COMPONENT_COUNT * 4);
+const viewComponentTexture = new THREE.DataTexture(viewComponentData, VIEW_TEXTURE_WIDTH, VIEW_COMPONENT_COUNT, THREE.RGBAFormat);
+viewComponentTexture.minFilter = THREE.NearestFilter;
+viewComponentTexture.magFilter = THREE.NearestFilter;
+viewComponentTexture.needsUpdate = true;
+
+function linearLightByte(screenByte) {
+    // The shader works in linear light; screen colours are gamma-encoded.
+    return Math.round(255 * Math.pow(screenByte / 255, 2.2));
+}
+
+// componentsByCountryCode: { USA: [{ color: [red, green, blue] (0–255, as on screen), share: 0–1 }, ...] }; null clears the view.
+// Shares are normalised; at most VIEW_COMPONENT_COUNT components per country are drawn.
+export function setCountryViewComponents(componentsByCountryCode) {
+    viewComponentData.fill(0);
+    if (componentsByCountryCode) {
+        for (const [id, code] of idToCode) {
+            const components = (componentsByCountryCode[code] || []).filter(function (component) { return component.share > 0; }).slice(0, VIEW_COMPONENT_COUNT);
+            if (!components.length || id >= VIEW_TEXTURE_WIDTH) continue;
+            let shareTotal = 0;
+            for (const component of components) shareTotal += component.share;
+            let cumulativeShare = 0;
+            for (let row = 0; row < VIEW_COMPONENT_COUNT; row++) {
+                // Rows past the last component repeat it with a cumulative share of one: the last row marks "this country has data".
+                const component = components[Math.min(row, components.length - 1)];
+                cumulativeShare = row >= components.length - 1 ? 1 : cumulativeShare + component.share / shareTotal;
+                const offset = 4 * (row * VIEW_TEXTURE_WIDTH + id);
+                viewComponentData[offset]     = linearLightByte(component.color[0]);
+                viewComponentData[offset + 1] = linearLightByte(component.color[1]);
+                viewComponentData[offset + 2] = linearLightByte(component.color[2]);
+                viewComponentData[offset + 3] = Math.max(1, Math.round(255 * cumulativeShare));
+            }
+        }
+    }
+    viewComponentTexture.needsUpdate = true;
 }
 
 // War arc management
@@ -59,7 +139,8 @@ export function updateWarArcs(wars) {
     }
     activeWarArcs = [];
 
-    if (!wars || !wars.length) return;
+    // No early return when the last war ends: the shading below must be cleared as well.
+    wars = wars || [];
 
     const R = 100; // earth radius
 
@@ -312,6 +393,8 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;  controls.dampingFactor = 0.05;
     controls.minDistance   = 140;   controls.maxDistance   = 900;
+    // The player's hand on the globe ends any camera flight.
+    controls.addEventListener('start', function () { cameraFlight = null; });
 
     // Stars
     const starGeo = new THREE.BufferGeometry();
@@ -394,6 +477,7 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
         shader.uniforms.uClick  = { value: 0.0 };
         shader.uniforms.uWarIds = { value: new Float32Array(8) };
         shader.uniforms.uWarCount = { value: 0 };
+        shader.uniforms.uViewColors = { value: viewComponentTexture };
         shader.uniforms.uOceanMask           = { value: oceanMaskTex };
         shader.uniforms.uWaveSlopeRoughness  = { value: 0.12 };   // updated per frame from camera distance
         shader.uniforms.uSunGlintIntensity   = { value: 6.0 };    // sun glint is the brightest thing on Earth seen from orbit
@@ -423,6 +507,7 @@ uniform sampler2D uMask, uBorder;
 uniform float uHover, uClick;
 uniform float uWarIds[8];
 uniform float uWarCount;
+uniform sampler2D uViewColors;
 uniform sampler2D uOceanMask;
 uniform float uWaveSlopeRoughness, uSunGlintIntensity;
 varying vec3 vEarthLocalPosition;
@@ -499,6 +584,26 @@ vec3 outgoingLight = mix(baseLitColor + totalEmissiveRadiance, screenBlend, 0.7)
 
         // Country overlay before output — try both include names used across Three.js versions
         const overlayGlsl = `vec4 _m = texture2D(uMask, vMyUv); float _id = decId(_m.rgb);
+if(_id>0.){
+  float _viewU = (_id+.5)/${VIEW_TEXTURE_WIDTH}.;
+  vec4 _lastComponent = texture2D(uViewColors, vec2(_viewU, (${VIEW_COMPONENT_COUNT}.-.5)/${VIEW_COMPONENT_COUNT}.));
+  if(_lastComponent.a > .5){
+    // Grain grid: equal rows of latitude, and in each row as many grains as keep them square on the sphere.
+    float _grainRow = floor(vMyUv.y*${GRAIN_ROW_COUNT}.);
+    float _rowLatitude = ((_grainRow+.5)/${GRAIN_ROW_COUNT}.-.5)*3.14159265;
+    float _grainsInRow = max(1., floor(2.*${GRAIN_ROW_COUNT}.*cos(_rowLatitude)));
+    float _grainColumn = floor(vMyUv.x*_grainsInRow);
+    // A scattered number per grain: with grains this fine the shares come out right, and no stripes form.
+    float _grainNumber = fract(sin(dot(vec2(_grainColumn, _grainRow), vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 _grainColor = _lastComponent.rgb;
+    for(int k=0;k<${VIEW_COMPONENT_COUNT};k++){
+      vec4 _component = texture2D(uViewColors, vec2(_viewU, (float(k)+.5)/${VIEW_COMPONENT_COUNT}.));
+      if(_grainNumber*.999 <= _component.a){ _grainColor = _component.rgb; break; }
+    }
+    // The grains tile the country edge to edge: no gaps, no terrain showing through.
+    outgoingLight = _grainColor;
+  }
+}
 if(_id>0.&&uHover>0.&&abs(_id-uHover)<.5) outgoingLight = mix(outgoingLight, vec3(1.,1.,1.), 0.15);
 if(_id>0.&&uClick>0.&&abs(_id-uClick)<.5)  outgoingLight = mix(outgoingLight, vec3(.933,.933,1.), 0.20);
 for(int i=0;i<8;i++){ if(float(i)>=uWarCount) break; if(_id>0.&&abs(_id-uWarIds[i])<.5){ outgoingLight = mix(outgoingLight, vec3(0.85,0.15,0.1), 0.18 + 0.06*sin(vMyUv.x*80.0)); break; } }
@@ -807,6 +912,7 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
             earthShader.uniforms.uWaveSlopeRoughness.value = THREE.MathUtils.lerp(0.10, 0.22, zoomOutFraction);
         }
         animateWarArcs();
+        advanceCameraFlight();
         controls.update();
         renderer.render(scene, camera);
     })();

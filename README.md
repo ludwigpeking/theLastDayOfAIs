@@ -1,4 +1,15 @@
-# 3D Earth with Real Country Shapes
+# The Last Day of AIs
+
+A turn-based grand strategy game on a living globe, about the decades in which people decide what to do with thinking machines — and the machines begin to decide for themselves. The world begins in growth, divides over ideology and over AI, slides into cheap drone and nuclear war, and then meets a third pole: states that are no longer governed by people.
+
+The full description of the work is in [design/ESSENCE.md](design/ESSENCE.md); the rules are in [design/GAME_SYSTEMS.md](design/GAME_SYSTEMS.md).
+
+Run it with `node server.mjs` and open http://127.0.0.1:8787.
+
+---
+
+## The globe underneath (original notes)
+
 
 A Three.js visualization of Earth using actual GeoJSON country boundary data to render country shapes on a 3D globe.
 
@@ -59,3 +70,16 @@ earth-3d/
 ## Inspired By
 
 Sebastian Lague's coding adventures style - clean, educational visualization.
+
+## Running the game with saved games
+
+```
+node server.mjs
+```
+
+Then open http://127.0.0.1:8787. The server serves the game and gives every player an account (a name and a
+password) with an autosave and three save slots, kept under `saves/` (not in git). To let other machines
+connect: `HOST=0.0.0.0 PORT=8787 node server.mjs` — put it behind HTTPS before exposing it to the internet,
+because passwords travel in the request.
+
+Opened from a plain file server (for example VS Code Live Server) the game still saves, but only into that browser.

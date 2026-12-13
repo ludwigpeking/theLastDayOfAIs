@@ -3,3 +3,6 @@ node_modules/
 mapping/diffuseMap.psd
 playtests/*.json
 playtests/sessions/
+
+# saved games and accounts written by server.mjs
+saves/

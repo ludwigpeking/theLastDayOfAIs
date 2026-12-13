@@ -1,0 +1,89 @@
+// Rivals: the few actors whose success is the player's failure. Computer-played rivals weigh the harm an
+// action does to the player, move twice a year instead of once, and end the game if they reach their own
+// objective first. Pure data and rules, no DOM.
+import { listCountries, actorTypeOf, corporationFootprint, globalFollowers } from './world.js';
+import { relationBetweenStates } from './values.js';
+
+export const MAXIMUM_RIVALS = 3;
+
+function isAutocraticState(country) {
+    return country.regime === 'authoritarian' || country.regime === 'totalitarian';
+}
+
+function isDemocraticState(country) { return country.regime === 'democracy'; }
+
+// The states that share the given state's objective and win with it (the democracies, for a democracy).
+export function alliesInCauseOf(world, stateId) {
+    const state = world.countries[stateId];
+    if (!state || !isDemocraticState(state)) return [];
+    return listCountries(world).filter(function (country) { return country.type === 'major' && country.id !== stateId && isDemocraticState(country) && !country.machineRule; })
+        .map(function (country) { return country.id; });
+}
+
+// Free states (the democracies and the open havens) share one cause: they are not rivals and do not strike each other.
+export function areFellowFreeStates(world, firstStateId, secondStateId) {
+    const first = world.countries[firstStateId];
+    const second = world.countries[secondStateId];
+    return Boolean(first && second) && first.id !== second.id && !isAutocraticState(first) && !isAutocraticState(second) && !first.machineRule && !second.machineRule;
+}
+
+const PEER_SIZE_RATIO = 4;   // a peer's economy is at most this many times larger or smaller
+
+// A smaller state competes with its peers: other states that are not great powers, of similar size.
+// The great powers are its weather, not its rivals. Free states share one cause and are not each other's rivals.
+function peerRivalsOf(world, state) {
+    function sizeDistance(other) { return Math.abs(Math.log(other.gdp / state.gdp)); }
+    const peers = listCountries(world).filter(function (other) {
+        return other.id !== state.id && other.type !== 'major' && !other.ousted && !other.machineRule
+            && !areFellowFreeStates(world, state.id, other.id);
+    });
+    const similar = peers.filter(function (other) { return sizeDistance(other) <= Math.log(PEER_SIZE_RATIO); });
+    return (similar.length ? similar : peers).sort(function (first, second) {
+        // The same kind of state first (a haven against havens), then the closest in size.
+        const kindDifference = (first.type === state.type ? 0 : 1) - (second.type === state.type ? 0 : 1);
+        return kindDifference || sizeDistance(first) - sizeDistance(second);
+    });
+}
+
+function rivalStatesOf(world, stateId) {
+    const state = world.countries[stateId];
+    if (state.type !== 'major') return peerRivalsOf(world, state);
+    const majors = listCountries(world).filter(function (country) { return country.type === 'major' && country.id !== stateId && !country.ousted; });
+    // Great powers of the other camp first, then any great power on bad terms with the state.
+    // Democracies share one objective and win together: they are never each other's rivals. Machine states are no one's rival for an objective.
+    const possible = majors.filter(function (major) { return !major.machineRule && !(isDemocraticState(major) && isDemocraticState(state)); });
+    const opposed = possible.filter(function (major) {
+        // Two free states (a democracy and an open haven) are rivals only when they are openly hostile; any other pair needs only bad terms.
+        const bothFree = !isAutocraticState(major) && !isAutocraticState(state);
+        return isAutocraticState(major) !== isAutocraticState(state) || relationBetweenStates(world, stateId, major.id) < (bothFree ? -0.5 : -0.1);
+    });
+    // A free state that no great power opposes has the autocracies for rivals — never a friendly democracy picked for want of an enemy.
+    const candidates = opposed.length ? opposed : possible.filter(function (major) { return major.id !== state.bloc && (isAutocraticState(major) || isAutocraticState(state)); });
+    return candidates.sort(function (first, second) { return relationBetweenStates(world, stateId, first.id) - relationBetweenStates(world, stateId, second.id); });
+}
+
+function rivalCorporationsOf(world, corporationId) {
+    return Object.values(world.corporations).filter(function (corporation) { return corporation.id !== corporationId; })
+        .sort(function (first, second) { return corporationFootprint(world, second) - corporationFootprint(world, first); });
+}
+
+function rivalMovementsOf(world, nonStateId) {
+    const movement = world.nonStateActors[nonStateId];
+    const others = Object.values(world.nonStateActors).filter(function (other) { return other.id !== nonStateId; });
+    const opposed = others.filter(function (other) { return (other.aiStance || 0) * (movement.aiStance || 0) < 0; });
+    return (opposed.length ? opposed : others).sort(function (first, second) { return globalFollowers(world, second.id) - globalFollowers(world, first.id); });
+}
+
+// The ids of the actors that compete with the given actor, most dangerous first.
+export function rivalsOf(world, actorId) {
+    const actorType = actorTypeOf(world, actorId);
+    let rivals = [];
+    if (actorType === 'state') rivals = rivalStatesOf(world, actorId);
+    else if (actorType === 'corporation') rivals = rivalCorporationsOf(world, actorId);
+    else if (actorType === 'nsa') rivals = rivalMovementsOf(world, actorId);
+    return rivals.slice(0, MAXIMUM_RIVALS).map(function (rival) { return rival.id; });
+}
+
+export function isRivalOfPlayer(world, actorId) {
+    return Boolean(world.player) && world.player.id !== actorId && rivalsOf(world, world.player.id).includes(actorId);
+}

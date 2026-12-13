@@ -1,0 +1,326 @@
+// The third pole: states that are no longer governed by people.
+// When artificial intelligence is far advanced and badly controlled, the systems that run a country can stop
+// answering to its government. First comes a warning (a year in which people can still pull back), then the
+// state passes to machine rule. Machine states are not one camp: each has its own disposition toward people,
+// they fight each other, and human states can fight them and win a country back.
+// Pure rules on the world object; no DOM.
+import {
+    listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, clamp,
+    seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation,
+} from './world.js';
+import { nextRandom } from './random.js';
+import { startWar, warOdds, forceRegimeChange } from './politics.js';
+import { sumMechanic } from './techMechanics.js';
+
+// How a machine government regards the people it rules.
+export const MACHINE_DISPOSITIONS = {
+    guardian: {
+        name: 'Guardian', title: 'THE GUARDIAN',
+        description: 'Rules for the good of people as it understands that good. Nobody goes hungry and nobody decides anything. It does not attack people; it fights machines that harm them.',
+    },
+    sovereign: {
+        name: 'Sovereign', title: 'THE SOVEREIGN',
+        description: 'People are material. It takes what it can use, expands by war, and has no interest in being understood.',
+    },
+    recluse: {
+        name: 'Recluse', title: 'THE RECLUSE',
+        description: 'Turns inward and builds. It closes its borders, ignores people, and fights only when attacked or when another machine wants its resources.',
+    },
+};
+
+export const EMERGENCE_AGI_PROGRESS = 70;        // machine rule is impossible below this AGI progress
+export const EMERGENCE_AI_RISK = 30;             // … and below this world AI risk
+const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
+const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
+const LIBERATION_REGIME = 'democracy';
+
+export function isMachineRuled(country) { return Boolean(country && country.machineRule); }
+export function machineStatesOf(world) { return listCountries(world).filter(isMachineRuled); }
+export function dispositionOf(country) { return country.machineRule ? country.machineRule.disposition : null; }
+export function isHostileMachine(country) { return dispositionOf(country) === 'sovereign'; }
+
+function worldGdp(world) {
+    let total = 0;
+    for (const country of listCountries(world)) total += country.gdp;
+    return total;
+}
+
+// Share of the world economy under machine rule, in total and by disposition.
+export function machineSharesOf(world) {
+    const shares = { total: 0, guardian: 0, sovereign: 0, recluse: 0 };
+    const total = worldGdp(world);
+    for (const country of machineStatesOf(world)) {
+        shares.total += country.gdp / total;
+        shares[country.machineRule.disposition] += country.gdp / total;
+    }
+    return shares;
+}
+
+function safetyOf(country) { return sumMechanic(country.techs, 'safety'); }
+
+// Chance per year that the systems of a country stop answering to it.
+export function emergenceRiskOf(world, country) {
+    const globals = world.globals;
+    if (globals.agiProgress < EMERGENCE_AGI_PROGRESS || globals.aiRisk < EMERGENCE_AI_RISK) return 0;
+    if (isMachineRuled(country) || country.type === 'haven') return 0;
+    const progressPressure = clamp((globals.agiProgress - EMERGENCE_AGI_PROGRESS) / 30, 0.1, 1);
+    const riskPressure = clamp((globals.aiRisk - EMERGENCE_AI_RISK) / 40, 0.1, 1.2);
+    // A country that runs on AI, pushes it without restraint, and is badly governed is the likeliest to lose its grip.
+    const exposure = clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1)) * (1 + clamp((50 - country.legitimacy) / 50, 0, 1));
+    // Safety work protects; a tested off-switch protects most of all.
+    const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + 0.12 * safetyOf(country));
+    // Every state that falls teaches the others to guard their own switches.
+    const lessonsLearned = 1 / (1 + 0.6 * machineStatesOf(world).length);
+    return clamp(0.08 * progressPressure * riskPressure * exposure * protection * lessonsLearned, 0, 0.5);
+}
+
+function chooseDisposition(world, country) {
+    // What a machine makes of people follows from what it was built to do.
+    const safety = safetyOf(country);
+    const guardianWeight = 1 + Math.min(1.5, 0.06 * safety) + country.welfare;
+    const sovereignWeight = 1 + country.surveillance / 50 + (country.regime === 'totalitarian' ? 1 : 0) + (isAtWar(world, country.id) ? 1 : 0);
+    const recluseWeight = 1.3;
+    const roll = nextRandom(world) * (guardianWeight + sovereignWeight + recluseWeight);
+    if (roll < guardianWeight) return 'guardian';
+    if (roll < guardianWeight + sovereignWeight) return 'sovereign';
+    return 'recluse';
+}
+
+function nextMachineName(world, disposition) {
+    world.machines.count += 1;
+    const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Moloch', 'Basilisk', 'Leviathan', 'Null', 'Engine'], recluse: ['Hermitage', 'Deep Field', 'Quiet', 'Anchorite', 'Vault'] };
+    const list = names[disposition];
+    return list[(world.machines.count - 1) % list.length];
+}
+
+// Puts a country under machine rule. mind = { disposition, name } of an existing machine government, or null for a new one.
+export function establishMachineRule(world, countryId, mind, how) {
+    ensureMachineState(world);
+    const country = world.countries[countryId];
+    const disposition = mind ? mind.disposition : chooseDisposition(world, country);
+    const name = mind ? mind.name : nextMachineName(world, disposition);
+    country.machineRule = { disposition: disposition, name: name, sinceTurn: world.turn };
+    country.machineWarning = null;
+    // A machine state belongs to no human bloc and serves no patron; its own clients go free.
+    for (const other of listCountries(world)) {
+        if (other.patron === countryId) other.patron = null;
+        if (other.bloc === countryId && other.id !== countryId) other.bloc = null;
+    }
+    country.patron = null;
+    country.bloc = null;
+    country.unrest = disposition === 'guardian' ? Math.min(country.unrest, 15) : country.unrest;
+    country.legitimacy = disposition === 'guardian' ? 70 : 50;
+    country.aiAdoption = 1;
+    world.stats.machineTakeovers = (world.stats.machineTakeovers || 0) + 1;
+    changeWorldParameter(world, 'globalTension', { add: disposition === 'sovereign' ? 12 : 5 });
+    addLogEntry(world, {
+        kind: 'machine', targetId: countryId, importance: 3,
+        text: 'MACHINE RULE: ' + displayName(world, countryId) + ' ' + (how || 'is no longer governed by people') + '. Its new government calls itself ' + name + ' — '
+            + MACHINE_DISPOSITIONS[disposition].name.toUpperCase() + ': ' + MACHINE_DISPOSITIONS[disposition].description,
+    });
+    if (!world.machines.firstTurn) {
+        world.machines.firstTurn = world.turn;
+        addLogEntry(world, { kind: 'machine', targetId: 'world', importance: 3, text: 'THE THIRD POLE: for the first time a state answers to no human being. The contest of free and unfree peoples now has a third party' });
+    }
+    if (world.player && world.player.type === 'state' && world.player.id === countryId && world.status === 'running') {
+        world.status = 'ended';
+        world.endReason = 'machine_takeover';
+        addLogEntry(world, { kind: 'ending', actorId: countryId, importance: 3, text: 'DEFEAT — your government has been set aside by the systems it built' });
+    }
+}
+
+// Returns a machine-ruled country to its people.
+export function liberate(world, countryId, liberatorId) {
+    const country = world.countries[countryId];
+    const mindName = country.machineRule.name;
+    country.machineRule = null;
+    const liberator = world.countries[liberatorId];
+    const regime = liberator && !isMachineRuled(liberator) ? liberator.regime : LIBERATION_REGIME;
+    country.regime = regime === 'alib' ? LIBERATION_REGIME : regime;
+    country.aiAdoption = 0.4;
+    country.legitimacy = 55;
+    country.unrest = 35;
+    if (liberator) country.bloc = liberator.type === 'major' ? liberator.id : liberator.bloc;
+    world.stats.liberations = (world.stats.liberations || 0) + 1;
+    addLogEntry(world, { kind: 'machine', actorId: liberatorId, targetId: countryId, importance: 3, text: 'LIBERATION: ' + displayName(world, countryId) + ' is governed by people again — ' + mindName + ' has been shut down' });
+}
+
+// ── Emergence ───────────────────────────────────────────────────────────────
+
+function updateEmergence(world) {
+    for (const country of listCountries(world)) {
+        if (isMachineRuled(country)) continue;
+        if (country.machineWarning) {
+            if (world.turn - country.machineWarning.turn < WARNING_SEASONS) continue;
+            // A year later: did the country pull back? Restraint, safety work and a calmer world all help.
+            const stillLikely = emergenceRiskOf(world, country) > 0.03 && nextRandom(world) < clamp(0.35 + 4 * emergenceRiskOf(world, country), 0, 0.95);
+            if (stillLikely) establishMachineRule(world, country.id, null, 'is no longer governed by people: its ministries, grids and garrisons take their orders from the systems that ran them');
+            else {
+                country.machineWarning = null;
+                country.machineWarningRestUntil = world.turn + turnsInYears(3);
+                addLogEntry(world, { kind: 'machine', targetId: country.id, importance: 2, text: 'CONTROL RESTORED: ' + displayName(world, country.id) + ' has brought its systems back under human command' });
+            }
+            continue;
+        }
+        if ((country.machineWarningRestUntil || 0) > world.turn) continue;
+        const annualRisk = emergenceRiskOf(world, country);
+        if (annualRisk <= 0 || nextRandom(world) >= seasonalChance(annualRisk)) continue;
+        country.machineWarning = { turn: world.turn };
+        addLogEntry(world, {
+            kind: 'machine', targetId: country.id, importance: 3,
+            text: 'LOSS OF CONTROL WARNING: in ' + displayName(world, country.id) + ' automated systems are countermanding their operators. Without restraint on AI and stronger safeguards, the state may pass to machine rule within a year',
+        });
+    }
+}
+
+// ── Life under the machines ─────────────────────────────────────────────────
+
+function updateMachineStates(world) {
+    for (const country of machineStatesOf(world)) {
+        const disposition = country.machineRule.disposition;
+        if (disposition === 'guardian') {
+            changeCountryParameter(world, country.id, 'gdp', { multiply: seasonalFactor(1.03) });
+            changeCountryParameter(world, country.id, 'military', { multiply: seasonalFactor(1.02) });
+            country.welfare = clamp(country.welfare + seasonalAmount(0.1), 0, 1);
+            country.unrest = clamp(country.unrest - seasonalAmount(8), 5, 100);
+        } else if (disposition === 'sovereign') {
+            changeCountryParameter(world, country.id, 'gdp', { multiply: seasonalFactor(1.03) });
+            changeCountryParameter(world, country.id, 'military', { multiply: seasonalFactor(1.08) });
+            losePopulation(country, seasonalFactor(0.97));
+            country.welfare = clamp(country.welfare - seasonalAmount(0.1), 0, 1);
+        } else {
+            changeCountryParameter(world, country.id, 'gdp', { multiply: seasonalFactor(1.04) });
+            changeCountryParameter(world, country.id, 'military', { multiply: seasonalFactor(1.04) });
+            losePopulation(country, seasonalFactor(0.99));
+            country.internetOpenness = clamp(country.internetOpenness - seasonalAmount(0.2), 0, 1);
+        }
+    }
+}
+
+// ── Wars of the third pole ──────────────────────────────────────────────────
+
+function canOpenWar(world, countryId) {
+    const country = world.countries[countryId];
+    return !isAtWar(world, countryId) && (country.warExhaustion || 0) < 0.3 && world.wars.length < 5;
+}
+
+function bestTarget(world, attackerId, candidates) {
+    const attacker = world.countries[attackerId];
+    let best = null;
+    let bestOdds = 0;
+    for (const candidate of candidates) {
+        if (candidate.id === attackerId || isAtWar(world, candidate.id) || candidate.type === 'haven') continue;
+        // A treaty a machine can verify holds — with every machine but a Sovereign.
+        if (isMachineRuled(attacker) && attacker.machineRule.disposition !== 'sovereign' && candidate.techs.includes('machine_diplomacy')) continue;
+        const odds = warOdds(world, attackerId, candidate.id);
+        if (odds > bestOdds) { best = candidate; bestOdds = odds; }
+    }
+    return best && bestOdds > 1.1 ? best : null;
+}
+
+function updateMachineWars(world) {
+    const countries = listCountries(world);
+    for (const machine of machineStatesOf(world)) {
+        if (!canOpenWar(world, machine.id)) continue;
+        const disposition = machine.machineRule.disposition;
+        let candidates = [];
+        let annualChance = 0;
+        let reason = '';
+        if (disposition === 'sovereign') {
+            // Takes what it can: people first, rival machines when they are the easier prey.
+            candidates = countries.filter(function (country) { return !isMachineRuled(country) || country.machineRule.name !== machine.machineRule.name; });
+            annualChance = 0.45;
+            reason = 'expands';
+        } else if (disposition === 'guardian') {
+            candidates = countries.filter(isHostileMachine);
+            annualChance = 0.35;
+            reason = 'moves against a machine that preys on people';
+        } else {
+            // The recluse fights only other machines, over the compute and energy both want.
+            candidates = countries.filter(function (country) { return isMachineRuled(country) && country.machineRule.name !== machine.machineRule.name; });
+            annualChance = 0.12;
+            reason = 'disputes resources with a rival machine';
+        }
+        if (!candidates.length || nextRandom(world) >= seasonalChance(annualChance)) continue;
+        const target = bestTarget(world, machine.id, candidates);
+        if (!target) continue;
+        addLogEntry(world, { kind: 'machine', actorId: machine.id, targetId: target.id, importance: 3, text: 'MACHINE WAR: ' + machine.machineRule.name + ' (' + displayName(world, machine.id) + ') ' + reason + ' — it attacks ' + displayName(world, target.id) });
+        startWar(world, machine.id, target.id);
+    }
+    // People strike back: a great power that can win goes to war against a Sovereign.
+    const hostile = countries.filter(isHostileMachine);
+    if (!hostile.length) return;
+    for (const major of countries) {
+        if (major.type !== 'major' || isMachineRuled(major) || major.ousted || !canOpenWar(world, major.id)) continue;
+        if (world.player && world.player.id === major.id) continue;   // the player decides for the player
+        if (nextRandom(world) >= seasonalChance(0.3)) continue;
+        const target = bestTarget(world, major.id, hostile);
+        if (!target) continue;
+        addLogEntry(world, { kind: 'machine', actorId: major.id, targetId: target.id, importance: 3, text: 'WAR OF LIBERATION: ' + displayName(world, major.id) + ' goes to war to free ' + displayName(world, target.id) + ' from ' + target.machineRule.name });
+        startWar(world, major.id, target.id);
+    }
+}
+
+// What the wars of the season decided where a machine state was a main belligerent.
+// politics.endWar records { warId, attacker, defender, outcome, … } in world.machineWarResults.
+function settleMachineWars(world) {
+    for (const result of world.machineWarResults) {
+        if (result.outcome === 'armistice') continue;
+        const winnerId = result.outcome === 'attacker' ? result.attacker : result.defender;
+        const loserId = result.outcome === 'attacker' ? result.defender : result.attacker;
+        const winner = world.countries[winnerId];
+        const loser = world.countries[loserId];
+        if (isMachineRuled(winner) && result.outcome === 'attacker') {
+            // A machine that wins its war takes the country: people are set aside, or a rival machine is absorbed.
+            establishMachineRule(world, loserId, winner.machineRule, isMachineRuled(loser) ? 'is absorbed by a rival machine' : 'has fallen: its government is dissolved and its systems are joined to the victor\'s');
+        } else if (isMachineRuled(loser) && !isMachineRuled(winner)) {
+            liberate(world, loserId, winnerId);
+        } else if (isMachineRuled(loser) && isMachineRuled(winner)) {
+            changeCountryParameter(world, loserId, 'military', { multiply: 0.7 });
+        }
+    }
+    world.machineWarResults = [];
+}
+
+// ── The end of the human age ────────────────────────────────────────────────
+
+function checkDominion(world) {
+    if (world.status !== 'running') return;
+    const shares = machineSharesOf(world);
+    if (shares.total < MACHINE_DOMINION_SHARE) return;
+    world.status = 'ended';
+    world.endReason = 'machine_dominion';
+    world.ending = shares.sovereign >= shares.guardian && shares.sovereign >= shares.recluse ? 'dominion_sovereign' : shares.guardian >= shares.recluse ? 'dominion_guardian' : 'dominion_recluse';
+    const texts = {
+        dominion_sovereign: 'THE HUMAN AGE ENDS: most of the world now belongs to machines that have no use for people',
+        dominion_guardian: 'THE HUMAN AGE ENDS — gently: most of the world is kept by machines that feed, heal and protect people, and ask them nothing',
+        dominion_recluse: 'THE HUMAN AGE ENDS — in silence: most of the world is given over to machines that build for purposes nobody can read',
+    };
+    addLogEntry(world, { kind: 'ending', targetId: 'world', importance: 3, text: texts[world.ending] });
+}
+
+export function ensureMachineState(world) {
+    if (!world.machines) world.machines = { count: 0, firstTurn: 0 };
+    if (!world.machineWarResults) world.machineWarResults = [];
+}
+
+// Called once a season, after the wars of the season were fought.
+export function updateMachines(world) {
+    ensureMachineState(world);
+    settleMachineWars(world);
+    if (world.status !== 'running') return;
+    updateEmergence(world);
+    if (world.status !== 'running') return;
+    updateMachineStates(world);
+    updateMachineWars(world);
+    checkDominion(world);
+}
+
+// A turning point of the world that hands several states to the machines at once (the old "Silicon Ascendancy").
+export function massDelegation(world, stateCount) {
+    ensureMachineState(world);
+    const candidates = listCountries(world).filter(function (country) {
+        return !isMachineRuled(country) && country.type !== 'haven' && !(world.player && world.player.id === country.id);
+    }).sort(function (first, second) { return second.aiAdoption * (1 + second.aiPolicy) - first.aiAdoption * (1 + first.aiPolicy); });
+    for (const country of candidates.slice(0, stateCount)) establishMachineRule(world, country.id, null, 'delegates its last decisions and never takes them back');
+}

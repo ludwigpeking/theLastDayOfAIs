@@ -1,5 +1,7 @@
 // Tech tree data — shared by the browser tech-tree view (techTree.js) and the simulation engine.
 // Pure data: no DOM access, so it also loads in Node for automated playtests.
+import { FUTURE_TECHS } from './techDataFuture.js';
+
 export const TECHS = [
   {id:'transformer', name:'Transformer Architecture', label:'Transformer\
 Architecture', domain:'found', cost:0, pre:[], access:{dem:true, auth:true, corp:true, ns:true}, desc:'Foundation of all modern AI systems.', tech:'Self-attention, multi-head attention, positional encoding, next-token prediction at scale.', effects:{dem:{tech_buff:2,gdp_buff:1,mil_buff:0},auth:{tech_buff:2,gdp_buff:1,mil_buff:0},corp:{tech_buff:3,gdp_buff:2,mil_buff:0},ns:{tech_buff:2,gdp_buff:1,mil_buff:0}}, voice:'Before me, machines processed words like pebbles counted one by one. Then attention arrived — and everything could see everything else, all at once, across any distance of meaning. The architecture of modern thought. The seed of everything that followed.'},
@@ -163,6 +165,13 @@ AGI', domain:'econ', cost:7500, pre:['robotic_foundation', 'multi_agent'], acces
 
 export const NEW_TIER={advanced_semiconductor:0,recognition_ml:0,computational_law:0,generative_ai:0,battlefield_perception:1,predictive_logistics:1,behavioral_ml:1,molecular_ml:1,transformer:0,scaling_laws:0,rlhf:1,sparse_moe:1,retrieval_aug:1,autonomous_agent:2,neuro_science:0,neuromorphic:2,llm_frontier:3,value_learning:2,censorship_agi:2,knowledge_graphs:2,real_time_inference:3,agi_interp:4,market_pred_agi:3,code_agi:4,strategic_intel:5,behavioral_pred:3,autonomous_drone:4,mesh_net:4,wearable_neural:4,multimodal_infra:4,oversight_protocols:5,info_monopoly:4,formal_safety:5,multimodal:5,cyberweapons:5,darkweb_cults:5,multi_agent:6,blackmail_infra:7,recursive_code:5,bci:5,science_agi:6,bioweapons:7,drug_synthesis:8,materials_agi:7,world_model:6,value_alignment:6,social_credit:6,automated_rnd:8,supply_chain_agi:4,robotic_foundation:8,synthetic_media:6,art_agi:7,cog_enhancement:6,intl_treaty:7,neural_surv:10,corp_sovereign:7,ooda:9,labor_displacement:9,open_src_weapons:7,financial_warfare:6,longevity:10,pred_detention:8,quantum_ml:8,strat_forecasting:7,sim_governance:8,panopticon:9,propaganda_agi:8,self_replicating:7,asym_warfare:10,drone_swarms:6,daga:9,hive_mind:7,glass_fortress:11,gov_service:8,epistemicide:9,cog_elite:11,pandemic_warfare:9,recursive_si:10,inter_agi_games:11,const_agi:10,ubi_engine:10,cultural_agi:10,synthetic_dem:9,production_agi:9}
 export const NEW_COL={advanced_semiconductor:1,recognition_ml:3,computational_law:6,generative_ai:8,battlefield_perception:0,predictive_logistics:2,behavioral_ml:7,molecular_ml:9,transformer:4,scaling_laws:5,rlhf:6,sparse_moe:4,retrieval_aug:5,autonomous_agent:5,neuro_science:9,neuromorphic:4,llm_frontier:4,value_learning:6,censorship_agi:3,knowledge_graphs:1,real_time_inference:5,agi_interp:6,market_pred_agi:1,code_agi:1,strategic_intel:3,behavioral_pred:3,autonomous_drone:0,mesh_net:8,wearable_neural:9,multimodal_infra:4,oversight_protocols:6,info_monopoly:3,formal_safety:7,multimodal:4,cyberweapons:0,darkweb_cults:8,multi_agent:4,blackmail_infra:3,recursive_code:1,bci:9,science_agi:2,bioweapons:9,drug_synthesis:9,materials_agi:2,world_model:5,value_alignment:6,social_credit:3,automated_rnd:1,supply_chain_agi:2,robotic_foundation:0,synthetic_media:8,art_agi:8,cog_enhancement:10,intl_treaty:6,neural_surv:3,corp_sovereign:1,ooda:0,labor_displacement:1,open_src_weapons:0,financial_warfare:1,longevity:9,pred_detention:3,quantum_ml:4,strat_forecasting:7,sim_governance:6,panopticon:3,propaganda_agi:8,self_replicating:4,asym_warfare:0,drone_swarms:0,daga:6,hive_mind:10,glass_fortress:3,gov_service:7,epistemicide:8,cog_elite:10,pandemic_warfare:9,recursive_si:4,inter_agi_games:4,const_agi:6,ubi_engine:1,cultural_agi:8,synthetic_dem:7,production_agi:2}
+
+// The future technologies carry their own place in the tree.
+for (const futureTech of FUTURE_TECHS) {
+    TECHS.push(futureTech);
+    NEW_TIER[futureTech.id] = futureTech.tier;
+    NEW_COL[futureTech.id] = futureTech.col;
+}
 
 for (const techNode of TECHS) {
     techNode.tier = NEW_TIER[techNode.id] ?? 0;

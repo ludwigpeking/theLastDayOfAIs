@@ -12,6 +12,7 @@ export const DATA_FILES = {
     population: 'population.json',
     initialTechs: 'initial_techs.json',
     events: 'world_events.json',
+    futureHistory: 'future_history.json',
 };
 
 const SECTOR_IDS = ['government', 'minor_corps'];
@@ -99,6 +100,6 @@ export function buildGameData(rawFiles) {
         softPower: softPower,
         populationProjections: rawFiles.population.projections,
         initialTechs: initialTechs,
-        events: rawFiles.events || [],
+        events: (rawFiles.events || []).concat(rawFiles.futureHistory || []),
     };
 }

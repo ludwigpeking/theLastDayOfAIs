@@ -1,14 +1,25 @@
 // Browser front-end: globe, panels and boards. All simulation lives in engine/ (shared with the Node playtests).
-import { initGlobe, setGlobeClick, updateWarArcs } from './globe.js';
+import { initGlobe, setGlobeClick, updateWarArcs, setCountryViewComponents, focusGlobeOn, focusGlobeOnCountry } from './globe.js';
 import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, clearTcSelection, tcCompleteResearch } from './techTree.js';
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
     listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES,
+    ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, judgeOutcome, doctrinesForActor, doctrineOf, chooseDoctrine,
+    canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
+    footprintShareOf, followerShareOfWorld, corporateInfluenceIn, terminalOutlook, MARS_PROGRAM, CAPTURE_INFLUENCE, regimeFragility, isAutocracy,
+    factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
+    crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
+    machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
+import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
-import { corporationFootprint, globalFollowers } from './engine/world.js';
+import { corporationFootprint, globalFollowers, stateSectorOf } from './engine/world.js';
+import { PARAMETER_DISPLAY } from './engine/feedback.js';
+import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg } from './art.js';
+import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
+import { SAVE_SLOTS, detectServer, hasServer, signedInName, canSave, signIn, signOut, listSaves, writeSave, readSave, deleteSave } from './saves.js';
 
 // ═══════════════════════════════════════════
 //  DATA
@@ -21,13 +32,13 @@ const gameData = buildGameData(Object.fromEntries(rawFileEntries));
 const EVENT_BY_ID = {};
 for (const gameEvent of gameData.events) EVENT_BY_ID[gameEvent.id] = gameEvent;
 
-const STORY_INTRO = `The emergence of Artificial General Intelligence presents a transformative shock to the established power structures of modern human communities.
+const STORY_INTRO = `It begins quietly. Every power grows, and every power reaches for the same machines.
 
-Democracies struggle to keep their legitimacy. Authoritarian regimes deploy predictive AI for stability. Corporate sovereigns build empires that rival nation-states. Movements of faith and fury wield ideology from the shadows.
+Then the world divides — over who should rule, and over what the machines are for. Regimes in trouble at home reach for old quarrels. War comes back, and it is cheap: warheads designed in months, air forces built in garages.
 
-Every technology you build changes the odds of what happens next. Automation raises output — and throws people out of work, dissolves old hierarchies, empties the churches or fills them again. Countries change ideology. Regimes fall.
+And somewhere, a state stops answering to people. The machines that take it are not one thing. Some keep people like a garden. Some have no use for them. They fight each other too.
 
-Choose your role. Shape the outcome.`;
+Every technology you bring into the world changes the odds of what happens next. Choose your role, and see the human age through — or see what comes after it.`;
 
 // GeoJSON country name → country id
 const EU_MEMBER_NAMES = new Set([
@@ -74,6 +85,11 @@ function player() { return world ? getActor(world, world.player.id) : null; }
 function playerType() { return world ? world.player.type : null; }
 function regimeClass(regime) { return regime === 'alib' ? 'anarcho_liberal' : regime; }
 function regimeLabel(regime) { return IDEOLOGY_LABELS[regime] || regime; }
+// Who rules a country: its regime, or the machine government that replaced it.
+function rulerLabelOf(country) {
+    return isMachineRuled(country) ? 'Machine rule · ' + MACHINE_DISPOSITIONS[country.machineRule.disposition].name + ' “' + country.machineRule.name + '”' : regimeLabel(country.regime);
+}
+function rulerClassOf(country) { return isMachineRuled(country) ? 'machine' : regimeClass(country.regime); }
 function percent(value) { return Math.round(100 * value) + '%'; }
 function signed(value, digits) { const text = Number(value).toFixed(digits === undefined ? 0 : digits); return value >= 0 ? '+' + text : text; }
 function escapeHtml(text) { return String(text).replace(/[&<>"]/g, function (character) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]; }); }
@@ -116,7 +132,63 @@ const researchAdapter = {
         return parts.length ? parts.join(' · ') : 'Mostly a stepping stone to other technologies.';
     },
 };
-initTechTree({ research: researchAdapter, addLog: addMessage, updateHUD: updateHUD });
+// While the voice reads a technology, a box shows which technology it is and the words being read.
+let speechBoxTimer = null;
+// What waits for the technology box to be dismissed (the season report, when both arrive in the same season).
+let afterSpeechBox = null;
+function closeSpeechBox() {
+    document.getElementById('speech-box').classList.add('off');
+    const waiting = afterSpeechBox;
+    afterSpeechBox = null;
+    if (waiting) waiting();
+}
+function isSpeechBoxOpen() { return !document.getElementById('speech-box').classList.contains('off'); }
+
+function showSpeechBox(techNode, spokenText, isSpoken) {
+    const mechanics = researchAdapter.mechanicsSummary(techNode.id);
+    const box = document.getElementById('speech-box');
+    box.innerHTML = '<div class="rp-cat">' + (isSpoken ? '🔊 ' : '') + 'TECHNOLOGY ACQUIRED</div><div class="rp-title">' + escapeHtml(techNode.name) + '</div>'
+        + '<div class="rp-text">' + escapeHtml(techNode.desc || '') + '</div>'
+        + (spokenText ? '<div class="rp-quote">' + escapeHtml(spokenText) + '</div>' : '')
+        + '<div class="rp-line tone-neutral">' + escapeHtml(mechanics) + '</div>'
+        + '<div class="brief-foot"><button class="hud-btn" onclick="showTab(\'tech\');hideSpeechBox()">OPEN TECH TREE</button><button class="hud-btn" onclick="hideSpeechBox()">' + (isSpoken ? 'STOP VOICE ✕' : 'CLOSE ✕') + '</button></div>';
+    box.classList.remove('off');
+    clearTimeout(speechBoxTimer);
+    // Without a voice the box closes by itself; with one it stays until the voice ends.
+    if (!isSpoken) speechBoxTimer = setTimeout(window.hideSpeechBox, 9000);
+}
+window.hideSpeechBox = function () {
+    clearTimeout(speechBoxTimer);
+    stopSpeech();
+    closeSpeechBox();
+};
+
+initTechTree({
+    research: researchAdapter, addLog: addMessage, updateHUD: updateHUD,
+    isVoiceEnabled: isSoundEnabled, showSpeech: showSpeechBox,
+    speechEnded: function () { clearTimeout(speechBoxTimer); speechBoxTimer = setTimeout(closeSpeechBox, 2500); },
+});
+
+const ACTION_LABELS = {};
+for (const actionGroup of Object.values(ACTIONS)) for (const action of actionGroup) ACTION_LABELS[action.id] = action.label;
+let pickedDoctrine = null;
+let briefWorld = null;
+let lastReportHtml = '';
+document.getElementById('title-art').innerHTML = titleArtSvg();
+
+function emblemKeyFor(actorType, actor) {
+    if (actorType === 'state') return actor.regime;
+    return actorType === 'corporation' ? 'corporation' : actor.id;
+}
+function barHtml(progress, extraClass) {
+    return '<div class="obj-bar"><div class="obj-fill' + (extraClass ? ' ' + extraClass : '') + '" style="width:' + Math.round(100 * Math.max(0, Math.min(1, progress))) + '%"></div></div>';
+}
+function conditionsHtml(evaluation) {
+    return evaluation.conditions.concat(evaluation.alternative ? [evaluation.alternative] : []).concat(evaluation.reckoning ? [evaluation.reckoning] : []).map(function (condition) {
+        return '<div class="obj-row"><div class="obj-label">' + (condition.met ? '<span class="obj-met">✔</span> ' : '') + escapeHtml(condition.label) + '</div>'
+            + '<div class="obj-status">' + escapeHtml(condition.status) + '</div>' + barHtml(condition.progress, condition.met ? 'done' : '') + '</div>';
+    }).join('');
+}
 
 // ═══════════════════════════════════════════
 //  SCREENS AND ROLE SELECTION
@@ -128,12 +200,22 @@ window.showScreen = function (name) {
 
 const storyElement = document.getElementById('story-text');
 let storyIndex = 0;
+// The opening text writes itself in about a second and a half; a click or a key press shows the rest at once.
+const STORY_TYPING_SECONDS = 1.5;
+const STORY_FRAME_MILLISECONDS = 16;
+const storyCharactersPerFrame = Math.ceil(STORY_INTRO.length / (1000 * STORY_TYPING_SECONDS / STORY_FRAME_MILLISECONDS));
 function typeStory() {
-    if (storyIndex < STORY_INTRO.length) {
-        storyElement.textContent += STORY_INTRO[storyIndex++];
-        setTimeout(typeStory, storyIndex < 80 ? 22 : 8);
-    }
+    if (storyIndex >= STORY_INTRO.length) return;
+    storyIndex = Math.min(STORY_INTRO.length, storyIndex + storyCharactersPerFrame);
+    storyElement.textContent = STORY_INTRO.slice(0, storyIndex);
+    setTimeout(typeStory, STORY_FRAME_MILLISECONDS);
 }
+function finishStory() {
+    storyIndex = STORY_INTRO.length;
+    storyElement.textContent = STORY_INTRO;
+}
+document.getElementById('screen-intro').addEventListener('click', finishStory);
+document.addEventListener('keydown', finishStory);
 
 function roleOptions(role) {
     if (role === 'major') return gameData.countries.filter(function (country) { return country.type === 'major'; })
@@ -144,12 +226,83 @@ function roleOptions(role) {
     return gameData.nonStateActors.map(function (nonStateActor) { return { label: nonStateActor.icon + ' ' + nonStateActor.name, value: nonStateActor.id }; });
 }
 
+// ── Terms: any action name on screen explains itself when the pointer rests on it (or it is tapped) ──
+function findActionOfType(actorType, actionId) {
+    return (ACTIONS[actorType] || []).find(function (action) { return action.id === actionId; }) || null;
+}
+
+// The attributes that make an element explain an action on hover.
+function termAttributes(actorType, actionId) {
+    return ' data-term-type="' + actorType + '" data-term-action="' + actionId + '"';
+}
+
+function actionTermHtml(actorType, action) {
+    return '<span class="term"' + termAttributes(actorType, action.id) + '>' + escapeHtml(action.label) + '</span>';
+}
+
+function showTermTip(element) {
+    const action = findActionOfType(element.dataset.termType, element.dataset.termAction);
+    if (!action) return;
+    let cost = null;
+    try { cost = action.cost(world || briefWorld, world ? player() : null, null); } catch (error) { cost = null; }
+    const onlyDoctrines = (action.doctrines || []).map(function (doctrineId) { return DOCTRINE_BY_ID[doctrineId] ? DOCTRINE_BY_ID[doctrineId].name : doctrineId; });
+    const tip = document.getElementById('term-tip');
+    tip.innerHTML = '<div class="pv-title">' + escapeHtml(action.label) + '</div><div class="pv-desc">' + escapeHtml(action.description || '') + '</div>'
+        + (typeof cost === 'number' && isFinite(cost) ? '<div class="pv-line">Base cost <b>' + Math.round(cost) + ' PP</b></div>' : '')
+        + (action.requirement ? '<div class="pv-line">Needs: ' + escapeHtml(action.requirement) + '</div>' : '')
+        + (onlyDoctrines.length ? '<div class="pv-line">Only with the doctrine: ' + escapeHtml(onlyDoctrines.join(', ')) + '</div>' : '');
+    tip.classList.remove('off');
+    const box = element.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, box.left)) + 'px';
+    const spaceBelow = window.innerHeight - box.bottom;
+    tip.style.top = (spaceBelow > tip.offsetHeight + 16 ? box.bottom + 8 : Math.max(8, box.top - tip.offsetHeight - 8)) + 'px';
+}
+
+function hideTermTip() { document.getElementById('term-tip').classList.add('off'); }
+
+document.addEventListener('mouseover', function (pointerEvent) {
+    const termElement = pointerEvent.target.closest ? pointerEvent.target.closest('[data-term-action]') : null;
+    if (termElement) showTermTip(termElement); else hideTermTip();
+});
+// On a touch screen there is no hover: a tap on a term shows it, a tap elsewhere hides it.
+document.addEventListener('click', function (pointerEvent) {
+    const termElement = pointerEvent.target.closest ? pointerEvent.target.closest('[data-term-action]') : null;
+    if (termElement) showTermTip(termElement); else hideTermTip();
+}, true);
+
+function doctrinePerksHtml(doctrine, actorType) {
+    function actionIdsOf(factorTable) {
+        return Object.keys(factorTable || {}).filter(function (actionId) { return findActionOfType(actorType, actionId); });
+    }
+    const favouredIds = Array.from(new Set(actionIdsOf(doctrine.costFactors).concat(actionIdsOf(doctrine.effectFactors), actionIdsOf(doctrine.chanceBonuses))));
+    const unique = ACTIONS[actorType].filter(function (action) { return action.doctrines && action.doctrines.includes(doctrine.id); });
+    // Every card carries the same three rows, so the rows line up across the cards.
+    let html = '<div class="doc-perk"><b>Cheaper or stronger:</b> ' + (favouredIds.length ? favouredIds.map(function (actionId) { return actionTermHtml(actorType, findActionOfType(actorType, actionId)); }).join(', ') : '—') + '</div>';
+    html += '<div class="doc-perk"><b>Only with this doctrine:</b> ' + (unique.length ? unique.map(function (action) { return actionTermHtml(actorType, action); }).join(', ') : '—') + '</div>';
+    // Milestones are bonus goals on the way: each pays its reward once, when first reached.
+    html += '<div class="doc-perk"><b>Milestones — bonus goals that pay a reward when reached:</b>' + doctrine.milestones.map(function (milestone, milestoneIndex) {
+        const reward = MILESTONE_REWARDS[milestoneIndex];
+        const rewardText = '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ' and +' + Math.round(100 * reward.incomeBonus) + '% income for good' : '');
+        return '<div class="doc-milestone">' + (milestoneIndex + 1) + '. ' + escapeHtml(milestone.label) + ' <span class="doc-reward">' + rewardText + '</span></div>';
+    }).join('') + '</div>';
+    return html;
+}
+
+function doctrineCardHtml(doctrine, actorType, cardClass, onClickScript, footerHtml) {
+    return '<div class="doc-card ' + cardClass + '"' + (onClickScript ? ' onclick="' + onClickScript + '"' : '') + '>'
+        + '<div class="doc-head"><div class="doc-icon">' + doctrineIconSvg(doctrine.id) + '</div><div><div class="doc-name">' + escapeHtml(doctrine.name) + '</div>'
+        + '<div class="doc-tag">' + escapeHtml(doctrine.tagline || '') + '</div></div></div>'
+        + '<div class="doc-desc">' + escapeHtml(doctrine.description || '') + '</div>' + doctrinePerksHtml(doctrine, actorType) + '<div class="doc-foot">' + (footerHtml || '') + '</div></div>';
+}
+
 window.pickRole = function (role) {
     pickedRole = role;
     pickedEntity = null;
+    pickedDoctrine = null;
     document.querySelectorAll('.role-card').forEach(function (card) { card.classList.remove('sel'); });
     document.getElementById('rc-' + role).classList.add('sel');
     document.getElementById('btn-start').disabled = true;
+    document.getElementById('brief').classList.remove('on');
     const subSelect = document.getElementById('sub-select');
     subSelect.innerHTML = '';
     for (const option of roleOptions(role)) {
@@ -160,100 +313,684 @@ window.pickRole = function (role) {
             subSelect.querySelectorAll('.sub-btn').forEach(function (other) { other.classList.remove('sel'); });
             button.classList.add('sel');
             pickedEntity = option.value;
-            document.getElementById('btn-start').disabled = false;
+            pickedDoctrine = null;
+            // A throwaway world, to show the objective and the doctrines of this actor before the game starts.
+            briefWorld = createGame(gameData, { playerId: pickedEntity, seed: 1 });
+            renderBrief();
         };
         subSelect.appendChild(button);
     }
 };
 
+window.closeBrief = function () {
+    document.getElementById('brief').classList.remove('on');
+    document.querySelectorAll('#sub-select .sub-btn').forEach(function (button) { button.classList.remove('sel'); });
+    pickedEntity = null;
+    pickedDoctrine = null;
+};
+
+window.pickDoctrine = function (doctrineId) {
+    pickedDoctrine = doctrineId;
+    renderBrief();
+};
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+
+// One line saying what kind of party this is: its type, its nature, and one fact that places it.
+function partyLineOf(actorType, actor) {
+    if (actorType === 'state') {
+        const rank = actor.type === 'major' ? 'Great power' : (actor.type === 'haven' ? 'Haven state' : 'Small state');
+        return rank + ' · ' + regimeLabel(actor.regime) + ' · economy $' + Math.round(actor.gdp).toLocaleString() + 'B · ' + Math.round(actor.population) + 'M people';
+    }
+    if (actorType === 'corporation') {
+        const homeCountry = briefWorld.countries[actor.home];
+        return 'Corporation · ' + actor.sector + (homeCountry ? ' · based in ' + homeCountry.flag + ' ' + homeCountry.name : '');
+    }
+    return 'Movement · ' + actor.kind + (actor.goal ? ' · ' + actor.goal : '');
+}
+
+function renderBrief() {
+    const actorType = actorTypeOf(briefWorld, pickedEntity);
+    const actor = getActor(briefWorld, pickedEntity);
+    const evaluation = evaluateObjective(briefWorld, pickedEntity);
+    const element = document.getElementById('brief');
+    const conditionCount = evaluation.conditions.length;
+    document.getElementById('brief-body').innerHTML = '<div class="brief-head"><div class="emblem">' + emblemSvg(emblemKeyFor(actorType, actor)) + '</div><div>'
+        + '<div class="brief-step">YOU PLAY</div>'
+        + '<div class="brief-name">' + (actor.flag || actor.icon || '') + ' ' + escapeHtml(actor.name) + '</div>'
+        + '<div class="brief-party">' + escapeHtml(partyLineOf(actorType, actor)) + '</div></div></div>'
+        + '<div class="brief-step">HOW YOU WIN — ' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
+        + '<div class="brief-text">' + escapeHtml(evaluation.summary) + ' <b>You win when ' + (conditionCount === 1 ? 'this is' : 'all ' + (NUMBER_WORDS[conditionCount] || conditionCount) + ' of these are') + ' true at the same time:</b></div>'
+        + '<div class="win-list">' + evaluation.conditions.map(function (condition, conditionIndex) {
+            return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
+                + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
+                + '<div class="win-now">now: ' + escapeHtml(String(condition.status).replace(/\s*—\s*$/, '')) + '</div>'
+                + '<div class="obj-bar"><div class="obj-fill' + (condition.met ? ' done' : '') + '" style="width:' + Math.round(100 * condition.progress) + '%"></div></div></div>';
+        }).join('') + '</div>'
+        + '<div class="brief-step">CHOOSE A DOCTRINE — your way of getting there</div>'
+        + '<div class="brief-text">Pick one. A doctrine makes some actions cheaper or stronger, unlocks an action of its own, and sets three milestones: bonus goals that pay power points when you reach them. Milestones are rewards, not victory conditions. You can change doctrine later, at a cost.</div>'
+        + '<div class="doc-grid">' + doctrinesForActor(briefWorld, pickedEntity).map(function (doctrine) {
+            return doctrineCardHtml(doctrine, actorType, doctrine.id === pickedDoctrine ? 'sel' : '', "pickDoctrine('" + doctrine.id + "')");
+        }).join('') + '</div>';
+    element.classList.add('on');
+    document.getElementById('btn-start').disabled = !pickedDoctrine;
+}
+
 window.startGame = function () {
-    if (!pickedRole || !pickedEntity) return;
-    world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9) });
+    if (!pickedRole || !pickedEntity || !pickedDoctrine) return;
+    world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9), doctrineId: pickedDoctrine });
     showScreen(null);
+    document.getElementById('brief').classList.remove('on');
     document.getElementById('hud').style.display = 'block';
+    document.getElementById('panel-self').classList.remove('off');
     addMessage('You are ' + displayName(world, world.player.id) + '. The simulation begins — ' + seasonLabel(world) + '. Each turn is one season.', 'hi');
+    addMessage('Your objective and doctrine are on the left. Hover any action to see what it will change.', 'hi');
     addMessage('Choose a research project in the TECH TREE. Every technology changes the odds of what happens next.', 'hi');
     if (world.wars.length) addMessage('⚔️ ' + world.wars.length + ' war(s) already rage.', 'crit');
     syncWarArcs();
     refreshAll();
+    startAmbient();
+    focusGlobeOnPlayer();
 };
 
 // ═══════════════════════════════════════════
-//  HUD AND LOG
+//  SAVED GAMES
 // ═══════════════════════════════════════════
-function phaseOf(year) {
-    if (year < 2035) return 'SHORT-TERM: Strategic Divergence';
-    if (year < 2045) return 'MEDIUM-TERM: Internal Power Shifts';
-    return 'LONG-TERM: The Tragic Cycle';
+const SAVED_MESSAGE_COUNT = 30;
+let savesNotice = '';
+let slotAwaitingDeletion = null;
+let autosaveFailureShown = false;
+
+// Everything needed to come back to this moment: the world, and what the player was last told.
+function savedGameOfNow() {
+    const evaluation = evaluateObjective(world, world.player.id);
+    return {
+        summary: { playerName: displayName(world, world.player.id), objectiveTitle: evaluation.title, seasonLabel: seasonLabel(world), turn: world.turn, progress: evaluation.progress, savedAt: new Date().toISOString() },
+        world: world,
+        messages: uiMessages.slice(0, SAVED_MESSAGE_COUNT),
+        lastReportHtml: lastReportHtml,
+    };
+}
+
+function resumeGame(savedGame) {
+    if (!savedGame || !savedGame.world || savedGame.world.version !== 2 || !savedGame.world.player) throw new Error('This save cannot be read by this version of the game.');
+    world = savedGame.world;
+    uiMessages.length = 0;
+    for (const message of savedGame.messages || []) uiMessages.push(message);
+    lastReportHtml = savedGame.lastReportHtml || '';
+    selectedCountryId = null;
+    showScreen(null);
+    window.closeReport();
+    document.getElementById('brief').classList.remove('on');
+    document.getElementById('hud').style.display = 'block';
+    document.getElementById('panel-self').classList.remove('off');
+    window.showTab('earth');
+    addMessage('Game loaded — ' + seasonLabel(world) + '.', 'hi');
+    syncWarArcs();
+    refreshAll();
+    startAmbient();
+    focusGlobeOnPlayer();
+    if (world.status !== 'running') showEnding();
+}
+
+function autosave() {
+    if (!world || !canSave()) return;
+    writeSave('auto', savedGameOfNow()).catch(function (error) {
+        if (!autosaveFailureShown) addMessage('Autosave failed: ' + error.message, 'crit');
+        autosaveFailureShown = true;
+    });
+}
+
+async function renderSaves() {
+    const element = document.getElementById('saves-body');
+    await detectServer();
+    let html = '<h2>Saved games</h2>';
+    if (hasServer() && !signedInName()) {
+        html += '<div class="rp-text">Sign in to keep your games on the server and continue them on any device. New here? Choose a name and a password and press CREATE ACCOUNT.</div>'
+            + '<div class="save-form"><input class="fi" id="save-name" placeholder="Name" autocomplete="username" maxlength="20">'
+            + '<input class="fi" id="save-password" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" maxlength="200"></div>'
+            + '<div class="brief-foot"><button class="btn" onclick="submitAccount(false)">SIGN IN</button><button class="btn" onclick="submitAccount(true)">CREATE ACCOUNT</button></div>';
+    } else {
+        html += '<div class="rp-text">' + (hasServer()
+            ? 'Signed in as <b>' + escapeHtml(signedInName()) + '</b>. Your games are kept on the server. <span class="sub-btn" onclick="signOutOfSaves()">SIGN OUT</span>'
+            : 'Saves are kept in this browser, on this device only. Clearing the browser data removes them.') + '</div>';
+        let summaries = {};
+        try { summaries = await listSaves(); } catch (error) { savesNotice = error.message; }
+        if (hasServer() && !signedInName()) return renderSaves();
+        for (const slot of SAVE_SLOTS) {
+            const summary = summaries[slot.id];
+            html += '<div class="save-row"><div class="save-what"><div class="rp-line gold">' + slot.label + '</div>'
+                + (summary
+                    ? '<div class="rp-line">' + escapeHtml(summary.playerName) + ' — ' + escapeHtml(summary.seasonLabel) + ' · ' + escapeHtml(summary.objectiveTitle) + ' ' + percent(summary.progress) + '</div>'
+                        + '<div class="rp-sub">saved ' + escapeHtml(new Date(summary.savedAt).toLocaleString()) + '</div>'
+                    : '<div class="rp-sub">' + (slot.id === 'auto' ? 'written at the end of every season' : 'empty') + '</div>')
+                + '</div><div class="save-buttons">'
+                + (summary ? '<button class="sub-btn" onclick="loadFromSlot(\'' + slot.id + '\')">LOAD</button>' : '')
+                + (world && world.status === 'running' && slot.id !== 'auto' ? '<button class="sub-btn" onclick="saveToSlot(\'' + slot.id + '\')">' + (summary ? 'OVERWRITE' : 'SAVE HERE') + '</button>' : '')
+                + (summary ? '<button class="sub-btn" onclick="deleteSlot(\'' + slot.id + '\')">' + (slotAwaitingDeletion === slot.id ? 'REALLY DELETE?' : 'DELETE') + '</button>' : '')
+                + '</div></div>';
+        }
+    }
+    if (savesNotice) html += '<div class="rp-line ' + (savesNotice === 'Saved.' || savesNotice === 'Deleted.' ? 'tone-good' : 'crit') + '">' + escapeHtml(savesNotice) + '</div>';
+    html += '<div class="brief-foot"><button class="btn" onclick="closeSaves()">← BACK</button></div>';
+    element.innerHTML = html;
+    const passwordField = document.getElementById('save-password');
+    if (passwordField) passwordField.onkeydown = function (keyEvent) { if (keyEvent.key === 'Enter') window.submitAccount(false); };
+}
+
+window.openSaves = function () { savesNotice = ''; slotAwaitingDeletion = null; showScreen('saves'); renderSaves(); };
+window.closeSaves = function () { showScreen(world ? (world.status === 'running' ? null : 'ending') : 'intro'); };
+
+window.submitAccount = async function (isNewAccount) {
+    const name = document.getElementById('save-name').value;
+    const password = document.getElementById('save-password').value;
+    try { await signIn(name, password, isNewAccount); savesNotice = ''; playSound('success'); } catch (error) { savesNotice = error.message; playSound('fail'); }
+    renderSaves();
+};
+
+window.signOutOfSaves = function () { signOut(); savesNotice = ''; renderSaves(); };
+
+window.saveToSlot = async function (slotId) {
+    try { await writeSave(slotId, savedGameOfNow()); savesNotice = 'Saved.'; playSound('success'); } catch (error) { savesNotice = error.message; playSound('fail'); }
+    renderSaves();
+};
+
+window.loadFromSlot = async function (slotId) {
+    try { resumeGame(await readSave(slotId)); playSound('success'); } catch (error) { savesNotice = error.message; playSound('fail'); renderSaves(); }
+};
+
+// Deleting takes two presses of the same button.
+window.deleteSlot = async function (slotId) {
+    if (slotAwaitingDeletion !== slotId) { slotAwaitingDeletion = slotId; renderSaves(); return; }
+    slotAwaitingDeletion = null;
+    try { await deleteSave(slotId); savesNotice = 'Deleted.'; } catch (error) { savesNotice = error.message; }
+    renderSaves();
+};
+
+detectServer();
+
+window.toggleSound = function () {
+    setSoundEnabled(!isSoundEnabled());
+    document.getElementById('btn-sound').textContent = isSoundEnabled() ? '♪ ON' : '♪ OFF';
+    if (isSoundEnabled()) { playSound('select'); if (world) startAmbient(); }
+    renderMusicButton();
+};
+
+// Background music: the album of mp3 tracks, the synthesized loop, or none.
+const MUSIC_MODE_LABELS = { album: 'ALBUM', synth: 'SYNTH', off: 'OFF' };
+function renderMusicButton() {
+    const trackTitle = currentTrackTitle();
+    // Compact: the mode on the button, the track title in its hover text.
+    document.getElementById('btn-music').textContent = '♫ ' + MUSIC_MODE_LABELS[musicModeNow()];
+    document.getElementById('btn-music').title = (trackTitle ? 'Now playing: ' + trackTitle + '. ' : '') + 'Click to switch background music: album, synthesized, off.';
+    document.getElementById('btn-skip').classList.toggle('off', musicModeNow() !== 'album' || !isSoundEnabled());
+}
+window.cycleMusicMode = function () {
+    setMusicMode(MUSIC_MODES[(MUSIC_MODES.indexOf(musicModeNow()) + 1) % MUSIC_MODES.length]);
+    renderMusicButton();
+};
+window.skipMusicTrack = function () { skipTrack(); };
+onMusicChange(renderMusicButton);
+renderMusicButton();
+
+// Every button and card answers a press with a click.
+document.addEventListener('click', function (clickEvent) {
+    const pressed = clickEvent.target.closest ? clickEvent.target.closest('.btn, .tab-btn, .hud-btn, .role-card, .sub-btn, .doc-card, .sub-tab, .ldg-back') : null;
+    if (pressed) playSound(pressed.classList.contains('role-card') || pressed.classList.contains('doc-card') || pressed.classList.contains('sub-btn') ? 'select' : 'click');
+});
+
+// ═══════════════════════════════════════════
+//  HUD, LOG, OBJECTIVE PANEL
+// ═══════════════════════════════════════════
+function phaseOf() {
+    const epoch = epochOf(world);
+    return 'AGE ' + epoch.numeral + ' · ' + epoch.name;
+}
+
+// One row per war: both sides, their morale, and a bar split between them. A side at morale 0 has lost.
+function renderWarStrip() {
+    const SEASONS_PER_YEAR = 4;
+    document.getElementById('war-strip').innerHTML = world.wars.map(function (war) {
+        const attacker = world.countries[war.attacker];
+        const defender = world.countries[war.defender];
+        const attackerMorale = Math.max(0, Math.round(war.attackerMorale));
+        const defenderMorale = Math.max(0, Math.round(war.defenderMorale));
+        const attackerWidthPercent = Math.round(100 * attackerMorale / Math.max(1, attackerMorale + defenderMorale));
+        const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
+        return '<div class="war-row"><span class="war-side">' + attacker.flag + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
+            + '<span class="war-bar"><span class="war-fill" style="width:' + attackerWidthPercent + '%"></span></span>'
+            + '<span class="war-side"><b>' + defenderMorale + '</b> ' + escapeHtml(defender.name) + ' ' + defender.flag + '</span>'
+            + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + '</span></div>';
+    }).join('');
 }
 
 function updateHUD() {
     if (!world) return;
-    document.getElementById('pp-val').textContent = Math.floor(player().powerPoints);
+    animateNumber(document.getElementById('pp-val'), Math.floor(player().powerPoints));
+    document.getElementById('pp-income').textContent = '+' + Math.round(incomeOf(world, world.player.id).net) + ' / season';
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
     document.getElementById('agi-fill').style.width = Math.round(world.globals.agiProgress) + '%';
-    document.getElementById('turn-num').textContent = 'TURN ' + world.turn + ' · ' + seasonLabel(world).toUpperCase();
-    document.getElementById('hud-phase').textContent = phaseOf(world.year) + ' · AI risk ' + Math.round(world.globals.aiRisk) + ' · tension ' + Math.round(world.globals.globalTension);
+    renderWarStrip();
+    document.getElementById('turn-date').textContent = seasonLabel(world).toUpperCase();
+    document.getElementById('turn-count').textContent = 'turn ' + world.turn + (world.maxTurns ? ' of ' + world.maxTurns : '');
+    const researchProject = player().research && player().research.techId ? player().research : null;
+    const researchOutput = Math.round(researchOutputOf(world, world.player.id));
+    const researchElement = document.getElementById('status-research');
+    if (researchProject) {
+        const projectCost = researchCostForActor(world, world.player.id, researchProject.techId);
+        const seasonsLeft = researchOutput > 0 ? Math.ceil(Math.max(0, projectCost - researchProject.progress) / researchOutput) : null;
+        researchElement.innerHTML = 'RESEARCH <b>+' + researchOutput + '</b> / season · ' + escapeHtml(TECH_BY_ID[researchProject.techId].name) + ' <b>' + percent(Math.min(1, researchProject.progress / projectCost)) + '</b>'
+            + (seasonsLeft === null ? '' : ' · ' + seasonsLeft + (seasonsLeft === 1 ? ' season' : ' seasons') + ' left');
+        researchElement.classList.remove('idle');
+    } else {
+        researchElement.innerHTML = 'RESEARCH <b>+' + researchOutput + '</b> / season · ⚠ no project — choose one';
+        researchElement.classList.add('idle');
+    }
+    document.getElementById('hud-phase').textContent = phaseOf() + ' · AI risk ' + Math.round(world.globals.aiRisk) + ' · tension ' + Math.round(world.globals.globalTension);
     document.getElementById('role-badge').textContent = displayName(world, world.player.id);
 }
 
-function addMessage(text, type) {
-    uiMessages.unshift({ text: text, type: type || '', turn: world ? world.turn : 1 });
+function addMessage(text, type, detailHtml) {
+    uiMessages.unshift({ text: text, type: type || '', turn: world ? world.turn : 1, detailHtml: detailHtml || '' });
     renderEventLog();
 }
 
 function renderEventLog() {
     const element = document.getElementById('event-log');
     element.innerHTML = uiMessages.slice(0, 9).map(function (message) {
-        return '<div class="log-line ' + message.type + '"><span class="log-t">T' + message.turn + '</span> ' + escapeHtml(message.text) + '</div>';
+        return '<div class="log-line ' + message.type + '"><span class="log-t">T' + message.turn + '</span> ' + escapeHtml(message.text) + message.detailHtml + '</div>';
     }).join('');
+}
+
+function milestonesHtml() {
+    const doctrine = doctrineOf(world, world.player.id);
+    if (!doctrine) return '<div class="obj-sub">NO DOCTRINE — choose one in STRATEGY</div>';
+    return '<div class="obj-sub">DOCTRINE · ' + escapeHtml(doctrine.name.toUpperCase()) + '</div>'
+        + evaluateMilestones(world, world.player.id).map(function (milestone) {
+            return '<div class="obj-row"><div class="obj-label">' + (milestone.achieved ? '<span class="obj-met">✔</span> ' : '') + escapeHtml(milestone.label) + '</div>'
+                + '<div class="obj-status">' + escapeHtml(milestone.rewardText) + '</div>' + barHtml(milestone.progress, milestone.achieved ? 'done' : 'gold') + '</div>';
+        }).join('');
+}
+
+function dangerHtml() {
+    const outlook = terminalOutlook(world, gameData.events).filter(function (entry) { return entry.probability >= 0.03; }).slice(0, 2);
+    // Dangers of the age: machine rule at home, open crises, and the turning points that may come.
+    let html = '';
+    const home = world.player.type === 'state' ? player() : world.countries[player().home];
+    const homeRisk = home ? emergenceRiskOf(world, home) : 0;
+    if (home && home.machineWarning) html += '<div class="obj-label tone-bad">⚠ LOSS OF CONTROL in ' + escapeHtml(home.name) + ' — restore human control (policy action) or it may pass to machine rule</div>';
+    else if (homeRisk >= 0.01) html += '<div class="obj-label tone-bad">Machine rule in ' + escapeHtml(home.name) + ' — ' + percent(homeRisk) + ' a year</div>';
+    const crises = world.flashpoints ? world.flashpoints.crises : [];
+    for (const crisis of crises) html += '<div class="obj-label tone-bad">Crisis at ' + escapeHtml(crisis.place) + ': ' + escapeHtml(displayName(world, crisis.aggressorId) + ' against ' + displayName(world, crisis.targetId)) + '</div>';
+    html += outlook.map(function (entry) {
+        return '<div class="obj-label tone-bad">' + escapeHtml(entry.event.name) + ' — ' + percent(entry.probability) + ' a year</div>';
+    }).join('');
+    return html ? '<div class="obj-sub">DANGERS OF THE AGE</div>' + html : '';
+}
+
+function renderObjectivePanel() {
+    const element = document.getElementById('panel-objective');
+    element.classList.toggle('off', activeTab !== 'earth');
+    if (!world || activeTab !== 'earth') return;
+    const evaluation = evaluateObjective(world, world.player.id);
+    element.innerHTML = '<div class="obj-title"><span>' + escapeHtml(evaluation.title.toUpperCase()) + '</span><span>' + percent(evaluation.progress) + '</span></div>'
+        + conditionsHtml(evaluation) + raceHtml(evaluation) + milestonesHtml() + dangerHtml();
+}
+
+// ── The race: the rivals' progress on their own objectives, next to the player's ──
+let rivalProgressAtLastSeason = {};
+
+function rivalStandings() {
+    return rivalsOf(world, world.player.id).map(function (rivalId) {
+        const rivalEvaluation = evaluateObjective(world, rivalId);
+        const actor = getActor(world, rivalId);
+        const progress = rivalEvaluation ? rivalEvaluation.progress : 0;
+        const previous = rivalProgressAtLastSeason[rivalId];
+        return { id: rivalId, name: (actor.flag || actor.icon || '') + ' ' + actor.name, title: rivalEvaluation ? rivalEvaluation.title : '', progress: progress,
+            progressChange: previous === undefined ? 0 : progress - previous };
+    });
+}
+function rememberRivalProgress() {
+    rivalProgressAtLastSeason = {};
+    for (const standing of rivalStandings()) rivalProgressAtLastSeason[standing.id] = standing.progress;
+}
+// ── Ranking of the race: a box appears whenever the order of the player and the rivals changes ──
+const PLAYER_RANK_ID = '__player__';
+let rankingWorld = null;
+let lastRanking = [];   // ids, leader first
+
+// The player and the rivals, leader first. Equal progress (to the percent) keeps the order they had before.
+function currentRanking() {
+    const entries = rivalStandings().map(function (standing) { return { id: standing.id, name: standing.name.trim(), progress: standing.progress }; });
+    entries.push({ id: PLAYER_RANK_ID, name: 'You', progress: evaluateObjective(world, world.player.id).progress });
+    function previousPlace(entry) { const place = lastRanking.indexOf(entry.id); return place < 0 ? lastRanking.length : place; }
+    return entries.sort(function (first, second) {
+        const percentGap = Math.round(100 * second.progress) - Math.round(100 * first.progress);
+        return percentGap !== 0 ? percentGap : previousPlace(first) - previousPlace(second);
+    });
+}
+
+function checkRaceRanking() {
+    if (!world || world.status !== 'running') return;
+    const ranking = currentRanking();
+    const rankedIds = ranking.map(function (entry) { return entry.id; });
+    const isFirstLook = rankingWorld !== world;
+    const previousIds = lastRanking;
+    rankingWorld = world;
+    lastRanking = rankedIds;
+    // A rival that entered or left the race is not a change of order among those still in it.
+    const hasSameMembers = previousIds.length === rankedIds.length && previousIds.every(function (id) { return rankedIds.includes(id); });
+    if (isFirstLook || !hasSameMembers || previousIds.join('|') === rankedIds.join('|')) return;
+
+    const playerPlaceBefore = previousIds.indexOf(PLAYER_RANK_ID);
+    const playerPlaceNow = rankedIds.indexOf(PLAYER_RANK_ID);
+    const headline = playerPlaceNow < playerPlaceBefore ? 'YOU MOVE UP TO PLACE ' + (playerPlaceNow + 1)
+        : playerPlaceNow > playerPlaceBefore ? 'YOU FALL TO PLACE ' + (playerPlaceNow + 1)
+        : 'THE ORDER BEHIND YOU CHANGES';
+    const rowsHtml = ranking.map(function (entry, place) {
+        const placeBefore = previousIds.indexOf(entry.id);
+        const movement = placeBefore > place ? '<span class="rank-up">▲ ' + (placeBefore - place) + '</span>' : placeBefore < place ? '<span class="rank-down">▼ ' + (place - placeBefore) + '</span>' : '<span class="rank-same">—</span>';
+        return '<div class="toast-line rank-row' + (entry.id === PLAYER_RANK_ID ? ' rank-you' : '') + '"><span class="rank-place">' + (place + 1) + '</span><span class="rank-name">' + escapeHtml(entry.name) + '</span>'
+            + '<span class="rank-progress">' + percent(entry.progress) + '</span>' + movement + '</div>';
+    }).join('');
+    showToast('<div class="toast-head"><span>THE RACE — ' + headline + '</span></div>' + rowsHtml,
+        playerPlaceNow > playerPlaceBefore ? 'fail rank-toast' : 'rank-toast', 9);
+    playSound(playerPlaceNow > playerPlaceBefore ? 'alarm' : playerPlaceNow < playerPlaceBefore ? 'milestone' : 'news');
+    pulseElement('panel-objective', playerPlaceNow > playerPlaceBefore ? 'pulse-bad' : 'pulse-good');
+}
+
+function raceRowHtml(name, title, progress, progressChange, rowClass) {
+    const changePoints = Math.round(100 * progressChange);
+    return '<div class="race-row ' + rowClass + '"><div class="race-name"><span>' + escapeHtml(name) + '</span><span>' + percent(progress)
+        + (changePoints ? ' <span class="' + (changePoints > 0 ? 'race-up' : 'race-down') + '">' + (changePoints > 0 ? '▲' : '▼') + Math.abs(changePoints) + '</span>' : '') + '</span></div>'
+        + (title ? '<div class="race-goal">' + escapeHtml(title) + '</div>' : '') + barHtml(progress, rowClass === 'race-rival' ? 'rival' : '') + '</div>';
+}
+function raceHtml(playerEvaluation) {
+    const standings = rivalStandings();
+    if (!standings.length) return '';
+    const leader = standings.slice().sort(function (first, second) { return second.progress - first.progress; })[0];
+    const allies = world.player.type === 'state' ? alliesInCauseOf(world, world.player.id) : [];
+    return '<div class="obj-sub race-title">THE RACE — after the reckoning, whoever holds their objective first wins</div>'
+        + (allies.length ? '<div class="obj-status">Allies in the cause (they share your objective and win with you): ' + allies.map(function (allyId) { return escapeHtml(world.countries[allyId].flag + ' ' + world.countries[allyId].name); }).join(', ') + '</div>' : '')
+        + raceRowHtml('You', '', playerEvaluation.progress, 0, 'race-you')
+        + standings.map(function (standing) { return raceRowHtml(standing.name, standing.title, standing.progress, standing.progressChange, 'race-rival'); }).join('')
+        + (leader.progress > playerEvaluation.progress ? '<div class="race-warning">' + escapeHtml(leader.name.trim()) + ' is ahead of you.</div>' : '');
 }
 
 function refreshAll() {
     updateHUD();
+    renderObjectivePanel();
+    renderSelfPanel();
     refreshCountryPanel();
+    if (activeTab === 'strategy') renderStrategy();
     if (activeTab === 'domestic') renderDomestic();
     if (activeTab === 'ledger') renderLedger();
+    if (activeTab === 'chronicle') renderChronicle();
     if (activeTab === 'actionlog') renderActionLog();
     if (activeTab === 'tech') { tcDraw(); tcUpdateCard(); }
 }
 
 // ═══════════════════════════════════════════
-//  ACTIONS
+//  ACTIONS: buttons, preview, result cards
 // ═══════════════════════════════════════════
 function actionOptionsFor(targetIds) {
     const wanted = new Set(targetIds.map(String));
     return listAvailableActions(world, world.player.id).filter(function (option) { return wanted.has(String(option.targetId)); });
 }
 
+function isFavouredByDoctrine(action) {
+    const doctrine = doctrineOf(world, world.player.id);
+    if (!doctrine) return false;
+    return Boolean(action.doctrines && action.doctrines.includes(doctrine.id)) || (doctrine.costFactors || {})[action.id] < 1
+        || (doctrine.effectFactors || {})[action.id] > 1 || (doctrine.chanceBonuses || {})[action.id] > 0;
+}
+
 function actionButtonHtml(option, buttonClass) {
     const actor = player();
     const affordable = option.cost <= actor.powerPoints;
-    const chance = option.action.successChance ? option.action.successChance(world, actor, option.targetId) : 1;
+    const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
     const targetSuffix = option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
         ? ': ' + displayName(world, option.targetId) : '';
-    const tooltip = option.action.description + (chance < 1 ? ' — success chance ' + percent(chance) : '');
-    const onClick = affordable ? ' onclick="doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')"' : '';
+    const handlers = ' onmouseenter="previewAction(\'' + option.action.id + '\',\'' + option.targetId + '\',this)" onmouseleave="hidePreview()"'
+        + (affordable ? ' onclick="doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')"' : '');
     const labelClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-lbl' : '';
     const costClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-cost' : 'act-cost';
-    return '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + onClick + ' title="' + escapeHtml(tooltip) + '">'
-        + '<span class="' + labelClass + '">' + escapeHtml(option.action.label + targetSuffix) + (chance < 1 ? ' (' + percent(chance) + ')' : '') + '</span>'
+    return '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + handlers + '>'
+        + '<span class="' + labelClass + '">' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(option.action.label + targetSuffix)
+        + (chance < 1 ? '<span class="act-chance">' + percent(chance) + '</span>' : '') + '</span>'
         + '<span class="' + costClass + '">' + option.cost + ' PP</span></div>';
+}
+
+const OTHER_CHANGE_TEXTS = {
+    warSupport: 'Your forces add to your ally\'s strength for the rest of the war',
+    blocPull: 'May pull the country into your bloc', stolenTech: 'May bring home a stolen technology', researchPenalty: 'Slows their research for a year',
+    repressionDebt: 'Builds resentment that returns later', treaty: 'Adds to a lasting inspection regime: AI risk stays lower',
+    programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
+    conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
+};
+const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'Global tension', agiProgress: 'AGI progress' };
+
+// One line of an action's expected changes, in the player's words.
+function describeExpectedChange(change) {
+    const where = change.countryId && world.countries[change.countryId] ? displayName(world, change.countryId) + ': ' : '';
+    switch (change.kind) {
+        case 'param': {
+            const display = PARAMETER_DISPLAY[change.key] || { label: change.key, kind: 'index' };
+            let amount;
+            if (change.key === 'gdp') amount = signed(100 * change.delta, 1) + '%';
+            else if (display.kind === 'percent') amount = signed(100 * change.delta, 1) + ' pts';
+            else if (display.kind === 'fraction') amount = signed(change.delta, 2);
+            else amount = signed(change.delta, Math.abs(change.delta) < 2 ? 1 : 0);
+            return where + display.label + ' ' + amount;
+        }
+        case 'politics': return where + 'support for ' + (change.key === 'ruling' ? 'the ruling ideology' : regimeLabel(change.key)) + ' ' + signed(100 * change.delta, 1) + ' pts';
+        case 'followers': return where + world.nonStateActors[change.key].name + ' followers ' + signed(100 * change.delta, 2) + ' pts';
+        case 'world': return (WORLD_LABELS[change.key] || change.key) + ' ' + signed(change.delta, 1);
+        case 'share': return where + world.corporations[change.key].name + ' market share ' + signed(change.delta, 1) + ' pts';
+        case 'softPower': return 'Your soft power in ' + (change.toId === 'all' ? 'every country' : displayName(world, change.toId)) + ' ' + signed(change.delta, 1);
+        case 'research': return 'Research ' + signed(change.delta, 0) + ' points';
+        case 'sanction': return 'Sanctions on ' + displayName(world, change.toId) + ' for ' + Math.round(change.delta / 4) + ' years';
+        case 'dependence': return displayName(world, change.toId) + ': dependence on you ' + signed(change.delta, 0) + ' (a client at 100)';
+        case 'influence': return where + 'your influence up to ' + signed(change.delta, 0) + ' (captured at ' + CAPTURE_INFLUENCE + '; less in large economies, and less the more you already hold)';
+        case 'powerPoints': return signed(change.delta, 0) + ' power points';
+        case 'privateArmy': return 'Private army ' + signed(change.delta, 0);
+        case 'regime': return change.delta > 0 ? 'Victory may bring ' + regimeLabel(change.key) + ' to ' + displayName(world, change.countryId) : null;
+        case 'bannedCorporation': return where + world.corporations[change.key].name + ' is banned';
+        case 'bannedNonState': return where + world.nonStateActors[change.key].name + ' is banned';
+        default: return OTHER_CHANGE_TEXTS[change.kind] || null;
+    }
+}
+
+window.previewAction = function (actionId, targetId, element) {
+    if (!world) return;
+    const option = listAvailableActions(world, world.player.id).find(function (candidate) { return candidate.action.id === actionId && String(candidate.targetId) === String(targetId); });
+    if (!option) return;
+    const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
+    let lines = [];
+    try {
+        lines = expectedChangesOf(world, world.player.id, option.action, option.targetId).map(describeExpectedChange).filter(Boolean);
+    } catch (error) { lines = []; }
+    const preview = document.getElementById('action-preview');
+    preview.innerHTML = '<div class="pv-title">' + escapeHtml(option.action.label) + '</div><div class="pv-desc">' + escapeHtml(option.action.description) + '</div>'
+        + '<div class="pv-line">Cost <b>' + option.cost + ' PP</b> of ' + Math.floor(player().powerPoints) + (chance < 1 ? ' · success chance <b>' + percent(chance) + '</b>' : ' · certain') + '</div>'
+        + (isFavouredByDoctrine(option.action) ? '<div class="pv-line"><span class="act-star">★</span>favoured by your doctrine</div>' : '')
+        + (lines.length ? '<div class="pv-head">IF IT SUCCEEDS</div>' + lines.slice(0, 9).map(function (line) { return '<div class="pv-line">' + escapeHtml(line) + '</div>'; }).join('') : '');
+    preview.classList.remove('off');
+    const box = element.getBoundingClientRect();
+    const left = box.left > 330 ? box.left - 312 : box.right + 12;
+    preview.style.left = Math.max(8, left) + 'px';
+    preview.style.top = Math.max(60, Math.min(window.innerHeight - preview.offsetHeight - 60, box.top - 20)) + 'px';
+};
+window.hidePreview = function () { document.getElementById('action-preview').classList.add('off'); };
+
+function changeLinesHtml(changes, maximumLines, lineClass) {
+    const sorted = changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, maximumLines);
+    const subjects = [];
+    for (const change of sorted) if (!subjects.includes(change.subject)) subjects.push(change.subject);
+    return subjects.map(function (subject) {
+        return '<div class="toast-subject">' + escapeHtml(subject) + '</div>' + sorted.filter(function (change) { return change.subject === subject; }).map(function (change) {
+            return '<div class="' + lineClass + ' tone-' + change.tone + '">' + escapeHtml(change.name + ' ' + change.text) + '</div>';
+        }).join('');
+    }).join('');
+}
+
+// A number in the HUD counts to its new value instead of jumping, and flashes in the colour of the change.
+function animateNumber(element, targetValue) {
+    const startValue = Number(element.dataset.shownValue === undefined ? targetValue : element.dataset.shownValue);
+    element.dataset.shownValue = targetValue;
+    if (startValue === targetValue) { element.textContent = targetValue; return; }
+    const startTime = performance.now();
+    const durationMilliseconds = 600;
+    element.classList.remove('num-up', 'num-down');
+    element.classList.add(targetValue > startValue ? 'num-up' : 'num-down');
+    function step(now) {
+        if (Number(element.dataset.shownValue) !== targetValue) return;
+        const fraction = Math.min(1, (now - startTime) / durationMilliseconds);
+        const eased = 1 - Math.pow(1 - fraction, 3);
+        element.textContent = Math.round(startValue + (targetValue - startValue) * eased);
+        if (fraction < 1) requestAnimationFrame(step);
+        else element.classList.remove('num-up', 'num-down');
+    }
+    requestAnimationFrame(step);
+}
+
+// A number that rises from an element and fades: the cost leaving the treasury, the reward arriving.
+function showFloatingNumber(anchorElement, text, toneClass) {
+    const box = anchorElement.getBoundingClientRect();
+    const floating = document.createElement('div');
+    floating.className = 'float-num ' + toneClass;
+    floating.textContent = text;
+    floating.style.left = (box.left + box.width / 2) + 'px';
+    floating.style.top = (box.bottom + 4) + 'px';
+    document.body.appendChild(floating);
+    setTimeout(function () { floating.remove(); }, 1500);
+}
+
+function pulseElement(elementId, pulseClass) {
+    const element = document.getElementById(elementId);
+    element.classList.remove(pulseClass);
+    void element.offsetWidth;
+    element.classList.add(pulseClass);
+}
+
+// A result card in the middle of the screen: it pops in, its lines arrive one after another, and it drifts away.
+function showToast(html, toastClass, lifetimeSeconds) {
+    const toast = document.createElement('div');
+    toast.className = 'toast ' + (toastClass || '');
+    toast.innerHTML = html;
+    const lines = toast.querySelectorAll('.toast-subject, .toast-line, .toast-obj');
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) lines[lineIndex].style.animationDelay = (150 + 70 * lineIndex) + 'ms';
+    function dismiss() {
+        if (toast.classList.contains('leaving')) return;
+        toast.classList.add('leaving');
+        setTimeout(function () { toast.remove(); }, 380);
+    }
+    toast.onclick = dismiss;
+    const container = document.getElementById('toasts');
+    container.appendChild(toast);
+    while (container.children.length > 2) container.firstChild.remove();
+    setTimeout(dismiss, 1000 * (lifetimeSeconds || 6));
+}
+
+function showMilestoneToasts(milestones) {
+    for (const milestone of milestones || []) {
+        showToast('<div class="toast-head"><span>★ MILESTONE — ' + escapeHtml(milestone.doctrineName) + '</span><span class="toast-cost tone-good">' + escapeHtml(milestone.rewardText) + '</span></div>'
+            + '<div class="toast-line">' + escapeHtml(milestone.label) + '</div>', 'gold', 9);
+        playSound('milestone');
+        showFloatingNumber(document.getElementById('pp-val'), milestone.rewardText.split(',')[0], 'tone-good');
+        addMessage('★ MILESTONE: ' + milestone.label + ' (' + milestone.rewardText + ')', 'hi');
+    }
 }
 
 window.doAction = function (actionId, targetId) {
     if (!world || world.status !== 'running') return;
+    window.hidePreview();
     const result = performAction(world, world.player.id, actionId, targetId);
-    if (!result.ok) { addMessage(result.text, 'crit'); return; }
+    if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
     addMessage(result.text + ' (−' + result.cost + ' PP)', result.success ? 'hi' : 'crit');
+    playSound(result.success ? 'success' : 'fail');
+    showFloatingNumber(document.getElementById('pp-val'), '−' + result.cost + ' PP', 'tone-bad');
+    const progressChange = Math.round(1000 * (result.objectiveProgressAfter - result.objectiveProgressBefore)) / 10;
+    showToast('<div class="toast-head"><span>' + (result.success ? '✔ ' : '✘ ') + escapeHtml(result.label) + (result.success ? '' : ' — FAILED') + (result.chance < 1 ? ' <span class="act-chance">(' + percent(result.chance) + ' chance)</span>' : '')
+        + '</span><span class="toast-cost">−' + result.cost + ' PP</span></div>'
+        + (result.detail ? '<div class="toast-line tone-neutral">' + escapeHtml(result.detail) + '</div>' : '')
+        + (result.changes.length ? changeLinesHtml(result.changes, 9, 'toast-line') : '<div class="toast-line tone-neutral">No visible change.</div>')
+        + (Math.abs(progressChange) >= 0.1 ? '<div class="toast-obj">Objective ' + signed(progressChange, 1) + ' pts → ' + percent(result.objectiveProgressAfter) + '</div>' : ''),
+        result.success ? '' : 'fail');
+    if (Math.abs(progressChange) >= 0.1) pulseElement('panel-objective', progressChange > 0 ? 'pulse-good' : 'pulse-bad');
+    showMilestoneToasts(result.milestones);
     if (world.status !== 'running') showEnding();
+    checkRaceRanking();
+    showNewHeadlines();
     syncWarArcs();
     refreshAll();
 };
 
 // ═══════════════════════════════════════════
-//  COUNTRY PANEL
+//  YOUR ACTIONS PANEL AND COUNTRY PANEL
 // ═══════════════════════════════════════════
+// Questions the world puts to the player: each with its answers, their price and what they do.
+function decisionsHtml() {
+    const decisions = world ? listDecisions(world) : [];
+    if (!decisions.length) return '';
+    return '<div class="rp-section rival">Decisions awaiting you — unanswered ones take their default when the season ends</div>'
+        + decisions.map(function (decision) {
+            return '<div class="rp-rival">' + escapeHtml(decision.title) + '</div><div class="rp-sub">' + escapeHtml(decision.text) + '</div>'
+                + decision.options.map(function (choice) {
+                    const isDefault = choice.id === decision.defaultOptionId;
+                    return '<div class="act-btn' + (choice.affordable ? '' : ' cant') + '"' + (choice.affordable ? ' onclick="answerDecision(' + decision.id + ',\'' + choice.id + '\')"' : '') + '>'
+                        + '<span><b>' + escapeHtml(choice.label) + '</b>' + (isDefault ? ' (default)' : '') + ' — ' + escapeHtml(choice.effect) + '</span>'
+                        + '<span class="act-cost">' + (choice.cost ? choice.cost + ' PP' : 'free') + '</span></div>';
+                }).join('');
+        }).join('');
+}
+
+function renderDecisions() {
+    const reportSlot = document.getElementById('report-decisions');
+    if (reportSlot) reportSlot.innerHTML = decisionsHtml();
+}
+
+window.answerDecision = function (decisionId, optionId) {
+    if (!world || world.status !== 'running') return;
+    const result = resolveDecision(world, decisionId, optionId);
+    if (!result.ok) { addMessage(result.text, 'crit'); return; }
+    addMessage(result.label.toUpperCase() + ': ' + result.text, 'hi');
+    playSound('season');
+    renderDecisions();
+    refreshAll();
+    autosave();
+};
+
+function renderSelfPanel() {
+    const element = document.getElementById('panel-self');
+    const countryPanelOpen = !document.getElementById('panel-country').classList.contains('off');
+    if (!world || activeTab !== 'earth' || countryPanelOpen || selfPanelHidden) { element.classList.add('off'); return; }
+    element.classList.remove('off');
+    const ownOptions = listAvailableActions(world, world.player.id).filter(function (option) {
+        return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
+    });
+    let html = '<div class="p-head"><div class="p-name">YOUR ACTIONS</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
+        + decisionsHtml()
+        + '<div class="obj-status" style="margin-bottom:8px">Click a country on the globe to act on it. ★ = favoured by your doctrine.</div>'
+        + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+    // Locked actions of your own kind of government, with what would unlock them.
+    const locked = listLockedActions(world, world.player.id).filter(function (entry) {
+        return !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
+    });
+    if (locked.length) {
+        html += '<div class="act-hdr act-hdr-self">LOCKED</div>' + locked.map(function (entry) {
+            return '<div class="act-btn cant"' + termAttributes(playerType(), entry.action.id) + '><span>' + escapeHtml(entry.action.label) + ' — needs ' + escapeHtml(entry.reason) + '</span></div>';
+        }).join('');
+    }
+    element.innerHTML = html;
+}
+let selfPanelHidden = false;
+window.toggleSelfPanel = function () {
+    selfPanelHidden = !selfPanelHidden && !document.getElementById('panel-self').classList.contains('off');
+    if (!selfPanelHidden) window.closeCountryPanel();
+    renderSelfPanel();
+};
+
 function countryStatsHtml(country) {
     const rows = [
         ['Type', country.type + (country.bloc ? ' · bloc ' + displayName(world, country.bloc) : ' · independent')],
@@ -262,8 +999,8 @@ function countryStatsHtml(country) {
         ['AI adoption', percent(country.aiAdoption)],
         ['Unemployment', (100 * country.unemployment).toFixed(1) + '%'],
         ['Tradition', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + '/yr)'],
-        ['Legitimacy', Math.round(country.legitimacy)],
-        ['Unrest', Math.round(country.unrest) + ' · revolt ' + percent(revolutionProbability(country)) + '/yr'],
+        ['Legitimacy', isFoggedForPlayer(country) ? Math.round(reportedLegitimacyOf(country)) + ' (as reported)' : Math.round(country.legitimacy)],
+        ['Unrest', isFoggedForPlayer(country) ? Math.round(reportedUnrestOf(country)) + ' (as reported)' : Math.round(country.unrest) + ' · revolt ' + percent(revolutionProbability(country)) + '/yr'],
         ['AI policy', country.aiPolicy.toFixed(2)],
         ['Surveillance', Math.round(country.surveillance)],
         ['Military', Math.round(country.military)],
@@ -276,9 +1013,56 @@ function countryStatsHtml(country) {
     return html;
 }
 
+// A ruler who governs by fear is told what he wants to hear about his own country.
+function isFoggedForPlayer(country) {
+    return Boolean(world) && world.player.id === country.id && informationFogOf(country) >= 0.05;
+}
+
+// The interest groups of the player's autocracy.
+function factionsHtml() {
+    const factions = playerType() === 'state' ? factionsOf(world, player()) : null;
+    if (!factions) return '';
+    let html = '<div class="dom-section-title">THE FACTIONS — they keep ' + percent(factionSkimOf(world, player())) + ' of your income; every action feeds one of them</div><div class="dom-stats">';
+    for (const factionId of FACTION_IDS) {
+        const faction = factions[factionId];
+        const dangerous = faction.strength > 60 && faction.loyalty < 40;
+        html += statHtml(FACTION_NAMES[factionId].toUpperCase(), 'strength ' + Math.round(faction.strength) + ' · loyalty ' + Math.round(faction.loyalty), dangerous ? 'dom-neg' : '',
+            'A faction above strength 60 with loyalty under 40 moves against you. Purge it, or share the spoils.');
+    }
+    const fog = informationFogOf(player());
+    if (fog >= 0.05) html += statHtml('RELIABILITY OF YOUR REPORTS', percent(1 - fog), fog > 0.25 ? 'dom-neg' : '', 'Surveillance and repression make officials flatter: reported unrest is lower, reported legitimacy higher, than the truth.');
+    return html + '</div>';
+}
+
+// What ties this country to the player: client status, dependence, corporate influence, followers.
+function relationStatsHtml(country) {
+    const rows = [];
+    const playerId = world.player.id;
+    if (country.patron) rows.push(['Patron', displayName(world, country.patron)]);
+    if (isAutocracy(country)) rows.push(['Regime fragility', percent(regimeFragility(country))]);
+    rows.push(['Democracy support', percent(country.politics.democracy)]);
+    if (playerType() === 'state' && country.id !== playerId) {
+        const dependenceOnPlayer = (country.dependence || {})[playerId] || 0;
+        if (dependenceOnPlayer > 0) rows.push(['Dependence on you', Math.round(dependenceOnPlayer) + ' / 100']);
+        if (sphereMembersOf(world, playerId).some(function (member) { return member.id === country.id; })) rows.push(['In your sphere', 'yes']);
+    }
+    if (playerType() === 'corporation') {
+        rows.push(['Your market share', (player().shares[country.id] || 0).toFixed(1) + '%']);
+        rows.push(['Your influence', Math.round(corporateInfluenceIn(player(), country.id)) + ' / ' + CAPTURE_INFLUENCE + (corporateInfluenceIn(player(), country.id) >= CAPTURE_INFLUENCE ? ' — CAPTURED' : '')]);
+    }
+    if (country.stateCreed) rows.push(['State creed', world.nonStateActors[country.stateCreed].name]);
+    if (country.lowProfile) rows.push(['Low profile', 'growing quietly']);
+    if (playerType() === 'nsa') {
+        rows.push(['Your followers', (100 * (country.followers[playerId] || 0)).toFixed(1) + '%' + (player().bannedIn[country.id] ? ' (banned)' : '') + (player().sanctuary === country.id ? ' · SANCTUARY' : '')]);
+        if (crisisWindowFactor(world, country.id) > 1) rows.push(['Crisis window', 'your actions ×' + crisisWindowFactor(world, country.id).toFixed(1)]);
+    }
+    return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + row[1] + '</span></div>'; }).join('');
+}
+
 function onCountryClick(countryId, rawName) {
     selectedCountryId = countryId;
     document.getElementById('panel-country').classList.remove('off');
+    document.getElementById('panel-self').classList.add('off');
     if (!countryId || !world) {
         document.getElementById('cn-name').textContent = rawName || '?';
         document.getElementById('cn-regime').textContent = '';
@@ -294,12 +1078,11 @@ function refreshCountryPanel() {
     const country = world.countries[selectedCountryId];
     document.getElementById('cn-name').textContent = country.flag + ' ' + country.name;
     const regimePill = document.getElementById('cn-regime');
-    regimePill.textContent = regimeLabel(country.regime);
+    regimePill.textContent = rulerLabelOf(country);
     regimePill.className = 'regime-pill rp-' + regimeClass(country.regime);
-    document.getElementById('cn-stats').innerHTML = countryStatsHtml(country);
+    document.getElementById('cn-stats').innerHTML = countryStatsHtml(country) + relationStatsHtml(country);
 
     const isOwnCountry = selectedCountryId === world.player.id;
-    const targetOptions = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
     let html = '';
     if (isOwnCountry) {
         const ownOptions = listAvailableActions(world, world.player.id).filter(function (option) {
@@ -307,18 +1090,9 @@ function refreshCountryPanel() {
         });
         html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
     } else {
-        if (targetOptions.length) html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>' + targetOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
-        const selfOptions = listAvailableActions(world, world.player.id).filter(function (option) { return option.action.targets === 'self'; });
-        if (selfOptions.length) html += '<div class="act-hdr act-hdr-self">YOUR ACTIONS</div>' + selfOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
-    }
-    // Locked actions of your own kind of government, with what would unlock them.
-    const locked = listLockedActions(world, world.player.id).filter(function (entry) {
-        return !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
-    });
-    if (locked.length) {
-        html += '<div class="act-hdr act-hdr-self">LOCKED</div>' + locked.map(function (entry) {
-            return '<div class="act-btn cant" title="' + escapeHtml(entry.action.description) + '"><span>' + escapeHtml(entry.action.label) + ' — needs ' + escapeHtml(entry.reason) + '</span></div>';
-        }).join('');
+        const targetOptions = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
+        html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
+            + (targetOptions.length ? targetOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '<div class="stat-na">Nothing you can do here right now.</div>');
     }
     document.getElementById('cn-actions').innerHTML = html;
 }
@@ -327,34 +1101,76 @@ window.closeCountryPanel = function () {
     document.getElementById('panel-country').classList.add('off');
     setGlobeClick(0);
     selectedCountryId = null;
+    window.hidePreview();
+    renderSelfPanel();
 };
 
 // ═══════════════════════════════════════════
-//  END TURN
+//  END OF SEASON: THE REPORT
 // ═══════════════════════════════════════════
+// How each quantity an event can change is named to the player, the unit it is counted in, and whether more of it hurts.
+const EFFECT_QUANTITIES = {
+    gdp: { label: 'Economy (GDP)', unit: '', scale: 1 },
+    legitimacy: { label: 'Legitimacy', unit: ' points', scale: 1 },
+    unrest: { label: 'Unrest', unit: ' points', scale: 1, harmful: true },
+    tradition: { label: 'Tradition', unit: ' points', scale: 1 },
+    infrastructure: { label: 'Infrastructure', unit: ' points', scale: 1 },
+    surveillance: { label: 'Surveillance', unit: ' points', scale: 1, harmful: true },
+    military: { label: 'Military strength', unit: ' points', scale: 1 },
+    unemployment: { label: 'Unemployment', unit: ' percentage points', scale: 100, harmful: true },
+    inequality: { label: 'Inequality', unit: ' percentage points', scale: 100, harmful: true },
+    literacy: { label: 'Literacy', unit: ' percentage points', scale: 100 },
+    aiAdoption: { label: 'AI adoption', unit: ' percentage points', scale: 100 },
+    internetOpenness: { label: 'Internet openness', unit: ' percentage points', scale: 100 },
+    welfare: { label: 'Welfare', unit: ' percentage points', scale: 100 },
+    aiPolicy: { label: 'AI policy (higher = freer)', unit: '', scale: 1, digits: 2 },
+    marketShare: { label: 'Market share', unit: ' percentage points', scale: 100 },
+    powerPoints: { label: 'Power points', unit: ' PP', scale: 1 },
+    followersEverywhere: { label: 'Followers in every country', unit: ' percentage points', scale: 100 },
+    globalTension: { label: 'World tension', unit: ' points', scale: 1, harmful: true },
+    aiRisk: { label: 'World AI risk', unit: ' points', scale: 1, harmful: true },
+    agiProgress: { label: 'Progress to AGI', unit: ' points', scale: 1 },
+};
+const EFFECT_SPECIALS = { revolution: 'A revolution may break out', coup: 'The army may attempt a coup', election: 'A snap election is held', tech_leak: 'A technology leaks to rivals', market_crash: 'Global market crash', terminal: 'The world as it was ends' };
+const EFFECT_TARGETS = { all_countries: ' in every country', present_corporations: ' for corporations present there', bloc: ' across its bloc' };
+
 function describeEffect(effect) {
-    const amount = typeof effect.add === 'number' ? effect.add : (effect.multiply - 1);
-    const sign = amount >= 0 ? '▲' : '▼';
-    if (effect.special) return { positive: false, text: { revolution: 'Revolution threatens', coup: 'The generals stir', election: 'Snap election', tech_leak: 'Technology leaks', market_crash: 'Global market crash', terminal: 'The world as it was ends' }[effect.special] };
-    if (effect.world) return { positive: amount < 0, text: sign + ' world ' + effect.world + ' ' + signed(amount) };
-    if (effect.politics) return { positive: amount >= 0, text: sign + ' ' + (effect.politics === 'ruling' ? 'ruling ideology' : effect.politics) + ' support ' + signed(100 * amount) + '%' };
-    if (effect.followers) return { positive: amount >= 0, text: sign + ' ' + effect.followers + ' followers ' + signed(100 * amount, 1) + '%' };
-    const scale = ['aiAdoption', 'unemployment', 'inequality', 'internetOpenness', 'welfare', 'literacy'].includes(effect.param) ? 100 : 1;
-    const unit = scale === 100 ? '%' : '';
-    const harmful = ['unemployment', 'inequality', 'unrest'].includes(effect.param);
-    return { positive: harmful ? amount < 0 : amount >= 0, text: sign + ' ' + effect.param + ' ' + signed(scale * amount, scale === 100 ? 1 : 0) + unit + (typeof effect.multiply === 'number' ? ' (×' + effect.multiply + ')' : '') };
+    if (effect.special) return { positive: false, text: EFFECT_SPECIALS[effect.special] };
+    const isMultiplied = typeof effect.multiply === 'number';
+    const amount = isMultiplied ? effect.multiply - 1 : effect.add;
+    const arrow = amount >= 0 ? '▲' : '▼';
+    const where = EFFECT_TARGETS[effect.target] || '';
+    if (effect.politics) {
+        const ideology = effect.politics === 'ruling' ? 'the ruling ideology' : effect.politics;
+        return { positive: amount >= 0, text: arrow + ' Support for ' + ideology + ' ' + signed(100 * amount, 1) + ' percentage points' + where };
+    }
+    if (effect.followers) {
+        const movement = world && world.actors && world.actors[effect.followers] ? displayName(world, effect.followers) : effect.followers.replace('_', '-') + ' movements';
+        return { positive: amount >= 0, text: arrow + ' ' + movement + ' followers ' + signed(100 * amount, 1) + ' percentage points' + where };
+    }
+    const quantityId = effect.world || effect.param;
+    const quantity = EFFECT_QUANTITIES[quantityId] || { label: quantityId, unit: '', scale: 1 };
+    const isGood = quantity.harmful ? amount < 0 : amount >= 0;
+    if (isMultiplied) return { positive: isGood, text: arrow + ' ' + quantity.label + ' ' + signed(100 * amount, 1) + '%' + where };
+    return { positive: isGood, text: arrow + ' ' + quantity.label + ' ' + signed(quantity.scale * amount, quantity.digits === undefined ? (quantity.scale === 100 ? 1 : 0) : quantity.digits) + quantity.unit + where };
 }
 
-function showPopup(category, title, body, effectLines) {
-    document.getElementById('pu-cat').textContent = category;
-    document.getElementById('pu-title').textContent = title;
-    document.getElementById('pu-body').textContent = body;
-    document.getElementById('pu-fx').innerHTML = (effectLines || []).map(function (line) {
-        return '<div class="' + (line.positive ? 'fx-pos' : 'fx-neg') + '">' + escapeHtml(line.text) + '</div>';
-    }).join('');
-    document.getElementById('popup').classList.remove('off');
+// The effects of an event as one line of numbers.
+function eventEffectsText(gameEvent) {
+    return gameEvent.effects.map(describeEffect).filter(function (line) { return line && line.text; }).map(function (line) { return line.text; }).join(' · ');
 }
-window.closePopup = function () { document.getElementById('popup').classList.add('off'); };
+
+// What an event is and what it did: its description, then its numbers. Empty for news that is not an event.
+// The compact form, for the running log, puts the numbers first and keeps only the first sentence of the description.
+function eventExplanationHtml(entry, isCompact) {
+    const gameEvent = entry.kind === 'event' ? EVENT_BY_ID[entry.eventId] : null;
+    if (!gameEvent) return '';
+    if (isCompact) {
+        const firstSentence = gameEvent.desc.split(/(?<=[.!?])\s/)[0];
+        return '<div class="rp-sub tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div><div class="rp-sub">' + escapeHtml(firstSentence) + '</div>';
+    }
+    return '<div class="rp-sub">' + escapeHtml(gameEvent.desc) + '</div><div class="rp-sub tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>';
+}
 
 function touchesPlayer(entry) {
     const actor = player();
@@ -362,44 +1178,150 @@ function touchesPlayer(entry) {
         || (actor.home && entry.targetId === actor.home);
 }
 
+function reportLine(text, lineClass) { return '<div class="rp-line' + (lineClass ? ' ' + lineClass : '') + '">' + escapeHtml(text) + '</div>'; }
+
+function headlineHtml(headline) {
+    const gameEvent = EVENT_BY_ID[headline.eventId];
+    const flavor = gameEvent.flavor && gameEvent.flavor[flavorKeyForPlayer()];
+    const where = headline.targetId === 'world' ? 'THE WORLD' : displayName(world, headline.targetId).toUpperCase();
+    return '<div class="art-wide art-event">' + eventArtSvg(gameEvent) + '</div>'
+        + '<div class="rp-cat">' + escapeHtml(gameEvent.category) + ' · ' + escapeHtml(where) + '</div>'
+        + '<div class="rp-title">' + escapeHtml(gameEvent.name) + '</div>'
+        + '<div class="rp-text">' + escapeHtml(gameEvent.desc) + '</div>'
+        + (flavor ? '<div class="rp-quote">' + escapeHtml(flavor) + '</div>' : '')
+        + (gameEvent.basis ? '<div class="rp-basis"><b>GROUNDED IN</b> — ' + escapeHtml(gameEvent.basis) + '</div>' : '')
+        + '<div class="rp-grid">' + gameEvent.effects.map(describeEffect).filter(function (line) { return line && line.text; }).map(function (line) {
+            return '<div class="rp-line ' + (line.positive ? 'tone-good' : 'tone-bad') + '">' + escapeHtml(line.text) + '</div>';
+        }).join('') + '</div>';
+}
+
+function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
+    const playerId = world.player.id;
+    const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
+    const news = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind !== 'action' && entry.kind !== 'tech'; });
+    const events = news.filter(function (entry) { return entry.kind === 'event' && EVENT_BY_ID[entry.eventId]; });
+    const playerEvents = events.filter(touchesPlayer).sort(function (first, second) { return second.importance - first.importance; });
+    const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2; });
+    const headline = playerEvents[0] || worldEvents[0] || null;
+
+    let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div>';
+    html += headline ? headlineHtml(headline) : '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>';
+
+    html += '<div id="report-decisions"></div>';
+    html += '<div class="rp-section">What changed for you</div>';
+    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, 16);
+    html += changes.length ? '<div class="rp-grid">' + changes.map(function (change) {
+        return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>';
+    }).join('') + '</div>' : reportLine('Nothing you would notice.');
+
+    html += '<div class="rp-section">Power</div><div class="rp-grid">';
+    html += reportLine('Base income +' + Math.round(report.income.gross) + ' PP');
+    if (report.income.tribute) html += reportLine((playerType() === 'corporation' ? 'Rent from captured governments +' : 'Tribute from client states +') + Math.round(report.income.tribute) + ' PP', 'tone-good');
+    if (report.income.bonus) html += reportLine('Doctrine milestones +' + Math.round(report.income.bonus) + ' PP', 'tone-good');
+    if (report.income.standingCost) html += reportLine('Standing policies −' + Math.round(report.income.standingCost) + ' PP', 'tone-bad');
+    html += reportLine('Received +' + Math.round(report.income.net) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
+    for (const techId of newTechIds) html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
+    if (!player().research.techId) html += reportLine('⚠ No research project — open the TECH TREE.', 'crit');
+    html += '</div>';
+
+    for (const milestone of report.milestones) html += reportLine('★ MILESTONE — ' + milestone.label + ' (' + milestone.rewardText + ')', 'gold');
+
+    const doneToPlayer = world.log.filter(function (entry) {
+        return entry.turn >= startTurn && entry.kind === 'action' && entry.actorId !== playerId && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
+    });
+    const rivalIds = rivalsOf(world, playerId);
+    const rivalMoves = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind === 'action' && rivalIds.includes(entry.actorId); });
+    if (rivalMoves.length) {
+        html += '<div class="rp-section rival">Your rivals moved</div>';
+        for (const standing of rivalStandings()) {
+            const moves = rivalMoves.filter(function (entry) { return entry.actorId === standing.id; });
+            if (!moves.length) continue;
+            const changePoints = Math.round(100 * standing.progressChange);
+            html += '<div class="rp-rival">' + escapeHtml(standing.name) + ' — ' + escapeHtml(standing.title) + ' ' + percent(standing.progress)
+                + (changePoints ? ' (' + signed(changePoints, 0) + ' pts)' : '') + '</div>';
+            for (const entry of moves.slice(0, 5)) {
+                const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
+                html += '<div class="rp-line term' + (isAimedAtPlayer ? ' crit' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
+                    + (isAimedAtPlayer ? '⚠ AGAINST YOU — ' : '') + escapeHtml(entry.text) + '</div>';
+                if (entry.changeLines && entry.changeLines.length) html += '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>';
+            }
+        }
+    }
+    const doneByOthers = doneToPlayer.filter(function (entry) { return !rivalIds.includes(entry.actorId); });
+    if (doneByOthers.length) {
+        html += '<div class="rp-section">Done to you by others</div>';
+        for (const entry of doneByOthers.slice(-7)) {
+            html += '<div class="rp-line crit term"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>' + escapeHtml(entry.text) + '</div>';
+            if (entry.changeLines && entry.changeLines.length) html += '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>';
+        }
+    }
+
+    const otherNews = news.filter(function (entry) { return entry !== headline && (entry.importance >= 3 || (entry.importance >= 2 && (touchesPlayer(entry) || entry.kind !== 'event'))); });
+    const alsoEvents = playerEvents.concat(worldEvents).filter(function (entry) { return entry !== headline && !otherNews.includes(entry); }).slice(0, 4);
+    if (otherNews.length || alsoEvents.length) {
+        html += '<div class="rp-section">The world</div>';
+        for (const entry of otherNews.concat(alsoEvents).slice(0, 10)) html += reportLine(entry.text, entry.importance >= 3 ? 'crit' : '') + eventExplanationHtml(entry);
+    }
+
+    const progressChange = Math.round(1000 * (report.objectiveProgressAfter - report.objectiveProgressBefore)) / 10;
+    const evaluation = evaluateObjective(world, playerId);
+    html += '<div class="rp-section">Objective — ' + escapeHtml(evaluation.title) + ' · ' + percent(evaluation.progress)
+        + (Math.abs(progressChange) >= 0.1 ? ' (' + signed(progressChange, 1) + ' pts this season)' : '') + '</div>' + conditionsHtml(evaluation);
+    return html;
+}
+
 window.endTurn = function () {
     if (!world || world.status !== 'running') return;
-    if (!document.getElementById('popup').classList.contains('off')) return;
+    // A season report is still waiting behind the technology box: show it before anything else happens.
+    if (afterSpeechBox) { window.hideSpeechBox(); return; }
+    if (!document.getElementById('report').classList.contains('off')) return;
+    window.hidePreview();
     const startTurn = world.turn;
+    const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
+    rememberRivalProgress();
     advanceWorld(world, gameData);
     syncWarArcs();
 
-    for (const techId of player().techs) {
-        if (!techsBefore.has(techId)) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
-    }
+    const newTechIds = player().techs.filter(function (techId) { return !techsBefore.has(techId); });
+    for (const techId of newTechIds) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
     const news = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind !== 'action' && entry.kind !== 'tech'; });
     for (const entry of news) {
-        if (entry.importance >= 3 || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi');
+        // The start and the end of any war is always told: a war that only vanished from the map would be a riddle.
+        if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true));
     }
-    // What others did to you this season.
-    const hostileActions = world.log.filter(function (entry) {
-        return entry.turn >= startTurn && entry.kind === 'action' && entry.actorId !== world.player.id && entry.targetId === world.player.id;
-    });
-    for (const entry of hostileActions.slice(-6)) addMessage(entry.text, 'crit');
-    const income = incomeOf(world, world.player.id);
-    addMessage(seasonLabel(world) + ': +' + Math.round(income.net) + ' PP income.' + (player().research.techId ? '' : ' ⚠ No research project — open the TECH TREE.'), player().research.techId ? '' : 'crit');
-
-    if (world.status !== 'running') { refreshAll(); showEnding(); return; }
-
-    // The most important event that touched you this season becomes the headline.
-    const playerEvents = news.filter(function (entry) { return entry.kind === 'event' && touchesPlayer(entry); });
-    playerEvents.sort(function (first, second) { return second.importance - first.importance; });
-    if (playerEvents.length) {
-        const headline = playerEvents[0];
-        const gameEvent = EVENT_BY_ID[headline.eventId];
-        const flavor = gameEvent.flavor && gameEvent.flavor[flavorKeyForPlayer()];
-        const others = playerEvents.length > 1 ? '\n\nAlso this season: ' + playerEvents.slice(1, 4).map(function (entry) { return entry.text.replace(/^\[[A-Z]+\] /, ''); }).join(' · ') : '';
-        showPopup(gameEvent.category.toUpperCase() + ' · ' + SEASON_NAMES[headline.season || 0] + ' ' + headline.year, gameEvent.name, gameEvent.desc + (flavor ? '\n\n"' + flavor + '"' : '') + others,
-            gameEvent.effects.map(describeEffect));
-    }
+    lastReportHtml = buildReportHtml(startTurn, resolvedSeason, newTechIds);
     refreshAll();
+    autosave();
+    // The sound of the season: war and regime change first, otherwise the category of the headline event.
+    const loudest = news.filter(function (entry) { return entry.importance >= 2; }).sort(function (first, second) { return second.importance - first.importance; })[0];
+    if (loudest && loudest.kind === 'war') playSound('war');
+    else if (loudest && loudest.kind === 'regime') playSound('regime');
+    else if (loudest && loudest.kind === 'event') playEventSound(loudest.category);
+    else playSound('season');
+    const incomeReceived = world.turnReport ? Math.round(world.turnReport.income.net) : 0;
+    if (incomeReceived) showFloatingNumber(document.getElementById('pp-val'), '+' + incomeReceived + ' PP', 'tone-good');
+    if (world.status !== 'running') { showEnding(); return; }
+    // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
+    function presentSeason() { window.reopenReport(); checkRaceRanking(); showNewHeadlines(); }
+    if (newTechIds.length && isSpeechBoxOpen()) {
+        afterSpeechBox = presentSeason;
+        const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
+        if (dismissButton) dismissButton.textContent = 'SEASON REPORT →';
+    } else {
+        presentSeason();
+    }
 };
+
+window.reopenReport = function () {
+    if (!lastReportHtml) return;
+    document.getElementById('report-body').innerHTML = lastReportHtml;
+    renderDecisions();
+    document.getElementById('report-body').scrollTop = 0;
+    document.getElementById('report-foot').textContent = world ? 'NOW: ' + seasonLabel(world).toUpperCase() : '';
+    document.getElementById('report').classList.remove('off');
+};
+window.closeReport = function () { document.getElementById('report').classList.add('off'); };
 
 function scoreRating(score) {
     if (score > 1) return 'TRIUMPH';
@@ -409,57 +1331,204 @@ function scoreRating(score) {
     return 'DEFEATED';
 }
 
+// ═══════════════════════════════════════════
+//  ENDING
+// ═══════════════════════════════════════════
 function showEnding() {
-    const score = computeScore(world, world.player.id).score;
-    let title;
+    const outcome = judgeOutcome(world);
+    const terminal = world.ending && ENDINGS[world.ending] ? ENDINGS[world.ending] : null;
+    let artKey = 'time';
+    let worldTitle;
     let body;
-    if (world.ending && ENDINGS[world.ending]) {
-        title = ENDINGS[world.ending].title;
-        body = ENDINGS[world.ending].body;
+    if (terminal) {
+        artKey = world.ending;
+        worldTitle = terminal.title;
+        body = terminal.body;
+    } else if (world.endReason === 'victory') {
+        artKey = 'victory';
+        worldTitle = outcome.evaluation.title.toUpperCase();
+        body = outcome.evaluation.summary;
+    } else if (world.endReason === 'rival_victory') {
+        const winner = getActor(world, world.rivalWinner);
+        const winnerEvaluation = evaluateObjective(world, world.rivalWinner);
+        artKey = 'defeat';
+        worldTitle = 'OUTRUN BY ' + winner.name.toUpperCase();
+        body = winner.name + ' completed ' + winnerEvaluation.title + ' first. ' + winnerEvaluation.summary;
+    } else if (world.endReason === 'machine_takeover') {
+        artKey = 'silicon_ascendancy';
+        worldTitle = 'SET ASIDE';
+        body = displayName(world, world.player.id) + ' is governed by ' + rulerLabelOf(player()) + '. ' + MACHINE_DISPOSITIONS[player().machineRule.disposition].description;
+    } else if (world.endReason === 'machine_dominion') {
+        const shares = machineSharesOf(world);
+        artKey = 'silicon_ascendancy';
+        worldTitle = world.ending === 'dominion_guardian' ? 'THE GARDEN' : world.ending === 'dominion_sovereign' ? 'THE LAST DAY' : 'THE SILENCE';
+        body = 'Machine governments hold ' + percent(shares.total) + ' of the world economy: Guardians ' + percent(shares.guardian) + ', Sovereigns ' + percent(shares.sovereign) + ', Recluses ' + percent(shares.recluse)
+            + '. ' + machineStatesOf(world).length + ' states are no longer governed by people. The human age is over.';
     } else if (world.endReason === 'ousted') {
-        title = 'YOUR GOVERNMENT HAS FALLEN';
+        artKey = 'defeat';
+        worldTitle = 'YOUR GOVERNMENT HAS FALLEN';
         body = 'The people, the generals or the machines decided they no longer needed you. ' + displayName(world, world.player.id) + ' is now ruled by ' + regimeLabel(player().regime) + ' ideology.';
+    } else if (world.endReason === 'dispersed') {
+        artKey = 'defeat';
+        worldTitle = 'SCATTERED';
+        body = outcome.reason;
     } else {
         const regimeCounts = {};
         for (const country of listCountries(world)) regimeCounts[country.regime] = (regimeCounts[country.regime] || 0) + 1;
         const history = world.stats.history[world.stats.history.length - 1];
-        title = 'THE AGE OF TRANSITION ENDS';
+        worldTitle = 'THE AGE OF TRANSITION ENDS';
         body = 'The year ' + world.year + ' arrives. ' + Object.keys(regimeCounts).map(function (regime) { return regimeCounts[regime] + ' ' + regimeLabel(regime).toLowerCase(); }).join(', ')
             + ' states remain. AI runs ' + percent(history.meanAiAdoption) + ' of the world economy; ' + percent(history.meanUnemployment) + ' are without work. '
             + world.stats.regimeChanges.length + ' regimes fell along the way.';
     }
-    showPopup('— SIMULATION END —', title, body + '\n\nYour standing: ' + scoreRating(score) + ' (score ' + score.toFixed(2) + ')', []);
+    const milestones = evaluateMilestones(world, world.player.id);
+    document.getElementById('ending-body').innerHTML = '<div class="art-wide art-ending">' + endingArtSvg(artKey) + '</div>'
+        + '<div class="end-verdict ' + outcome.verdict + '">' + escapeHtml(outcome.title) + '</div>'
+        + '<div class="end-world">' + escapeHtml(worldTitle) + ' · ' + world.year + '</div>'
+        + '<div class="rp-text">' + escapeHtml(body) + '</div><div class="rp-quote">' + escapeHtml(outcome.reason) + '</div>'
+        + '<div class="rp-section">Your own objective at the end — ' + escapeHtml(outcome.evaluation.title) + ' — ' + percent(outcome.evaluation.progress) + '</div>' + conditionsHtml(outcome.evaluation)
+        + (milestones.length ? '<div class="rp-section">Doctrine — ' + escapeHtml(doctrineOf(world, world.player.id).name) + '</div>' + milestones.map(function (milestone) {
+            return reportLine((milestone.achieved ? '★ ' : '· ') + milestone.label, milestone.achieved ? 'gold' : '');
+        }).join('') : '')
+        + '<div style="margin-top:26px;display:flex;gap:14px"><button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
+        + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+    window.closeReport();
+    showScreen('ending');
+    playSound(outcome.verdict === 'victory' || outcome.verdict === 'major' ? 'victory' : 'defeat');
+    playEndingMusic();
 }
 
 // ═══════════════════════════════════════════
 //  TABS
 // ═══════════════════════════════════════════
+const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-domestic', 'board-ledger', 'board-chronicle', 'board-actionlog'];
 window.showTab = function (tab) {
     activeTab = tab;
+    // The globe's own controls and title show only over the globe.
+    document.getElementById('hud').classList.toggle('in-board', tab !== 'earth');
+    window.hidePreview();
     document.querySelectorAll('.tab-btn').forEach(function (button) { button.classList.remove('active'); });
     const button = document.getElementById('tb-' + tab);
     if (button) button.classList.add('active');
-    for (const boardId of ['tech-overlay', 'board-domestic', 'board-ledger', 'board-actionlog']) document.getElementById(boardId).classList.add('off');
+    for (const boardId of BOARD_IDS) document.getElementById(boardId).classList.add('off');
     if (tab === 'tech') {
         document.getElementById('tech-overlay').classList.remove('off');
         tcInit();
         if (world) tcSetPolity(polityKeyOf(playerType(), player().regime));
         tcFitView();
-    } else if (tab === 'domestic') {
-        document.getElementById('board-domestic').classList.remove('off');
-        renderDomestic();
-    } else if (tab === 'ledger') {
-        document.getElementById('board-ledger').classList.remove('off');
-        renderLedger();
-    } else if (tab === 'actionlog') {
-        document.getElementById('board-actionlog').classList.remove('off');
-        renderActionLog();
-    } else {
+    } else if (tab === 'earth') {
         stopSpeech();
         clearTcSelection();
+    } else {
+        document.getElementById('board-' + tab).classList.remove('off');
     }
+    if (world) refreshAll();
+    else if (tab !== 'earth' && tab !== 'tech') document.getElementById('board-' + tab).querySelector('.brd-body').innerHTML = '<p class="dom-empty">Start the simulation first.</p>';
 };
 window.toggleTech = function () { showTab(activeTab === 'tech' ? 'earth' : 'tech'); };
+
+// ═══════════════════════════════════════════
+//  STRATEGY BOARD
+// ═══════════════════════════════════════════
+function reachHtml() {
+    const playerId = world.player.id;
+    const actor = player();
+    let html = '<div class="dom-section-title">YOUR REACH</div><div class="dom-stats">';
+    if (playerType() === 'state') {
+        const members = sphereMembersOf(world, playerId).filter(function (member) { return member.id !== playerId; });
+        const clients = clientStatesOf(world, playerId);
+        html += statHtml('SPHERE (share of world economy)', (100 * sphereShareOf(world, playerId)).toFixed(1) + '%', '', 'Yourself, the members of your bloc and your client states')
+            + statHtml('BLOC AND CLIENTS', members.map(function (member) { return member.flag; }).join(' ') || '—')
+            + statHtml('CLIENT STATES (pay tribute)', clients.map(function (client) { return client.flag + ' ' + client.name; }).join(', ') || 'none')
+            + statHtml('WARS WON', actor.warsWon || 0);
+        if (actor.type === 'minor') {
+            const standing = blocStandingOf(world, playerId);
+            html += statHtml('STANDING IN YOUR BLOC', 'rank ' + standing.rank + ' of ' + standing.groupSize, '', 'Weight = military + 3% of GDP, yours and your clients’')
+                + statHtml('CONTRIBUTION TO THE CAUSE', Math.round(actor.contribution || 0) + ' points')
+                + statHtml('LOW PROFILE', actor.lowProfile ? 'yes — the economy compounds faster' : 'no', '', 'Two years without war, sanctions or hostile acts')
+                + (actor.chokepoint ? statHtml('CHOKEPOINT INDUSTRIES', actor.chokepoint) : '');
+        }
+        const courted = listCountries(world).filter(function (country) { return country.patron !== playerId && ((country.dependence || {})[playerId] || 0) > 0; })
+            .sort(function (first, second) { return second.dependence[playerId] - first.dependence[playerId]; }).slice(0, 6);
+        for (const country of courted) html += statHtml(escapeHtml(country.flag + ' ' + country.name.toUpperCase()) + ' — DEPENDENCE', Math.round(country.dependence[playerId]) + ' / 100');
+    } else if (playerType() === 'corporation') {
+        html += statHtml('FOOTPRINT (share of world economy)', (100 * footprintShareOf(world, actor)).toFixed(1) + '%')
+            + statHtml('CAPTURED GOVERNMENTS (share of world economy)', (100 * capturedGdpShareOf(world, actor)).toFixed(1) + '%')
+            + statHtml('CAPTURED (pay rent)', capturedCountriesOf(world, actor).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
+        const influenced = Object.keys(actor.influence || {}).filter(function (countryId) { return actor.influence[countryId] >= 1 && actor.influence[countryId] < CAPTURE_INFLUENCE; })
+            .sort(function (first, second) { return actor.influence[second] - actor.influence[first]; }).slice(0, 8);
+        for (const countryId of influenced) html += statHtml(escapeHtml(displayName(world, countryId).toUpperCase()) + ' — INFLUENCE', Math.round(actor.influence[countryId]) + ' / ' + CAPTURE_INFLUENCE);
+    } else {
+        html += statHtml('FOLLOWERS (share of humanity)', (100 * followerShareOfWorld(world, playerId)).toFixed(2) + '%')
+            + statHtml('STRONGHOLDS (over 15%)', listCountries(world).filter(function (country) { return (country.followers[playerId] || 0) > 0.15; }).map(function (country) { return country.flag; }).join(' ') || 'none')
+            + statHtml('BANNED IN', Object.keys(actor.bannedIn).map(function (countryId) { return world.countries[countryId].flag; }).join(' ') || 'nowhere')
+            + statHtml('SANCTUARY', actor.sanctuary ? displayName(world, actor.sanctuary) : 'none')
+            + statHtml('STATES THAT HOLD YOUR CREED', creedStatesOf(world, playerId).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
+        if (playerId === 'mars') {
+            const stage = MARS_PROGRAM[actor.programStage || 0];
+            html += statHtml('MARS PROGRAM', 'stage ' + (actor.programStage || 0) + ' of ' + MARS_PROGRAM.length)
+                + (stage ? statHtml('NEXT: ' + escapeHtml(stage.name.toUpperCase()), stage.cost + ' PP · ' + (100 * stage.followerShare).toFixed(1) + '% followers · ' + stage.techCount + ' techs · AGI ' + stage.agiProgress) : '');
+        }
+    }
+    return html + '</div>' + factionsHtml();
+}
+
+window.switchDoctrine = function (doctrineId) {
+    const result = chooseDoctrine(world, world.player.id, doctrineId);
+    addMessage(result.text + (result.cost ? ' (−' + result.cost + ' PP)' : ''), result.ok ? 'hi' : 'crit');
+    refreshAll();
+};
+
+function renderStrategy() {
+    const element = document.getElementById('strategy-body');
+    const playerId = world.player.id;
+    const actor = player();
+    const evaluation = evaluateObjective(world, playerId);
+    const permission = canChangeDoctrine(world, playerId);
+    let html = '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
+        + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>';
+    html += '<div class="strat-hint">' + escapeHtml(evaluation.hint || '') + '</div>';
+    html += '<div class="strat-cols"><div><div class="dom-section-title">VICTORY CONDITIONS</div>' + conditionsHtml(evaluation) + milestonesHtml() + '</div><div>' + reachHtml();
+    const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
+    html += '<div class="dom-section-title">TURNING POINTS — chance per year (each remakes the world once; none ends the game)</div><div class="dom-stats">' + outlook.map(function (entry) {
+        return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
+    }).join('') + '</div></div></div>';
+    html += '<div class="dom-section-title">DOCTRINES — ' + (permission.allowed ? 'changing course costs ' + permission.cost + ' PP' : escapeHtml(permission.reason)) + '</div><div class="doc-grid">'
+        + doctrinesForActor(world, playerId).map(function (doctrine) {
+            const isCurrent = actor.doctrine === doctrine.id;
+            const footer = isCurrent ? '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>'
+                : permission.allowed ? '<div style="margin-top:10px"><button class="hud-btn" onclick="switchDoctrine(\'' + doctrine.id + '\')">ADOPT (' + permission.cost + ' PP)</button></div>' : '';
+            return doctrineCardHtml(doctrine, playerType(), isCurrent ? 'sel locked' : 'locked', '', footer);
+        }).join('') + '</div>';
+    element.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════
+//  CHRONICLE: the history as it unfolded
+// ═══════════════════════════════════════════
+function renderChronicle() {
+    const element = document.getElementById('chronicle-body');
+    const kindLabels = { event: 'EVENT', regime: 'REGIME', war: 'WAR', diplomacy: 'DIPLOMACY', ending: 'END', milestone: 'MILESTONE', doctrine: 'DOCTRINE' };
+    const entries = world.log.filter(function (entry) {
+        if (!kindLabels[entry.kind]) return false;
+        if (entry.kind === 'event') return entry.importance >= 2 || touchesPlayer(entry);
+        return entry.importance >= 2 || entry.actorId === world.player.id;
+    });
+    let html = '<div class="dom-hdr"><div><div class="dom-name">THE CHRONICLE</div><span class="dom-faction">The history of the transition as it has unfolded in this world, ' + entries.length + ' entries. Yours are highlighted.</span></div></div>';
+    let currentYear = null;
+    for (let index = entries.length - 1; index >= 0; index--) {
+        const entry = entries[index];
+        if (entry.year !== currentYear) { currentYear = entry.year; html += '<div class="chron-year">' + currentYear + '</div>'; }
+        const gameEvent = entry.kind === 'event' ? EVENT_BY_ID[entry.eventId] : null;
+        const withArt = gameEvent && (gameEvent.scope === 'world' || gameEvent.category === 'terminal' || touchesPlayer(entry)) && entries.length - index <= 60;
+        html += '<div class="chron-item">' + (withArt ? '<div class="art-wide art-thumb">' + eventArtSvg(gameEvent) + '</div>' : '')
+            + '<div class="chron-kind">' + (gameEvent ? escapeHtml(gameEvent.category) : kindLabels[entry.kind]) + '<br>' + SEASON_NAMES[entry.season || 0] + '</div>'
+            + '<div><div class="chron-text' + (touchesPlayer(entry) && entry.targetId !== 'world' ? ' you' : '') + '">' + escapeHtml(entry.text.replace(/^\[[A-Z]+\] /, '')) + '</div>'
+            + (gameEvent ? '<div class="chron-desc">' + escapeHtml(gameEvent.desc) + (gameEvent.basis ? ' <span class="tone-neutral">Grounded in: ' + escapeHtml(gameEvent.basis) + '</span>' : '') + '</div><div class="chron-desc tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>' : '')
+            + '</div></div>';
+    }
+    element.innerHTML = html + (entries.length ? '' : '<div class="empty-state">Nothing has happened yet. End a season.</div>');
+}
 
 // ═══════════════════════════════════════════
 //  DOMESTIC BOARD
@@ -501,7 +1570,9 @@ function powerSectionHtml() {
         : 'none — open the TECH TREE';
     return '<div class="dom-section-title">POWER</div><div class="dom-stats">'
         + statHtml('POWER POINTS', Math.floor(actor.powerPoints))
-        + statHtml('INCOME / SEASON', '+' + Math.round(income.gross), 'dom-pos')
+        + statHtml('INCOME / SEASON', '+' + Math.round(income.net), 'dom-pos', 'Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
+        + (income.tribute ? statHtml(playerType() === 'corporation' ? 'RENT FROM CAPTURED GOVERNMENTS' : 'TRIBUTE FROM CLIENTS', '+' + Math.round(income.tribute), 'dom-pos') : '')
+        + (income.bonus ? statHtml('DOCTRINE MILESTONES', '+' + Math.round(income.bonus), 'dom-pos') : '')
         + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
         + statHtml('RESEARCH', escapeHtml(project), '', '+' + Math.round(researchOutputOf(world, world.player.id)) + ' research points per season')
         + statHtml('TECHNOLOGIES', actor.techs.length)
@@ -573,7 +1644,7 @@ function renderDomestic() {
     if (actorType === 'corporation') html += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
     if (actorType === 'nsa') html += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
     html += '</div></div>';
-    html += powerSectionHtml() + scoreSectionHtml();
+    html += powerSectionHtml() + factionsHtml() + scoreSectionHtml();
     if (actorType === 'state') html += countrySectionsHtml(actor, world.player.ideology);
     if (actorType === 'corporation') {
         const markets = Object.keys(actor.shares).filter(function (countryId) { return actor.shares[countryId] >= 0.3; })
@@ -627,12 +1698,12 @@ window.showLedgerTab = function (subTab) {
             const isYou = country.id === world.player.id;
             return '<tr class="' + (isYou ? 'ldg-you ' : '') + 'ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + country.id + '\')">'
                 + '<td>' + country.flag + '</td><td>' + country.name + (isYou ? ' <span class="ldg-you-tag">▶ YOU</span>' : '') + '</td>'
-                + '<td><span class="regime-pill rp-' + regimeClass(country.regime) + '">' + regimeLabel(country.regime) + '</span></td>'
+                + '<td><span class="regime-pill rp-' + rulerClassOf(country) + '">' + escapeHtml(rulerLabelOf(country)) + '</span></td>'
                 + '<td class="ldg-num">' + Math.round(country.gdp).toLocaleString() + '</td><td class="ldg-num">' + percent(country.aiAdoption) + '</td>'
                 + '<td class="ldg-num">' + (100 * country.unemployment).toFixed(1) + '%</td><td class="ldg-num">' + Math.round(country.tradition) + '</td>'
                 + '<td class="ldg-num">' + Math.round(country.legitimacy) + '</td><td class="ldg-num">' + Math.round(country.unrest) + '</td>'
                 + '<td class="ldg-num">' + country.aiPolicy.toFixed(2) + '</td><td class="ldg-num">' + Math.round(country.surveillance) + '</td>'
-                + '<td class="ldg-dim">' + (country.bloc ? country.bloc : '—') + '</td></tr>';
+                + '<td class="ldg-dim">' + (country.bloc ? country.bloc : '—') + (country.patron ? ' · client of ' + country.patron : '') + '</td></tr>';
         }).join('');
         element.innerHTML = '<table class="ldg-table"><thead><tr><th></th><th>NATION</th><th>REGIME</th><th>GDP $B</th><th>AI</th><th>UNEMP.</th><th>TRADITION</th><th>LEGIT.</th><th>UNREST</th><th>AI POLICY</th><th>SURVEIL.</th><th>BLOC</th></tr></thead><tbody>' + rows + '</tbody></table>';
     } else if (subTab === 'corps') {
@@ -682,7 +1753,7 @@ function renderLedgerDetail() {
             .sort(function (first, second) { return second.shares[country.id] - first.shares[country.id]; });
         element.innerHTML = back + '<div class="ldg-det-layout"><div class="ldg-det-main">'
             + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + country.flag + '</span><div><div class="ldg-det-name">' + country.name + '</div>'
-            + '<span class="regime-pill rp-' + regimeClass(country.regime) + '">' + regimeLabel(country.regime) + '</span></div></div>'
+            + '<span class="regime-pill rp-' + rulerClassOf(country) + '">' + escapeHtml(rulerLabelOf(country)) + '</span></div></div>'
             + countrySectionsHtml(country, country.regime)
             + '<div class="ldg-det-section">CORPORATIONS OPERATING HERE</div><table class="ldg-table"><tbody>'
             + corporations.map(function (corporation) { return '<tr><td>' + corporation.icon + '</td><td>' + corporation.name + (corporation.bannedIn[country.id] ? ' (banned)' : '') + '</td><td class="ldg-num">' + corporation.shares[country.id].toFixed(1) + '%</td></tr>'; }).join('')
@@ -714,7 +1785,7 @@ function renderLedgerDetail() {
 function renderActionLog() {
     const element = document.getElementById('actionlog-body');
     if (!world) { element.innerHTML = '<div class="empty-state">Start the simulation first.</div>'; return; }
-    const kindLabels = { action: 'ACTION', event: 'EVENT', regime: 'REGIME', war: 'WAR', tech: 'TECH', diplomacy: 'DIPLOMACY', ending: 'END', info: 'INFO' };
+    const kindLabels = { action: 'ACTION', event: 'EVENT', regime: 'REGIME', war: 'WAR', tech: 'TECH', diplomacy: 'DIPLOMACY', ending: 'END', info: 'INFO', milestone: 'MILESTONE', doctrine: 'DOCTRINE' };
     const earliestTurn = Math.max(1, world.turn - 5);
     let html = '';
     for (let turn = world.turn; turn >= earliestTurn; turn--) {
@@ -726,7 +1797,7 @@ function renderActionLog() {
         html += '<div class="dom-section-title">' + SEASON_NAMES[firstEntry.season || 0] + ' ' + firstEntry.year + '</div><table class="ldg-table"><tbody>';
         html += entries.map(function (entry) {
             const isYours = entry.actorId === world.player.id || entry.targetId === world.player.id;
-            return '<tr class="' + (isYours ? 'ldg-you' : '') + '" title="' + escapeHtml(entry.desc || '') + '"><td class="ldg-dim">' + (kindLabels[entry.kind] || entry.kind) + '</td><td>' + escapeHtml(entry.text) + '</td></tr>';
+            return '<tr class="' + (isYours ? 'ldg-you' : '') + '"' + (entry.kind === 'action' && entry.actionId ? termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) : '') + '><td class="ldg-dim">' + (kindLabels[entry.kind] || entry.kind) + '</td><td>' + escapeHtml(entry.text) + (entry.changeLines && entry.changeLines.length ? '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>' : '') + eventExplanationHtml(entry) + '</td></tr>';
         }).join('');
         html += '</tbody></table>';
     }
@@ -736,8 +1807,254 @@ function renderActionLog() {
 // ═══════════════════════════════════════════
 //  GLOBE
 // ═══════════════════════════════════════════
+// Where each movement began or keeps its seat: [latitude, longitude].
+const MOVEMENT_ORIGINS = {
+    catholic: [41.90, 12.45],    // the Vatican
+    islamic: [21.42, 39.83],     // Mecca
+    buddhist: [24.70, 84.99],    // Bodh Gaya
+    opensoc: [40.71, -74.01],    // New York
+    mars: [25.99, -97.16],       // the launch site in south Texas
+    green: [59.33, 18.07],       // Stockholm
+    wagner: [59.94, 30.31],      // Saint Petersburg
+    alqaeda: [34.0, 70.5],       // the Afghan–Pakistani border
+};
+
+// The game opens looking at the player's own ground: the country, the headquarters, or the place a movement comes from.
+function focusGlobeOnPlayer() {
+    if (!world) return;
+    const actorType = playerType();
+    if (actorType === 'state') focusGlobeOnCountry(world.player.id);
+    else if (actorType === 'corporation') focusGlobeOnCountry(player().home);
+    else if (MOVEMENT_ORIGINS[world.player.id]) focusGlobeOn(MOVEMENT_ORIGINS[world.player.id][0], MOVEMENT_ORIGINS[world.player.id][1]);
+}
+
+// ── Data views of the globe ──
+const IDEOLOGY_VIEW_COLORS = { democracy: [74, 158, 255], authoritarian: [255, 170, 60], totalitarian: [230, 60, 60], alib: [0, 212, 170] };
+const BLOC_VIEW_COLORS = { USA: [74, 158, 255], CHN: [230, 60, 60], IND: [255, 170, 60], EU: [240, 215, 90], RUS: [170, 120, 255] };
+const SPARE_VIEW_COLORS = [[0, 212, 170], [255, 120, 200], [150, 220, 90], [74, 158, 255], [255, 140, 60], [190, 140, 255], [240, 215, 90], [230, 60, 60], [255, 255, 255], [0, 120, 110], [150, 90, 40], [130, 150, 255]];
+const UNALIGNED_VIEW_COLOR = [120, 130, 140];
+const EMPTY_GRAIN_COLOR = [38, 44, 54];           // the part of a whole that no component holds
+const OTHER_CORPORATIONS_COLOR = [150, 150, 160];
+const ADOPTION_GRAIN_COLOR = [0, 200, 255];
+const LEGITIMACY_GRAIN_COLOR = [60, 200, 110];
+const DISCONTENT_GRAIN_COLOR = [225, 55, 55];
+const MACHINE_VIEW_COLORS = { guardian: [235, 235, 245], sovereign: [20, 20, 24], recluse: [110, 120, 135] };
+const STATE_OWNED_GRAIN_COLOR = [150, 60, 170];
+const SMALL_BUSINESS_GRAIN_COLOR = [96, 122, 78];
+const CORPORATIONS_SHOWN_PER_COUNTRY = 5;
+const MAP_VIEWS = [
+    { id: 'natural', label: 'EARTH' },
+    { id: 'ideology', label: 'IDEOLOGY' },
+    { id: 'corporate', label: 'CORPORATE SHARES' },
+    { id: 'bloc', label: 'BLOCS' },
+    { id: 'adoption', label: 'AI ADOPTION' },
+    { id: 'legitimacy', label: 'LEGITIMACY' },
+];
+let activeMapView = 'natural';
+
+function cssColor(color) { return 'rgb(' + color[0] + ',' + color[1] + ',' + color[2] + ')'; }
+// Corporations that lead at least one national market, the one leading most countries first: only these need a colour.
+function leadingCorporationIds() {
+    const countriesLed = {};
+    for (const country of listCountries(world)) {
+        const market = largestCorporationIn(country.id);
+        if (market.largest) countriesLed[market.largest.corporation.id] = (countriesLed[market.largest.corporation.id] || 0) + 1;
+    }
+    return Object.keys(countriesLed).sort(function (first, second) { return countriesLed[second] - countriesLed[first]; });
+}
+function corporationViewColor(corporationId, leaderIds) {
+    return SPARE_VIEW_COLORS[Math.max(0, leaderIds.indexOf(corporationId)) % SPARE_VIEW_COLORS.length];
+}
+// The leader a country follows: its patron first, otherwise the head of its bloc; a leader follows itself.
+function blocLeaderOf(country) {
+    if (country.patron) return country.patron;
+    if (country.bloc) return country.bloc;
+    const leadsSomeone = listCountries(world).some(function (other) { return other.patron === country.id || other.bloc === country.id; });
+    return leadsSomeone ? country.id : null;
+}
+function blocViewColor(leaderId) {
+    if (!leaderId) return UNALIGNED_VIEW_COLOR;
+    if (BLOC_VIEW_COLORS[leaderId]) return BLOC_VIEW_COLORS[leaderId];
+    return SPARE_VIEW_COLORS[Object.keys(world.countries).indexOf(leaderId) % SPARE_VIEW_COLORS.length];
+}
+function largestCorporationIn(countryId) {
+    let largest = null;
+    let totalSharePercent = 0;
+    for (const corporation of Object.values(world.corporations)) {
+        const sharePercent = corporation.bannedIn[countryId] ? 0 : (corporation.shares[countryId] || 0);
+        totalSharePercent += sharePercent;
+        if (sharePercent > 0 && (!largest || sharePercent > largest.sharePercent)) largest = { corporation: corporation, sharePercent: sharePercent };
+    }
+    return { largest: largest, totalSharePercent: totalSharePercent };
+}
+
+// { components: [{ color: [red, green, blue], share }], text: what the hover label says } for one country in the active view.
+// The globe fills the country with grains; the share of grains of a colour is the share of that component.
+function mapViewOf(country) {
+    if (isMachineRuled(country) && (activeMapView === 'ideology' || activeMapView === 'bloc' || activeMapView === 'legitimacy')) {
+        return { components: [{ color: MACHINE_VIEW_COLORS[country.machineRule.disposition], share: 1 }], text: rulerLabelOf(country) };
+    }
+    if (activeMapView === 'ideology') {
+        const components = Object.keys(IDEOLOGY_VIEW_COLORS).map(function (ideology) { return { color: IDEOLOGY_VIEW_COLORS[ideology], share: country.politics[ideology] || 0 }; });
+        const text = Object.keys(IDEOLOGY_VIEW_COLORS).map(function (ideology) { return regimeLabel(ideology) + ' ' + percent(country.politics[ideology] || 0); }).join(' · ');
+        return { components: components, text: text };
+    }
+    if (activeMapView === 'corporate') {
+        const market = largestCorporationIn(country.id);
+        // The economy outside the corporations: state-owned enterprises, and small business for the rest.
+        const stateSharePercent = 100 * stateSectorOf(country);
+        const smallBusinessSharePercent = Math.max(0, 100 - market.totalSharePercent - stateSharePercent);
+        const ownershipText = 'state-owned ' + stateSharePercent.toFixed(0) + '% · small business ' + smallBusinessSharePercent.toFixed(0) + '%';
+        if (!market.largest) {
+            return { components: [{ color: STATE_OWNED_GRAIN_COLOR, share: stateSharePercent }, { color: SMALL_BUSINESS_GRAIN_COLOR, share: smallBusinessSharePercent }],
+                text: 'no corporation present · ' + ownershipText };
+        }
+        // One grain is one percent of the economy: the largest corporations each in their colour, the smaller ones together, the rest dark.
+        const leaderIds = leadingCorporationIds();
+        const present = Object.values(world.corporations).map(function (corporation) {
+            return { corporation: corporation, sharePercent: corporation.bannedIn[country.id] ? 0 : (corporation.shares[country.id] || 0) };
+        }).filter(function (entry) { return entry.sharePercent > 0; }).sort(function (first, second) { return second.sharePercent - first.sharePercent; });
+        const scale = Math.max(100, market.totalSharePercent + stateSharePercent);
+        const components = present.slice(0, CORPORATIONS_SHOWN_PER_COUNTRY).map(function (entry) {
+            return { color: leaderIds.includes(entry.corporation.id) ? corporationViewColor(entry.corporation.id, leaderIds) : OTHER_CORPORATIONS_COLOR, share: entry.sharePercent / scale };
+        });
+        const smallerSharePercent = present.slice(CORPORATIONS_SHOWN_PER_COUNTRY).reduce(function (sum, entry) { return sum + entry.sharePercent; }, 0);
+        if (smallerSharePercent > 0) components.push({ color: OTHER_CORPORATIONS_COLOR, share: smallerSharePercent / scale });
+        components.push({ color: STATE_OWNED_GRAIN_COLOR, share: stateSharePercent / scale });
+        if (smallBusinessSharePercent > 0) components.push({ color: SMALL_BUSINESS_GRAIN_COLOR, share: smallBusinessSharePercent / scale });
+        return { components: components,
+            text: market.largest.corporation.name + ' leads with ' + market.largest.sharePercent.toFixed(1) + '% · all corporations ' + market.totalSharePercent.toFixed(1) + '% · ' + ownershipText };
+    }
+    if (activeMapView === 'bloc') {
+        const leaderId = blocLeaderOf(country);
+        const isLeader = leaderId === country.id;
+        const text = !leaderId ? 'non-aligned' : isLeader ? 'leads its own bloc' : (country.patron ? 'client of ' : 'in the bloc of ') + displayName(world, leaderId);
+        // A client or bloc member shows how far it leans on its leader: dependence as grains of the leader's colour.
+        const dependenceShare = !leaderId ? 0 : isLeader ? 1 : Math.max(0.5, Math.min(1, ((country.dependence || {})[leaderId] || 0) / 100));
+        const components = leaderId ? [{ color: blocViewColor(leaderId), share: dependenceShare }] : [];
+        if (dependenceShare < 1) components.push({ color: UNALIGNED_VIEW_COLOR, share: 1 - dependenceShare });
+        return { components: components, text: text + (leaderId && !isLeader ? ' · ' + percent(dependenceShare) + ' of the grains' : '') };
+    }
+    if (activeMapView === 'adoption') {
+        return { components: [{ color: ADOPTION_GRAIN_COLOR, share: country.aiAdoption }, { color: EMPTY_GRAIN_COLOR, share: 1 - country.aiAdoption }], text: 'AI adoption ' + percent(country.aiAdoption) };
+    }
+    if (activeMapView === 'legitimacy') {
+        return { components: [{ color: LEGITIMACY_GRAIN_COLOR, share: country.legitimacy / 100 }, { color: DISCONTENT_GRAIN_COLOR, share: 1 - country.legitimacy / 100 }],
+            text: 'legitimacy ' + Math.round(country.legitimacy) + ' / 100' };
+    }
+    return null;
+}
+
+function swatchHtml(color, label) {
+    return '<span class="map-key"><span class="map-swatch" style="background:' + cssColor(color) + '"></span>' + escapeHtml(label) + '</span>';
+}
+function mapLegendHtml() {
+    if (activeMapView === 'ideology') {
+        return Object.keys(IDEOLOGY_VIEW_COLORS).map(function (ideology) { return swatchHtml(IDEOLOGY_VIEW_COLORS[ideology], regimeLabel(ideology)); }).join('')
+            + (machineStatesOf(world).length ? Object.keys(MACHINE_VIEW_COLORS).map(function (disposition) { return swatchHtml(MACHINE_VIEW_COLORS[disposition], 'Machine: ' + MACHINE_DISPOSITIONS[disposition].name); }).join('') : '')
+            + '<span class="map-note">each grain is a share of the population: count the colours to read a country\'s leanings</span>';
+    }
+    if (activeMapView === 'corporate') {
+        const leaderIds = leadingCorporationIds();
+        return leaderIds.map(function (corporationId) { return swatchHtml(corporationViewColor(corporationId, leaderIds), world.corporations[corporationId].name); }).join('')
+            + swatchHtml(OTHER_CORPORATIONS_COLOR, 'Smaller corporations') + swatchHtml(STATE_OWNED_GRAIN_COLOR, 'State-owned') + swatchHtml(SMALL_BUSINESS_GRAIN_COLOR, 'Small business')
+            + '<span class="map-note">each grain is a share of the national economy, coloured by who holds it</span>';
+    }
+    if (activeMapView === 'bloc') {
+        const leaderIds = [];
+        for (const country of listCountries(world)) { const leaderId = blocLeaderOf(country); if (leaderId && !leaderIds.includes(leaderId)) leaderIds.push(leaderId); }
+        return leaderIds.map(function (leaderId) { return swatchHtml(blocViewColor(leaderId), displayName(world, leaderId)); }).join('') + swatchHtml(UNALIGNED_VIEW_COLOR, 'Non-aligned')
+            + '<span class="map-note">a leader is all its own colour; a member shows grains of its leader\'s colour by how far it depends on it</span>';
+    }
+    if (activeMapView === 'adoption') {
+        return swatchHtml(ADOPTION_GRAIN_COLOR, 'Run with AI') + swatchHtml(EMPTY_GRAIN_COLOR, 'Not yet') + '<span class="map-note">each grain is a share of the national economy</span>';
+    }
+    if (activeMapView === 'legitimacy') {
+        return swatchHtml(LEGITIMACY_GRAIN_COLOR, 'Accepts the government') + swatchHtml(DISCONTENT_GRAIN_COLOR, 'Does not') + '<span class="map-note">each grain is a share of the people</span>';
+    }
+    return '';
+}
+
+function syncMapView() {
+    const container = document.getElementById('map-views');
+    if (!world) { container.innerHTML = ''; setCountryViewComponents(null); return; }
+    let componentsByCountryCode = null;
+    if (activeMapView !== 'natural') {
+        componentsByCountryCode = {};
+        for (const country of listCountries(world)) componentsByCountryCode[country.id] = mapViewOf(country).components;
+    }
+    setCountryViewComponents(componentsByCountryCode);
+    const legendHtml = mapLegendHtml();
+    container.innerHTML = (legendHtml ? '<div id="map-legend">' + legendHtml + '</div>' : '')
+        + '<div id="map-view-buttons">' + MAP_VIEWS.map(function (view) {
+            return '<button class="hud-btn map-view-btn' + (view.id === activeMapView ? ' on' : '') + '" onclick="setMapView(\'' + view.id + '\')">' + view.label + '</button>';
+        }).join('') + '</div>';
+}
+window.setMapView = function (viewId) { activeMapView = viewId; playSound('select'); syncMapView(); };
+
+// ── Headlines: the few events that change the shape of the world take over the screen for a moment ──
+const HEADLINE_SECONDS = 6;
+let headlineWorld = null;
+let headlineLogCount = 0;
+let headlineQueue = [];
+let headlineTimer = null;
+
+function headlineOf(entry) {
+    const separatorIndex = entry.text.indexOf(':');
+    const prefix = separatorIndex > 0 ? entry.text.slice(0, separatorIndex) : '';
+    const hasTitlePrefix = prefix && prefix === prefix.toUpperCase() && prefix.length <= 24;
+    const kindTitles = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT' };
+    const target = entry.targetId && world.countries[entry.targetId] ? world.countries[entry.targetId] : null;
+    return {
+        title: hasTitlePrefix ? prefix : (kindTitles[entry.kind] || 'NEWS'),
+        text: hasTitlePrefix ? entry.text.slice(separatorIndex + 1).trim() : entry.text,
+        flag: target ? target.flag : '',
+        tone: touchesPlayer(entry) ? 'mine' : '',
+        kind: entry.kind,
+        date: seasonLabel(world),
+    };
+}
+// Only what reshapes the world: wars, the fall or capture of a great power, a bloc dissolving, or anything of that weight done by or to the player.
+function isHeadlineWorthy(entry) {
+    if (entry.importance < 3 || entry.kind === 'ending' || entry.kind === 'action' || entry.kind === 'tech') return false;
+    if (entry.kind === 'war' || entry.kind === 'machine' || entry.kind === 'turning' || touchesPlayer(entry)) return true;
+    if (entry.text.indexOf('BLOC COLLAPSE') === 0 || entry.text.indexOf('THE WALL COMES DOWN') === 0) return true;
+    const target = world.countries[entry.targetId];
+    const actor = world.countries[entry.actorId];
+    return Boolean((target && target.type === 'major') || (actor && actor.type === 'major'));
+}
+function showNextHeadline() {
+    const element = document.getElementById('headline');
+    clearTimeout(headlineTimer);
+    const headline = headlineQueue.shift();
+    if (!headline) { element.className = 'off'; return; }
+    element.innerHTML = '<div class="headline-band"><div class="headline-date">' + escapeHtml(headline.date.toUpperCase()) + (headline.tone === 'mine' ? ' · THIS CONCERNS YOU' : '') + '</div>'
+        + '<div class="headline-title">' + escapeHtml(headline.title) + '</div>'
+        + '<div class="headline-text">' + escapeHtml(headline.text.charAt(0).toUpperCase() + headline.text.slice(1)) + '</div>'
+        + '<div class="headline-hint">' + (headlineQueue.length ? headlineQueue.length + ' more · ' : '') + 'click to continue</div></div>';
+    element.className = 'kind-' + headline.kind + ' ' + headline.tone;
+    void element.offsetWidth;   // restart the entry animation for the next headline
+    element.classList.add('on');
+    playSound(headline.kind === 'war' ? 'war' : headline.kind === 'regime' ? 'regime' : 'alarm');
+    headlineTimer = setTimeout(showNextHeadline, HEADLINE_SECONDS * 1000);
+}
+window.dismissHeadline = function () { showNextHeadline(); };
+function showNewHeadlines() {
+    if (!world) return;
+    if (headlineWorld !== world) { headlineWorld = world; headlineLogCount = world.log.length; return; }
+    const fresh = world.log.slice(headlineLogCount).filter(isHeadlineWorthy);
+    headlineLogCount = world.log.length;
+    if (!fresh.length) return;
+    const wasIdle = !headlineQueue.length && document.getElementById('headline').classList.contains('off');
+    headlineQueue = headlineQueue.concat(fresh.slice(0, 4).map(headlineOf));
+    if (wasIdle) showNextHeadline();
+}
+
 function syncWarArcs() {
     if (!world) return;
+    if (rankingWorld !== world) checkRaceRanking();
+    if (headlineWorld !== world) showNewHeadlines();
+    syncMapView();
     updateWarArcs(world.wars.map(function (war) {
         return {
             attacker: war.attacker, defender: war.defender,
@@ -748,8 +2065,118 @@ function syncWarArcs() {
     }));
 }
 
+// ── Test console (the ~ key): read and change anything in the running world ──
+const CHEAT_HELP = [
+    'Any JavaScript works. Names you can use:',
+    '  world, me (your actor), countries, corporations, movements, globals',
+    '  countries.CHN.legitimacy = 20        globals.aiRisk = 80        me.powerPoints = 999',
+    'Shortcuts:',
+    '  pp(500)            set your power points',
+    '  tech("fusion_pilot")   give yourself a technology;   alltech()   every technology',
+    '  turns(8)           play eight seasons without the reports',
+    '  agi(90)  risk(30)  tension(60)     world AGI progress, AI risk, global tension',
+    '  influence("USA", 60)   your corporation\'s influence in a country (60 = captured)',
+    '  followers("IND", 0.3)  your movement\'s share of a country',
+    '  rivals()           your rivals and how far each has come',
+    '  machine("JPN", "sovereign")   put a state under machine rule (guardian, sovereign or recluse)',
+    '  war("CHN", "TWN")   start a war',
+    '  win()  lose()      end the game now',
+    '  clear()            empty this console        Esc or ~ closes it',
+];
+let cheatHistory = [];
+let cheatHistoryIndex = 0;
+
+function cheatPrint(text, lineClass) {
+    const log = document.getElementById('cheat-log');
+    const line = document.createElement('div');
+    line.className = 'cheat-out ' + (lineClass || '');
+    line.textContent = text;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+}
+function cheatText(value) {
+    if (value === undefined) return 'done';
+    if (typeof value === 'string') return value;
+    let text;
+    try { text = JSON.stringify(value, function (key, inner) { return typeof inner === 'number' ? Math.round(inner * 1000) / 1000 : inner; }); } catch (error) { text = String(value); }
+    return text === undefined ? String(value) : text.length > 900 ? text.slice(0, 900) + ' …' : text;
+}
+function cheatHelpers() {
+    const actor = world ? player() : null;
+    return {
+        world: world, me: actor,
+        countries: world ? world.countries : {}, corporations: world ? world.corporations : {}, movements: world ? world.nonStateActors : {}, globals: world ? world.globals : {},
+        help: function () { return CHEAT_HELP.join('\n'); },
+        clear: function () { document.getElementById('cheat-log').innerHTML = ''; return ''; },
+        pp: function (amount) { actor.powerPoints = amount; return 'power points ' + amount; },
+        tech: function (techId) {
+            if (!TECH_BY_ID[techId]) return 'no such technology: ' + techId;
+            if (!actor.techs.includes(techId)) { actor.techs.push(techId); tcCompleteResearch(techId); }
+            return 'you hold ' + TECH_BY_ID[techId].name;
+        },
+        alltech: function () { for (const techId of Object.keys(TECH_BY_ID)) if (!actor.techs.includes(techId)) actor.techs.push(techId); return 'you hold ' + actor.techs.length + ' technologies'; },
+        turns: function (seasonCount) {
+            for (let season = 0; season < seasonCount && world.status === 'running'; season++) { window.endTurn(); window.hideSpeechBox(); window.closeReport(); headlineQueue = []; showNextHeadline(); }
+            return 'now ' + seasonLabel(world);
+        },
+        agi: function (level) { world.globals.agiProgress = level; return 'AGI progress ' + level; },
+        risk: function (level) { world.globals.aiRisk = level; return 'AI risk ' + level; },
+        tension: function (level) { world.globals.globalTension = level; return 'global tension ' + level; },
+        influence: function (countryId, level) { actor.influence = actor.influence || {}; actor.influence[countryId] = level; return 'influence in ' + countryId + ' ' + level; },
+        followers: function (countryId, share) { world.countries[countryId].followers[world.player.id] = share; return 'followers in ' + countryId + ' ' + share; },
+        machine: function (countryId, disposition) { establishMachineRule(world, countryId, disposition ? { disposition: disposition, name: 'Test' } : null, 'is handed to the machines by the console'); return countryId + ' is under machine rule'; },
+        war: function (attackerId, defenderId) { startWar(world, attackerId, defenderId); return 'war: ' + attackerId + ' attacks ' + defenderId; },
+        rivals: function () { return rivalStandings().map(function (standing) { return standing.name.trim() + ' — ' + standing.title + ' ' + percent(standing.progress); }).join('\n') || 'no rivals'; },
+        win: function () { world.status = 'ended'; world.endReason = 'victory'; showEnding(); return 'victory'; },
+        lose: function () { world.status = 'ended'; world.endReason = 'dispersed'; showEnding(); return 'defeat'; },
+    };
+}
+function runCheat(source) {
+    cheatPrint('> ' + source, 'cheat-in');
+    const helpers = cheatHelpers();
+    const names = Object.keys(helpers);
+    const values = names.map(function (name) { return helpers[name]; });
+    let result;
+    try {
+        let compiled;
+        try { compiled = new Function(names.join(','), '"use strict"; return (' + source + ');'); }
+        catch (syntaxError) { compiled = new Function(names.join(','), '"use strict"; ' + source); }
+        result = compiled.apply(null, values);
+        cheatPrint(cheatText(result), 'cheat-ok');
+    } catch (error) {
+        cheatPrint(String(error), 'cheat-bad');
+    }
+    if (world) { syncWarArcs(); refreshAll(); }
+}
+window.toggleConsole = function () {
+    const element = document.getElementById('cheat-console');
+    const isOpening = element.classList.contains('off');
+    element.classList.toggle('off', !isOpening);
+    if (isOpening) {
+        if (!document.getElementById('cheat-log').childElementCount) cheatPrint('Test console. Type help() and press Enter.', 'cheat-ok');
+        document.getElementById('cheat-input').focus();
+    }
+};
+document.getElementById('cheat-input').addEventListener('keydown', function (keyboardEvent) {
+    const input = keyboardEvent.target;
+    keyboardEvent.stopPropagation();
+    if (keyboardEvent.code === 'Backquote' || keyboardEvent.key === 'Escape') { keyboardEvent.preventDefault(); window.toggleConsole(); return; }
+    if (keyboardEvent.key === 'Enter' && input.value.trim()) {
+        cheatHistory.push(input.value);
+        cheatHistoryIndex = cheatHistory.length;
+        runCheat(input.value.trim());
+        input.value = '';
+    } else if (keyboardEvent.key === 'ArrowUp' && cheatHistoryIndex > 0) {
+        cheatHistoryIndex -= 1; input.value = cheatHistory[cheatHistoryIndex];
+    } else if (keyboardEvent.key === 'ArrowDown' && cheatHistoryIndex < cheatHistory.length) {
+        cheatHistoryIndex += 1; input.value = cheatHistory[cheatHistoryIndex] || '';
+    }
+});
+
 window.addEventListener('keydown', function (keyboardEvent) {
-    if (keyboardEvent.key === 'Escape') { stopSpeech(); if (activeTab !== 'earth') showTab('earth'); }
+    const isTyping = keyboardEvent.target && (keyboardEvent.target.tagName === 'INPUT' || keyboardEvent.target.tagName === 'TEXTAREA');
+    if (keyboardEvent.code === 'Backquote' && !isTyping) { keyboardEvent.preventDefault(); window.toggleConsole(); return; }
+    if (keyboardEvent.key === 'Escape') { if (isSpeechBoxOpen()) window.hideSpeechBox(); else stopSpeech(); if (activeTab !== 'earth') showTab('earth'); }
 });
 
 initGlobe({
@@ -763,7 +2190,9 @@ initGlobe({
     getCountryLabel: function (countryId, fallback) {
         if (!countryId) return fallback || '?';
         const country = world ? world.countries[countryId] : gameData.countries.find(function (candidate) { return candidate.id === countryId; });
-        return country ? country.flag + ' ' + country.name + ' · ' + regimeLabel(country.regime) : (fallback || '?');
+        if (!country) return fallback || '?';
+        const viewText = world && activeMapView !== 'natural' ? mapViewOf(country).text : world ? rulerLabelOf(country) : regimeLabel(country.regime);
+        return country.flag + ' ' + country.name + ' · ' + viewText;
     },
     resolveCountry: resolveGeoName,
 });

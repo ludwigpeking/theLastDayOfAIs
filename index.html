@@ -14,11 +14,21 @@
 <!-- INTRO -->
 <div id="screen-intro" class="screen off">
     <div class="box">
+        <div class="art-wide art-title" id="title-art"></div>
         <div class="game-title">THE LAST DAY OF AIs</div>
         <div class="game-sub">A Geopolitical Simulation of the AGI Transition</div>
         <div id="story-text"></div>
         <button class="btn" onclick="showScreen('role')">CHOOSE YOUR ROLE</button>
+        <button class="btn" onclick="openSaves()">LOAD GAME</button>
     </div>
+</div>
+
+<!-- Explanation of a term under the pointer -->
+<div id="term-tip" class="off"></div>
+
+<!-- SAVED GAMES -->
+<div id="screen-saves" class="screen off">
+    <div class="box" id="saves-body"></div>
 </div>
 
 <!-- ROLE SELECT -->
@@ -29,58 +39,75 @@
             <div class="role-card" id="rc-major" onclick="pickRole('major')">
                 <div class="ico">🏛️</div>
                 <h3>Major Power Leader</h3>
-                <p>Lead one of four great powers — USA, China, India, or EU — shaping the AGI race with a full action menu.</p>
+                <p>Lead the USA, China, India or the EU. A democracy fights for a cause it shares with every other democracy: most of humanity living free, and AI in human hands. An autocracy must build a sphere before its own factions eat it.</p>
                 <div class="tags"><span class="tag">War</span><span class="tag">Diplomacy</span><span class="tag">AI Policy</span><span class="tag">Sanctions</span></div>
             </div>
             <div class="role-card" id="rc-minor" onclick="pickRole('minor')">
                 <div class="ico">🏴</div>
                 <h3>Minor State Leader</h3>
-                <p>Navigate between great-power blocs. Your faction leader shapes your foreign policy — but loyalty can shift.</p>
-                <div class="tags"><span class="tag">Faction Play</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
+                <p>The weak win by leverage. Manoeuvre and secrecy work better for you against a giant than its size says. A small democracy wins as the ally the free world could not do without; a small autocracy by climbing to second place in someone else’s order.</p>
+                <div class="tags"><span class="tag">Survival</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
             </div>
             <div class="role-card" id="rc-tech" onclick="pickRole('tech')">
                 <div class="ico">💻</div>
                 <h3>Big Tech CEO</h3>
-                <p>Build a corporate empire rivaling sovereign states. Invest, influence, and field a private army if needed.</p>
-                <div class="tags"><span class="tag">Investment</span><span class="tag">AI Race</span><span class="tag">Private Army</span><span class="tag">Monopoly</span></div>
+                <p>Dominion: own an eighth of the world economy and capture the governments meant to regulate you.</p>
+                <div class="tags"><span class="tag">Markets</span><span class="tag">Lobbying</span><span class="tag">AI Race</span><span class="tag">Private Army</span></div>
             </div>
             <div class="role-card" id="rc-nsa" onclick="pickRole('nsa')">
                 <div class="ico">🕯️</div>
                 <h3>Non-State Actor</h3>
-                <p>Wield ideology as a weapon. Recruit followers, drift local politics, disrupt infrastructure from the shadows.</p>
+                <p>Eight movements, eight different victories — or convert the ruler of a great power. Find sanctuary, wait for the crisis, back the winner of a war.</p>
                 <div class="tags"><span class="tag">Ideology</span><span class="tag">Influence</span><span class="tag">Disruption</span></div>
             </div>
         </div>
         <div id="sub-select"></div>
-        <div style="text-align:center">
-            <button class="btn" id="btn-start" disabled onclick="startGame()">BEGIN SIMULATION</button>
+        <div class="brief" id="brief">
+            <div class="brief-body" id="brief-body"></div>
+            <div class="brief-foot">
+                <button class="btn" onclick="closeBrief()">← BACK</button>
+                <button class="btn btn-green" id="btn-start" disabled onclick="startGame()">BEGIN SIMULATION</button>
+            </div>
         </div>
     </div>
+</div>
+
+<!-- ENDING -->
+<div id="screen-ending" class="screen off">
+    <div class="box" id="ending-body"></div>
 </div>
 
 <!-- HUD -->
 <div id="hud" style="display:none">
     <div id="tab-bar">
         <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')">EARTH</button>
+        <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')">STRATEGY</button>
         <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')">TECH TREE</button>
         <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')">DOMESTIC</button>
         <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')">LEDGER</button>
+        <button class="tab-btn"        id="tb-chronicle" onclick="showTab('chronicle')">CHRONICLE</button>
         <button class="tab-btn"        id="tb-actionlog" onclick="showTab('actionlog')">ACTION LOG</button>
+        <!-- always in view, whatever the tab: research, AGI progress, power points -->
+        <div id="status-bar">
+            <button id="status-research" onclick="showTab('tech')"></button>
+            <div id="agi-wrap">
+                <div class="m-label"><span>AGI PROGRESS</span><span id="agi-pct">0%</span></div>
+                <div class="m-bar"><div class="m-fill" id="agi-fill" style="width:0%"></div></div>
+            </div>
+            <div id="hud-pp">
+                <div id="role-badge"></div>
+                <div class="pp-val" id="pp-val">100</div>
+                <div class="pp-lbl">POWER POINTS <span class="pp-income" id="pp-income"></span></div>
+            </div>
+        </div>
     </div>
     <div id="hud-top">
         <div>
             <div id="hud-title">THE LAST DAY OF AIs</div>
             <div id="hud-phase"></div>
         </div>
-        <div id="agi-wrap">
-            <div class="m-label"><span>AGI PROGRESS</span><span id="agi-pct">0%</span></div>
-            <div class="m-bar"><div class="m-fill" id="agi-fill" style="width:0%"></div></div>
-        </div>
-        <div id="hud-pp">
-            <div id="role-badge"></div>
-            <div class="pp-val" id="pp-val">100</div>
-            <div class="pp-lbl">POWER POINTS</div>
-        </div>
+        <!-- every war in the world, whichever way the globe is turned -->
+        <div id="war-strip"></div>
     </div>
 
     <div id="tech-overlay" class="off">
@@ -96,7 +123,7 @@
             <div id="tc-hdr-right">
                 <button class="tc-zbtn" id="tc-zi">+</button>
                 <button class="tc-zbtn" id="tc-zo">−</button>
-                <button class="tc-zbtn" id="tc-zr" style="font-size:9px">FIT</button>
+                <button class="tc-zbtn" id="tc-zr">FIT</button>
                 <button id="tc-close-btn" onclick="showTab('earth')">✕ EARTH</button>
             </div>
         </div>
@@ -106,46 +133,60 @@
         </div>
     </div>
 
+    <!-- objective and doctrine, always in view on the map -->
+    <div id="panel-objective"></div>
+
+    <!-- your own actions -->
+    <div id="panel-self" class="off"></div>
+
+    <!-- a country you clicked -->
     <div id="panel-country" class="off">
         <div class="p-head">
             <div class="p-name" id="cn-name">—</div>
-            <div id="cn-regime" class="regime-pill"></div>
+            <div><span id="cn-regime" class="regime-pill"></span><span class="panel-close" onclick="closeCountryPanel()">✕</span></div>
         </div>
         <div id="cn-stats"></div>
         <div id="cn-actions"></div>
     </div>
 
+    <div id="action-preview" class="off"></div>
+    <div id="toasts"></div>
+    <!-- what the voice is reading -->
+    <div id="speech-box" class="off"></div>
     <div id="event-log"></div>
+    <div id="map-views"></div>
+    <div id="headline" class="off" onclick="dismissHeadline()"></div>
+    <div id="cheat-console" class="off">
+        <div id="cheat-log"></div>
+        <div id="cheat-line"><span>&gt;</span><input id="cheat-input" type="text" autocomplete="off" spellcheck="false" placeholder="help()"></div>
+    </div>
     <div id="hover-label" class="off"></div>
 
     <div id="hud-bot">
-        <div id="turn-num">TURN 1</div>
+        <div id="hud-bot-left">
+            <div id="turn-num"><span id="turn-date"></span><span id="turn-count"></span></div>
+            <button class="hud-btn" onclick="toggleSelfPanel()">YOUR ACTIONS</button>
+            <button class="hud-btn" onclick="reopenReport()">LAST REPORT</button>
+            <button class="hud-btn" onclick="openSaves()">SAVE / LOAD</button>
+            <button class="hud-btn" id="btn-sound" onclick="toggleSound()" title="All sound on or off">♪ ON</button>
+            <button class="hud-btn" id="btn-music" onclick="cycleMusicMode()" title="Background music: album, synthesized, or off">♫ MUSIC</button>
+            <button class="hud-btn" id="btn-skip" onclick="skipMusicTrack()" title="Next track">⏭</button>
+        </div>
         <button id="btn-spin" class="spinning" onclick="toggleSpin()">⏸ STOP SPIN</button>
-        <button class="btn btn-green" onclick="endTurn()">END TURN →</button>
+        <button class="btn btn-green" onclick="endTurn()">END SEASON →</button>
     </div>
 
-    <div id="popup" class="off">
-        <div class="pu-cat" id="pu-cat"></div>
-        <div class="pu-title" id="pu-title"></div>
-        <div class="pu-body" id="pu-body"></div>
-        <div class="pu-fx" id="pu-fx"></div>
-        <button class="btn" onclick="closePopup()">ACKNOWLEDGE</button>
+    <!-- season report -->
+    <div id="report" class="off">
+        <div class="rp-body" id="report-body"></div>
+        <div class="rp-foot"><span class="rp-season" id="report-foot"></span><button class="btn" onclick="closeReport()">CONTINUE</button></div>
     </div>
 
-    <!-- DOMESTIC BOARD -->
-    <div id="board-domestic" class="board off">
-        <div class="brd-body" id="dom-body"></div>
-    </div>
-
-    <!-- LEDGER BOARD -->
-    <div id="board-ledger" class="board off">
-        <div class="brd-body" id="ledger-body"></div>
-    </div>
-
-    <!-- ACTION LOG BOARD -->
-    <div id="board-actionlog" class="board off">
-        <div class="brd-body" id="actionlog-body"></div>
-    </div>
+    <div id="board-strategy" class="board off"><div class="brd-body" id="strategy-body"></div></div>
+    <div id="board-domestic" class="board off"><div class="brd-body" id="dom-body"></div></div>
+    <div id="board-ledger" class="board off"><div class="brd-body" id="ledger-body"></div></div>
+    <div id="board-chronicle" class="board off"><div class="brd-body" id="chronicle-body"></div></div>
+    <div id="board-actionlog" class="board off"><div class="brd-body" id="actionlog-body"></div></div>
 </div>
 
 <div id="dbg"></div>

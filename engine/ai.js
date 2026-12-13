@@ -7,6 +7,18 @@ import { actorTypeOf, getActor, diminishedAddition } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { TECH_MECHANICS, TECH_BY_ID } from './techMechanics.js';
 import { availableTechsFor, researchCostForActor } from './research.js';
+import { isRivalOfPlayer, areFellowFreeStates } from './rivalry.js';
+import { evaluateObjective } from './victory.js';
+import { isHeldByTruce, HOSTILE_ACTION_IDS } from './decisions.js';
+
+// How much a rival cares about hurting the player, next to its own gain: more the closer the player is to winning.
+const RIVALRY_BASE_WEIGHT = 0.8;
+const RIVALRY_LEAD_WEIGHT = 2.2;
+// A rival of the player looks one move ahead: it tries its best few options on a copy of the world and prefers
+// the one that advances its own objective and sets the player's back.
+const RIVAL_LOOKAHEAD_OPTION_COUNT = 5;
+const RIVAL_OBJECTIVE_WEIGHT = 40;          // one point of objective progress is worth this many times the best option's utility, per unit
+const RIVAL_SPOILING_WEIGHT = 1.5;          // setting the player back counts this much against advancing oneself
 
 const NOISE_BY_PERSONALITY = { npc: 0.45, smart: 0.12, greedy: 0.0 };
 const MINIMUM_UTILITY = 0.015;
@@ -56,34 +68,52 @@ function valueOfSpecialChange(world, actorId, change) {
         }
         case 'repressionDebt': return actorType === 'state' && change.countryId === actorId ? -0.004 * change.delta : 0;
         case 'sanction': return 0;
+        case 'warSupport': return actorType === 'state' && world.countries[change.countryId] ? -0.12 * relationBetweenStates(world, actorId, change.countryId) : 0;
         case 'privateArmy': return actor.privateArmy > 0 ? 0.02 : 0.1;
+        case 'dependence': {
+            if (actorType !== 'state' || !world.countries[change.toId]) return 0;
+            const weights = STATE_VALUE_WEIGHTS[stateIdeologyOf(world, actorId)];
+            const size = Math.min(1.5, Math.sqrt(world.countries[change.toId].gdp / Math.max(1, actor.gdp)) + 0.3);
+            return 0.0012 * change.delta * (weights.bloc + 0.4) * size;
+        }
+        case 'influence': return change.key === actorId ? 0.0035 * change.delta : 0;
+        case 'allCorporationsShare': return 0.02;
+        case 'programStage': return 0.5;
+        case 'treaty': return 0.4 * change.delta;
+        case 'powerPoints': return change.actorId === actorId ? change.delta / 100 * 0.08 : 0;
         case 'leak': return 0.04;
         case 'allCountries': return 0.03;
         default: return 0;
     }
 }
 
+// The value of an option to its actor.
 export function estimateOptionValue(world, actorId, option) {
-    const actor = getActor(world, actorId);
+    return estimateOptionValueFor(world, actorId, actorId, option);
+}
+
+// The value, to the judging actor, of an option taken by the acting actor (a rival asks: what does my move cost the player?).
+export function estimateOptionValueFor(world, judgeId, actingId, option) {
+    const actingActor = getActor(world, actingId);
     let changes;
     try {
-        changes = option.action.changes(world, actor, option.targetId) || [];
+        changes = option.action.changes(world, actingActor, option.targetId) || [];
     } catch (error) {
         return -1;
     }
     let value = 0;
     for (const change of changes) {
         if (change.kind === 'param' && change.key !== 'gdp' && world.countries[change.countryId]) {
-            const saturation = actorTypeOf(world, actorId) === 'corporation' && change.countryId === option.targetId ? corporateSaturation(world, change.countryId) : 1;
+            const saturation = actorTypeOf(world, actingId) === 'corporation' && change.countryId === option.targetId ? corporateSaturation(world, change.countryId) : 1;
             const appliedDelta = diminishedAddition(world.countries[change.countryId], change.key, change.delta * saturation);
-            value += marginalValue(world, actorId, Object.assign({}, change, { delta: appliedDelta }));
+            value += marginalValue(world, judgeId, Object.assign({}, change, { delta: appliedDelta }));
         } else if (['param', 'politics', 'followers', 'world', 'share', 'bannedCorporation', 'bannedNonState'].includes(change.kind)) {
-            value += marginalValue(world, actorId, change);
+            value += marginalValue(world, judgeId, change);
         } else {
-            value += valueOfSpecialChange(world, actorId, change);
+            value += valueOfSpecialChange(world, judgeId, change);
         }
     }
-    const chance = option.action.successChance ? option.action.successChance(world, actor, option.targetId) : 1;
+    const chance = option.action.successChance ? option.action.successChance(world, actingActor, option.targetId) : 1;
     return chance * value - (1 - chance) * 0.01;
 }
 
@@ -95,12 +125,59 @@ function gaussianNoise(world) {
 
 function scoreOptions(world, actorId, noise) {
     const actor = getActor(world, actorId);
-    const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints; });
+    // A truce with the player holds the actor back from striking at the player.
+    const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints && !isHeldByTruce(world, actorId, option.action.id, option.targetId)
+            // A free state does not strike another free state.
+            && !(HOSTILE_ACTION_IDS.includes(option.action.id) && areFellowFreeStates(world, actorId, String(option.targetId)));
+    });
+    const isRival = isRivalOfPlayer(world, actorId);
+    const playerEvaluation = isRival ? evaluateObjective(world, world.player.id) : null;
+    const rivalryWeight = isRival ? RIVALRY_BASE_WEIGHT + RIVALRY_LEAD_WEIGHT * (playerEvaluation ? playerEvaluation.progress : 0) : 0;
     for (const option of options) {
-        const value = estimateOptionValue(world, actorId, option);
+        let value = estimateOptionValue(world, actorId, option);
+        if (isRival) {
+            const harmToPlayer = -estimateOptionValueFor(world, world.player.id, actorId, option);
+            if (harmToPlayer > 0) value += rivalryWeight * harmToPlayer;
+        }
         option.utility = value / option.cost * 100 * Math.exp(noise * gaussianNoise(world));
     }
     return options;
+}
+
+function worldCopyTextOf(world) {
+    const heldLog = world.log;
+    const heldActions = world.stats.actions;
+    const heldHistory = world.stats.history;
+    world.log = [];
+    world.stats.actions = [];
+    world.stats.history = [];
+    const text = JSON.stringify(world);
+    world.log = heldLog;
+    world.stats.actions = heldActions;
+    world.stats.history = heldHistory;
+    return text;
+}
+
+function chooseAsRival(world, actorId, options) {
+    const shortlist = options.filter(function (option) { return option.utility >= MINIMUM_UTILITY; })
+        .sort(function (first, second) { return second.utility - first.utility; }).slice(0, RIVAL_LOOKAHEAD_OPTION_COUNT);
+    if (shortlist.length < 2) return shortlist[0] || null;
+    const playerId = world.player.id;
+    const ownProgressBefore = evaluateObjective(world, actorId).progress;
+    const playerProgressBefore = evaluateObjective(world, playerId).progress;
+    const copyText = worldCopyTextOf(world);
+    const bestUtility = shortlist[0].utility;
+    let choice = null;
+    for (const option of shortlist) {
+        const copy = JSON.parse(copyText);
+        copy.randomState = (copy.randomState + 7919) >>> 0;   // the rival does not get to see the real dice
+        performAction(copy, actorId, option.action.id, option.targetId);
+        const ownGain = evaluateObjective(copy, actorId).progress - ownProgressBefore;
+        const playerLoss = playerProgressBefore - evaluateObjective(copy, playerId).progress;
+        option.rivalScore = option.utility / bestUtility + RIVAL_OBJECTIVE_WEIGHT * (ownGain + RIVAL_SPOILING_WEIGHT * playerLoss);
+        if (!choice || option.rivalScore > choice.rivalScore) choice = option;
+    }
+    return choice;
 }
 
 // Spends the actor's PP for this turn. Returns the list of performed actions.
@@ -123,9 +200,13 @@ export function playTurnForActor(world, actorId, personality) {
             if (style === 'greedy' && greedyActionId) {
                 candidates = options.filter(function (option) { return option.action.id === greedyActionId; });
             }
-            for (const option of candidates) {
-                if (option.utility < MINIMUM_UTILITY) continue;
-                if (!choice || option.utility > choice.utility) choice = option;
+            if (style === 'npc' && isRivalOfPlayer(world, actorId) && evaluateObjective(world, actorId)) {
+                choice = chooseAsRival(world, actorId, candidates);
+            } else {
+                for (const option of candidates) {
+                    if (option.utility < MINIMUM_UTILITY) continue;
+                    if (!choice || option.utility > choice.utility) choice = option;
+                }
             }
             if (!choice) break;
             if (style === 'greedy' && !greedyActionId) greedyActionId = choice.action.id;

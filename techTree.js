@@ -10,10 +10,13 @@ import { TECHS, NEW_TIER, NEW_COL } from './engine/techData.js';
 //   start(techId) → boolean, cancel(), drivenEvents(techId) → [{ name, probability }], mechanicsSummary(techId) → string
 let research, addLog, updateHUD;
 
+// How the game shows what the voice reads: { isVoiceEnabled(), showSpeech(tech, text, isSpoken), speechEnded() }.
+let speechHooks = {};
 export function initTechTree(deps) {
     research = deps.research;
     addLog = deps.addLog;
     updateHUD = deps.updateHUD;
+    speechHooks = { isVoiceEnabled: deps.isVoiceEnabled, showSpeech: deps.showSpeech, speechEnded: deps.speechEnded };
 }
 
 // access values: true = full, 'partial' = available at 1.5× cost, false = locked
@@ -79,13 +82,15 @@ const TC_DPR=window.devicePixelRatio||1;
 let speakUtter=null;
 let tcCV=null,tcCtx=null,tcWrap=null,tcCardLayer=null;
 let tcCP='dem',tcSelNode=null;
+// Height of the blown-up box of the selected technology: measured from its content each time one is selected.
+let tcExpandedHeight=TC_EH;
 let tcT={x:16,y:16,s:1},tcDrag=false,tcDS={x:0,y:0},tcTS={x:0,y:0},tcInited=false;
 
 function tcLayout(){
   const st=tcSelNode?tcSelNode.tier:-1,sc=tcSelNode?tcSelNode.col:-1;
   const cw=[],th=[];
   for(let c=0;c<TC_NC;c++) cw.push(c===sc?TC_EW:TC_BW);
-  for(let t=0;t<TC_NT;t++) th.push(t===st?TC_EH:TC_BH);
+  for(let t=0;t<TC_NT;t++) th.push(t===st?tcExpandedHeight:TC_BH);
   const cx=[TC_PAD]; for(let c=1;c<TC_NC;c++) cx.push(cx[c-1]+cw[c-1]+TC_GX);
   const ty=[TC_PAD]; for(let t=1;t<TC_NT;t++) ty.push(ty[t-1]+th[t-1]+TC_GY);
   return {cw,th,cx,ty,W:cx[TC_NC-1]+cw[TC_NC-1]+TC_PAD,H:ty[TC_NT-1]+th[TC_NT-1]+TC_PAD};
@@ -144,77 +149,115 @@ function tcDraw(){
 function tcApplyT(){if(!tcCV)return;const tf=`translate(${tcT.x}px,${tcT.y}px) scale(${tcT.s})`;tcCV.style.transform=tf;tcCV.style.transformOrigin='0 0';tcCardLayer.style.transform=tf;tcCardLayer.style.transformOrigin='0 0';}
 
 function tcEl(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
+// One pronounced number with its caption under it.
+function tcNumberTile(valueText, caption, valueColor, captionColor){
+  const tile=tcEl('div','tc-nc-num'),value=tcEl('div','tc-nc-num-val'),label=tcEl('div','tc-nc-num-lbl');
+  value.textContent=valueText;value.style.color=valueColor;label.textContent=caption;label.style.color=captionColor;
+  tile.appendChild(value);tile.appendChild(label);return tile;
+}
+function tcSectionLabel(text, color){const label=tcEl('div','tc-nc-label');label.textContent=text;label.style.color=color;return label;}
+
+// The selected technology, blown up in place inside the tree. Everything is shown in the box, without scrolling.
 function tcUpdateCard(){
   if(!tcCardLayer)return;tcCardLayer.innerHTML='';if(!tcSelNode)return;
-  const L=tcLayout(),{x,y,w,h}=tcR(tcSelNode,L),dom=TC_DOM_META[tcSelNode.domain],fx=tcSelNode.effects[tcCP],C=dom.bg,Cd=dom.textDark;
-  const card=tcEl('div','tc-node-card');card.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:rgba(10,10,10,0.96);`;
-  const inn=tcEl('div','tc-nc-inner');card.appendChild(inn);
-  const tr=tcEl('div','tc-nc-toprow'),tg=tcEl('span','tc-nc-tag'),cs=tcEl('span','tc-nc-cost');
-  tg.textContent=dom.label;tg.style.background=C;tg.style.color=Cd;
-  const cardCost=research.costFor(tcSelNode.id);
-  cs.textContent=(cardCost===null?tcSelNode.cost:cardCost)+' research pts';cs.style.color=C+'99';
-  tr.appendChild(tg);tr.appendChild(cs);inn.appendChild(tr);
-  const ti=tcEl('div','tc-nc-title');ti.textContent=tcSelNode.name;ti.style.color=C;inn.appendChild(ti);
-  const d1=tcEl('div','tc-nc-divider');d1.style.background=C+'33';inn.appendChild(d1);
-  const dl=tcEl('div','tc-nc-label');dl.textContent='Description';dl.style.color=C+'88';inn.appendChild(dl);
-  const dt=tcEl('div','tc-nc-desc');dt.textContent=tcSelNode.desc;dt.style.color=C+'dd';inn.appendChild(dt);
-  const tl=tcEl('div','tc-nc-label');tl.textContent='Technical Detail';tl.style.color=C+'88';inn.appendChild(tl);
-  const tt=tcEl('div','tc-nc-tech');tt.textContent=tcSelNode.tech;tt.style.color=C+'bb';inn.appendChild(tt);
-  const d2=tcEl('div','tc-nc-divider');d2.style.background=C+'33';inn.appendChild(d2);
-  const stl=tcEl('div','tc-nc-label');stl.textContent='Stat Effects \u2014 '+TC_PL[tcCP];stl.style.color=C+'88';inn.appendChild(stl);
-  const sr=tcEl('div','tc-nc-stats');
-  ['tech_buff','gdp_buff','mil_buff'].forEach(k=>{const v=fx[k],vc=v>0?Cd:v<0?'#cc4444':'#666';
-    const s=tcEl('div','tc-nc-stat'),sl=tcEl('div','tc-nc-stat-lbl'),sv=tcEl('div','tc-nc-stat-val');
-    sl.textContent={tech_buff:'Tech Output',gdp_buff:'GDP Buff',mil_buff:'Military'}[k];sl.style.color=C+'77';
-    sv.textContent=(v>0?'+':'')+v+'%';sv.style.color=vc;s.appendChild(sl);s.appendChild(sv);sr.appendChild(s);});
-  inn.appendChild(sr);
-  const al=tcEl('div','tc-nc-label');al.textContent='Polity Access';al.style.color=C+'88';inn.appendChild(al);
-  const ar=tcEl('div','tc-nc-access');
-  ['dem','auth','corp','ns'].forEach(p=>{const a=tcSelNode.access[p],ac=tcEl('div','tc-nc-acc'),acl=tcEl('div','tc-nc-acc-lbl'),acv=tcEl('div','tc-nc-acc-val');
-    acl.textContent=TC_PL[p].substring(0,4).toUpperCase();acl.style.color=C+'77';
-    acv.textContent=a===true?'Yes':a==='partial'?'~':'No';acv.style.color=a===true?Cd:a==='partial'?'#aa8800':'#555';
-    ac.appendChild(acl);ac.appendChild(acv);ar.appendChild(ac);});
-  inn.appendChild(ar);
-  const mechanicsLabel=tcEl('div','tc-nc-label');mechanicsLabel.textContent='Effect on the World';mechanicsLabel.style.color=C+'88';inn.appendChild(mechanicsLabel);
-  const mechanicsText=tcEl('div','tc-nc-desc');mechanicsText.textContent=research.mechanicsSummary(tcSelNode.id);mechanicsText.style.color=C+'dd';inn.appendChild(mechanicsText);
-  const drivenEvents=research.drivenEvents(tcSelNode.id);
+  const selectedNode=tcSelNode,domain=TC_DOM_META[selectedNode.domain],effects=selectedNode.effects[tcCP];
+  const lightColor=domain.bg,strongColor=domain.textDark;
+  const box=tcR(selectedNode,tcLayout());
+  const card=tcEl('div','tc-node-card');card.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.w+'px;background:rgba(10,10,10,0.97);';
+  const inner=tcEl('div','tc-nc-inner');card.appendChild(inner);
+
+  const hasAllPrerequisites=selectedNode.pre.every(research.isResearched),isDone=research.isResearched(selectedNode.id),access=selectedNode.access[tcCP];
+  const engineCost=research.costFor(selectedNode.id);
+  const researchCost=engineCost===null?(access==='partial'?Math.ceil(selectedNode.cost*1.5):selectedNode.cost):engineCost;
+  const activeProject=tcGetResearch(selectedNode.id);
+  const progressPoints=activeProject?activeProject.progress:0;
+  const progressPercent=researchCost>0?Math.min(100,Math.round(progressPoints/researchCost*100)):100;
+
+  const topRow=tcEl('div','tc-nc-toprow'),tag=tcEl('span','tc-nc-tag'),cost=tcEl('span','tc-nc-cost');
+  tag.textContent=domain.label;tag.style.background=lightColor;tag.style.color=strongColor;
+  cost.textContent=researchCost+' research pts';cost.style.color=lightColor;
+  topRow.appendChild(tag);topRow.appendChild(cost);inner.appendChild(topRow);
+  const title=tcEl('div','tc-nc-title');title.textContent=selectedNode.name;title.style.color=lightColor;inner.appendChild(title);
+  const description=tcEl('div','tc-nc-desc');description.textContent=selectedNode.desc;description.style.color=lightColor+'dd';inner.appendChild(description);
+  const technicalDetail=tcEl('div','tc-nc-tech');technicalDetail.textContent=selectedNode.tech;technicalDetail.style.color=lightColor+'88';inner.appendChild(technicalDetail);
+
+  // What it gives you: three large numbers.
+  inner.appendChild(tcSectionLabel('Gives you \u2014 as '+TC_PL[tcCP],lightColor+'99'));
+  const statRow=tcEl('div','tc-nc-nums');
+  const statCaptions={tech_buff:'Research',gdp_buff:'Economy',mil_buff:'Military'};
+  ['tech_buff','gdp_buff','mil_buff'].forEach(function(statKey){
+    const statPercent=effects[statKey];
+    statRow.appendChild(tcNumberTile((statPercent>0?'+':'')+statPercent+'%',statCaptions[statKey],statPercent>0?'#4ade80':statPercent<0?'#f87171':'#777',lightColor+'99'));
+  });
+  inner.appendChild(statRow);
+
+  // What it does to the world: the engine's summary, one number per tile ("AI risk +1.2" -> "+1.2" over "AI risk").
+  const worldParts=String(research.mechanicsSummary(selectedNode.id)||'').split(' \u00b7 ').filter(Boolean);
+  const hasWorldNumbers=worldParts.some(function(part){return /[0-9%]$/.test(part);});
+  if(worldParts.length&&!hasWorldNumbers){
+    inner.appendChild(tcSectionLabel('Does to the world',lightColor+'99'));
+    const worldText=tcEl('div','tc-nc-desc');worldText.textContent=worldParts.join(' \u00b7 ');worldText.style.color=lightColor+'dd';inner.appendChild(worldText);
+  }
+  if(hasWorldNumbers){
+    inner.appendChild(tcSectionLabel('Does to the world',lightColor+'99'));
+    const worldRow=tcEl('div','tc-nc-nums tc-nc-wrap');
+    worldParts.forEach(function(part){
+      const lastSpace=part.lastIndexOf(' ');
+      const valueText=lastSpace>0?part.slice(lastSpace+1):part,caption=lastSpace>0?part.slice(0,lastSpace):'';
+      worldRow.appendChild(tcNumberTile(valueText,caption,'#fbbf24',lightColor+'99'));
+    });
+    inner.appendChild(worldRow);
+  }
+
+  // Events it makes more likely: the four most likely, each with its yearly chance.
+  const drivenEvents=research.drivenEvents(selectedNode.id).slice().sort(function(first,second){return second.probability-first.probability;});
   if(drivenEvents.length){
-    const eventsLabel=tcEl('div','tc-nc-label');eventsLabel.textContent='Drives Events (chance per year where present)';eventsLabel.style.color=C+'88';inn.appendChild(eventsLabel);
-    const eventsText=tcEl('div','tc-nc-desc');
-    eventsText.textContent=drivenEvents.map(function (drivenEvent) { return drivenEvent.name + ' ' + Math.round(drivenEvent.probability * 100) + '%'; }).join(' · ');
-    eventsText.style.color=C+'dd';inn.appendChild(eventsText);
+    inner.appendChild(tcSectionLabel('Makes these events likelier (chance per year)',lightColor+'99'));
+    const eventList=tcEl('div','tc-nc-events');
+    const TC_SHOWN_EVENT_COUNT=4;
+    drivenEvents.slice(0,TC_SHOWN_EVENT_COUNT).forEach(function(drivenEvent){
+      const row=tcEl('div','tc-nc-event'),chance=tcEl('b',''),name=tcEl('span','');
+      chance.textContent=Math.round(drivenEvent.probability*100)+'%';chance.style.color='#f87171';name.textContent=drivenEvent.name;name.style.color=lightColor+'dd';
+      row.appendChild(chance);row.appendChild(name);eventList.appendChild(row);
+    });
+    if(drivenEvents.length>TC_SHOWN_EVENT_COUNT){const more=tcEl('div','tc-nc-event');more.textContent='+ '+(drivenEvents.length-TC_SHOWN_EVENT_COUNT)+' more';more.style.color=lightColor+'88';eventList.appendChild(more);}
+    inner.appendChild(eventList);
   }
-  const done=research.isResearched(tcSelNode.id),canDo=tcSelNode.pre.every(research.isResearched),acc=tcSelNode.access[tcCP];
-  const engineCost=research.costFor(tcSelNode.id);
-  const ec=engineCost===null?(acc==='partial'?Math.ceil(tcSelNode.cost*1.5):tcSelNode.cost):engineCost;
-  const rEntry = tcGetResearch(tcSelNode.id);
-  const isResearching = !!rEntry;
-  const progress = isResearching ? rEntry.progress : 0;
-  const pct = ec > 0 ? Math.min(100, Math.round(progress / ec * 100)) : 100;
-  let rc='cant',rt='';
-  if(done){rc='done';rt='\u2713 RESEARCHED';}
-  else if(isResearching){rc='progress';rt=`RESEARCHING… ${pct}% (${Math.round(progress)}/${ec})`;}
-  else if(acc===false){rc='cant';rt='NO ACCESS';}
-  else if(!canDo){rc='cant';rt='PREREQUISITES MISSING';}
-  else{rc='can';rt=`START RESEARCH (${ec})`;}
-  // Progress bar
-  if(isResearching || done) {
-    const bar=tcEl('div','tc-nc-progbar');bar.style.cssText='width:100%;height:6px;background:rgba(255,255,255,0.1);border-radius:3px;margin-bottom:6px;overflow:hidden;';
-    const fill=tcEl('div','');fill.style.cssText=`width:${done?100:pct}%;height:100%;background:${done?'#4ade80':'#4a9eff'};border-radius:3px;transition:width 0.3s;`;
-    bar.appendChild(fill);inn.appendChild(bar);
-  }
+
+  const accessLine=tcEl('div','tc-nc-tech');
+  accessLine.textContent='Open to: '+['dem','auth','corp','ns'].map(function(polityKey){const polityAccess=selectedNode.access[polityKey];return TC_PL[polityKey]+' '+(polityAccess===true?'\u2713':polityAccess==='partial'?'(costlier)':'\u2717');}).join(' \u00b7 ');
+  accessLine.style.color=lightColor+'88';inner.appendChild(accessLine);
+
+  // The research button closes the box, full width.
+  let buttonState='cant',buttonText='';
+  if(isDone){buttonState='done';buttonText='\u2713 RESEARCHED';}
+  else if(activeProject){buttonState='progress';buttonText='RESEARCHING\u2026 '+progressPercent+'% ('+Math.round(progressPoints)+'/'+researchCost+') \u2014 click to cancel';}
+  else if(access===false){buttonState='cant';buttonText='NO ACCESS FOR YOUR POLITY';}
+  else if(!hasAllPrerequisites){buttonState='cant';buttonText='PREREQUISITES MISSING';}
+  else{buttonState='can';buttonText='START RESEARCH ('+researchCost+')';}
   const currentProject=research.currentProject();
-  if(rc==='can'&&currentProject){
-    const switchNote=tcEl('div','tc-nc-label');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#888';inn.appendChild(switchNote);
+  if(buttonState==='can'&&currentProject){
+    const switchNote=tcEl('div','tc-nc-tech');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#fbbf24';inner.appendChild(switchNote);
   }
-  const rb=tcEl('button','tc-nc-research '+rc);rb.textContent=rt;
-  if(rc==='can')rb.onclick=e=>{e.stopPropagation();tcResearch(tcSelNode.id,ec);}
-  else if(rc==='progress')rb.onclick=e=>{e.stopPropagation();tcCancelResearch(tcSelNode.id);}
-  else rb.onclick=e=>e.stopPropagation();
-  if(rc==='progress')rb.title='Click to cancel research';
-  inn.appendChild(rb);
-  card.addEventListener('click',e=>e.stopPropagation());
+  if(activeProject||isDone){
+    const bar=tcEl('div','tc-nc-progbar'),fill=tcEl('div','');
+    fill.style.cssText='width:'+(isDone?100:progressPercent)+'%;height:100%;background:'+(isDone?'#4ade80':'#4a9eff')+';';
+    bar.appendChild(fill);inner.appendChild(bar);
+  }
+  const researchButton=tcEl('button','tc-nc-research '+buttonState);researchButton.textContent=buttonText;
+  researchButton.onclick=function(clickEvent){
+    clickEvent.stopPropagation();
+    if(buttonState==='can')tcResearch(selectedNode.id,researchCost);
+    else if(buttonState==='progress')tcCancelResearch(selectedNode.id);
+  };
+  inner.appendChild(researchButton);
+  card.addEventListener('click',function(clickEvent){clickEvent.stopPropagation();});
   tcCardLayer.appendChild(card);
+
+  // The box in the tree is made exactly as tall as the card, so nothing is cut off and nothing scrolls.
+  const neededHeight=Math.ceil(card.offsetHeight);
+  if(Math.abs(neededHeight-tcExpandedHeight)>1){tcExpandedHeight=neededHeight;tcDraw();}
+  card.style.height=tcExpandedHeight+'px';
 }
 // Buffs and research completion are applied by the simulation engine; kept for API compatibility.
 function applyTechEffects() {}
@@ -248,7 +291,10 @@ function tcCompleteResearch(id){
 function tcFitView(){
   if(!tcWrap)return;
   const L=tcLayout(),vw=tcWrap.clientWidth,vh=tcWrap.clientHeight;
-  tcT.s=Math.min(vw/L.W,vh/L.H)*0.93;tcT.x=(vw-L.W*tcT.s)/2;tcT.y=(vh-L.H*tcT.s)/2;tcApplyT();
+  // Never shrink the tree until its labels are unreadable: below that scale it is panned instead.
+  const TC_MINIMUM_FIT_SCALE=0.8;
+  tcT.s=Math.max(TC_MINIMUM_FIT_SCALE,Math.min(vw/L.W,vh/L.H)*0.96);
+  tcT.x=Math.max(8,(vw-L.W*tcT.s)/2);tcT.y=Math.max(8,(vh-L.H*tcT.s)/2);tcApplyT();
 }
 const tcSetPolity = window.tcSetPolity = function(p){
   tcCP=p;document.querySelectorAll('#tc-polity-pills .tc-ppill').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
@@ -284,7 +330,10 @@ function tcInit(){
 function speakTech(id, btnEl) {
     stopSpeech();
     const text = TC_NM[id]?.voice;
-    if (!text || !window.speechSynthesis) return;
+    const canSpeak = Boolean(text && window.speechSynthesis && (!speechHooks.isVoiceEnabled || speechHooks.isVoiceEnabled()));
+    // The box naming the technology is shown whether or not there is a voice.
+    if (speechHooks.showSpeech && TC_NM[id]) speechHooks.showSpeech(TC_NM[id], text || '', canSpeak);
+    if (!canSpeak) return;
 
     const doSpeak = () => {
         speakUtter = new SpeechSynthesisUtterance(text);
@@ -296,6 +345,8 @@ function speakTech(id, btnEl) {
         speakUtter.rate   = 1.0;
         speakUtter.pitch  = 0.5;
         speakUtter.volume = 1.0;
+        const spokenUtterance = speakUtter;
+        spokenUtterance.addEventListener('end', function () { if (speakUtter === spokenUtterance && speechHooks.speechEnded) speechHooks.speechEnded(); });
         if (btnEl) {
             btnEl.classList.add('active');
             speakUtter.onend  = () => btnEl.classList.remove('active');

@@ -1,0 +1,413 @@
+// The breach: how a world that began in development slides into war.
+//   - Flashpoints: every regime has quarrels it has put off. A regime in trouble at home reaches for them, in order.
+//   - Escalation: great powers stand by their side; when great powers meet on opposite sides it is a world war,
+//     and its outcome moves the border between the ideologies.
+//   - Nuclear use: a nuclear state that is losing may strike; a struck side that can answer usually does.
+//   - Drone warfare: once the machines of war can be built at home, every angry province has an air force.
+// Pure rules on the world object; no DOM.
+import {
+    listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, shiftPolitics, clamp,
+    seasonalChance, seasonalAmount, turnsInYears, isAtWar, calendarDate, START_YEAR, losePopulation,
+} from './world.js';
+import { nextRandom } from './random.js';
+import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
+import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
+
+// The quarrels each state has put off, in the order it would take them up.
+export const FLASHPOINTS = {
+    CHN: [{ targetId: 'TWN', place: 'the Taiwan Strait' }, { targetId: 'PHL', place: 'the South China Sea' }, { targetId: 'IND', place: 'the Himalayan border' }, { targetId: 'VNM', place: 'the Paracel waters' }],
+    RUS: [{ targetId: 'UKR', place: 'the Donbas line' }, { targetId: 'EU', place: 'the Baltic frontier' }],
+    PRK: [{ targetId: 'KOR', place: 'the Demilitarized Zone' }],
+    IRN: [{ targetId: 'ISR', place: 'the skies over the Levant' }, { targetId: 'SAU', place: 'the Gulf' }],
+    PAK: [{ targetId: 'IND', place: 'Kashmir' }],
+    IND: [{ targetId: 'PAK', place: 'Kashmir' }],
+    ISR: [{ targetId: 'IRN', place: 'the enrichment sites' }],
+    SAU: [{ targetId: 'IRN', place: 'the Gulf' }],
+    TUR: [{ targetId: 'ISR', place: 'the eastern Mediterranean' }],
+    ETH: [{ targetId: 'EGY', place: 'the Nile dam' }],
+    EGY: [{ targetId: 'ETH', place: 'the Nile dam' }],
+    COD: [{ targetId: 'ETH', place: 'the Great Lakes' }],
+    VNM: [{ targetId: 'PHL', place: 'the Spratly reefs' }],
+};
+
+// States that hold nuclear weapons when the game begins.
+export const NUCLEAR_STATES = ['USA', 'RUS', 'CHN', 'IND', 'PAK', 'PRK', 'ISR', 'GBR', 'EU'];
+
+const QUIET_YEARS = 3;                     // the long boom: almost no new quarrel is opened before START_YEAR + QUIET_YEARS
+const CRISIS_SEASONS = 2;                  // seasons between a crisis and the decision for war or stand-down
+const FLASHPOINT_REST_YEARS = 4;           // a quarrel that was stood down is not reopened before this
+const MAJOR_SUPPORTER_WEIGHT = 0.3;        // share of a great power's army that fights for an ally (see politics.sideStrength)
+const NUCLEAR_DESPERATION_MORALE = 25;     // a nuclear belligerent below this morale may strike
+const NUCLEAR_WINTER_STRIKES = 8;
+const DRONE_TECHS = ['drone_swarms', 'open_src_weapons', 'autonomous_drone', 'asym_warfare', 'garage_arsenal'];
+// States that could build a bomb quickly once they decide to, and the neighbour that would make them decide.
+const NUCLEAR_THRESHOLD_STATES = { IRN: 'ISR', KOR: 'PRK', JPN: 'CHN', TWN: 'CHN', SAU: 'IRN', UKR: 'RUS', TUR: 'RUS', BRA: null, EGY: 'ISR', VNM: 'CHN' };
+const DRONE_ERA_AGI_PROGRESS = 55;
+
+export function isNuclearState(world, countryId) {
+    return (world.nuclearStates || NUCLEAR_STATES).includes(countryId);
+}
+
+function isMachineRuled(country) { return Boolean(country && country.machineRule); }
+
+// How badly a regime needs a victory abroad: 0 (secure) to 1 (about to fall).
+export function internalCrisisOf(country) {
+    const legitimacyTrouble = clamp((50 - country.legitimacy) / 30, 0, 1);
+    const streetTrouble = clamp((country.unrest - 40) / 40, 0, 1);
+    return clamp(0.6 * legitimacyTrouble + 0.6 * streetTrouble, 0, 1);
+}
+
+function flashpointKey(aggressorId, targetId) { return aggressorId + '>' + targetId; }
+
+// The next quarrel a state could take up, or null.
+export function openFlashpointOf(world, aggressorId) {
+    const aggressor = world.countries[aggressorId];
+    const quarrels = FLASHPOINTS[aggressorId] || [];
+    const settled = world.flashpoints.settled;
+    const rested = world.flashpoints.restUntil;
+    for (const quarrel of quarrels) {
+        const target = world.countries[quarrel.targetId];
+        const key = flashpointKey(aggressorId, quarrel.targetId);
+        if (!target || settled[key] || (rested[key] || 0) > world.turn) continue;
+        if (target.patron === aggressorId || aggressor.patron === quarrel.targetId) continue;
+        if (target.bloc && (target.bloc === aggressor.bloc || target.bloc === aggressorId)) continue;
+        return quarrel;
+    }
+    return null;
+}
+
+function ensureConflictState(world) {
+    if (!world.flashpoints) world.flashpoints = { settled: {}, restUntil: {}, crises: [] };
+    if (!world.stats.nuclearStrikes) world.stats.nuclearStrikes = 0;
+    if (!world.nuclearStates) world.nuclearStates = NUCLEAR_STATES.slice();
+    if (!world.warResults) world.warResults = [];
+    // The war the world inherited is a quarrel already taken up.
+    for (const war of world.wars) world.flashpoints.settled[flashpointKey(war.attacker, war.defender)] = true;
+}
+
+// ── Flashpoints ─────────────────────────────────────────────────────────────
+
+function eraFactor(world) {
+    const yearsIn = calendarDate(world) - START_YEAR;
+    return clamp((yearsIn - QUIET_YEARS) / 5, 0.04, 1);
+}
+
+function openCrises(world) {
+    const crises = world.flashpoints.crises;
+    for (const aggressorId of Object.keys(FLASHPOINTS)) {
+        const aggressor = world.countries[aggressorId];
+        if (!aggressor || isMachineRuled(aggressor) || aggressor.ousted) continue;
+        if (world.player && world.player.id === aggressorId) continue;   // the player decides the player's wars
+        if (isAtWar(world, aggressorId) || aggressor.warExhaustion > 0.3) continue;
+        if (crises.some(function (crisis) { return crisis.aggressorId === aggressorId; })) continue;
+        const quarrel = openFlashpointOf(world, aggressorId);
+        if (!quarrel) continue;
+        const severity = internalCrisisOf(aggressor);
+        const annualChance = eraFactor(world) * (0.02 + 0.5 * severity + 0.12 * world.globals.globalTension / 100);
+        if (nextRandom(world) >= seasonalChance(annualChance)) continue;
+        const crisis = { aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place, startTurn: world.turn };
+        crises.push(crisis);
+        raiseCrisisDecision(world, crisis);
+        changeWorldParameter(world, 'globalTension', { add: 6 });
+        addLogEntry(world, {
+            kind: 'war', actorId: aggressorId, targetId: quarrel.targetId, importance: 3,
+            text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : '')
+                + '. War with ' + displayName(world, quarrel.targetId) + ' may be two seasons away',
+        });
+    }
+}
+
+function resolveCrises(world) {
+    const remaining = [];
+    for (const crisis of world.flashpoints.crises) {
+        if (world.turn - crisis.startTurn < CRISIS_SEASONS) { remaining.push(crisis); continue; }
+        const aggressor = world.countries[crisis.aggressorId];
+        const key = flashpointKey(crisis.aggressorId, crisis.targetId);
+        const canFight = aggressor && !isMachineRuled(aggressor) && !isAtWar(world, crisis.aggressorId) && world.countries[crisis.targetId];
+        if (!canFight) continue;
+        const odds = warOdds(world, crisis.aggressorId, crisis.targetId);
+        // Desperation pushes toward war; the certainty of losing, and a calmer world, pull back.
+        const warChanceWithoutPlayer = clamp(0.3 + 0.5 * internalCrisisOf(aggressor) + (odds > 1 ? 0.15 : odds < 0.5 ? -0.25 : 0) - (world.globals.globalTension < 30 ? 0.15 : 0), 0.05, 0.95);
+        // What the player did during the crisis moves the odds.
+        const warChance = clamp(warChanceWithoutPlayer + (crisis.warChanceShift || 0), 0.03, 0.97);
+        if (nextRandom(world) < warChance) {
+            world.flashpoints.settled[key] = true;
+            startWar(world, crisis.aggressorId, crisis.targetId);
+            const blame = creditCrisisOutcome(world, crisis, true, warChanceWithoutPlayer, warChance);
+            if (blame) addLogEntry(world, { kind: 'war', actorId: crisis.aggressorId, targetId: crisis.targetId, importance: 2, text: 'The crisis at ' + crisis.place + ' ends in war' + blame });
+        } else {
+            world.flashpoints.restUntil[key] = world.turn + turnsInYears(FLASHPOINT_REST_YEARS);
+            changeCountryParameter(world, crisis.aggressorId, 'legitimacy', { add: -4 });
+            changeWorldParameter(world, 'globalTension', { add: -4 });
+            addLogEntry(world, { kind: 'war', actorId: crisis.aggressorId, targetId: crisis.targetId, importance: 2, text: 'STAND-DOWN: ' + displayName(world, crisis.aggressorId) + ' pulls its forces back from ' + crisis.place + creditCrisisOutcome(world, crisis, false, warChanceWithoutPlayer, warChance) });
+        }
+    }
+    world.flashpoints.crises = remaining;
+}
+
+// ── Escalation and world war ────────────────────────────────────────────────
+
+function sideMembers(war, side) {
+    return side === 'attacker' ? [war.attacker].concat(war.attackerSupporters) : [war.defender].concat(war.defenderSupporters);
+}
+// Great powers that fight the war themselves: the main belligerent, or one that has fully entered.
+function fightingMembers(war, side) {
+    const committed = war.committed || [];
+    return sideMembers(war, side).filter(function (countryId, index) { return index === 0 || committed.includes(countryId); });
+}
+function hasMajor(world, countryIds) {
+    return countryIds.some(function (countryId) { return world.countries[countryId] && world.countries[countryId].type === 'major'; });
+}
+function isInvolved(war, countryId) {
+    return sideMembers(war, 'attacker').includes(countryId) || sideMembers(war, 'defender').includes(countryId);
+}
+function isAutocratic(country) { return !isMachineRuled(country) && (country.regime === 'authoritarian' || country.regime === 'totalitarian'); }
+
+// Which side a great power would take: its bloc's, otherwise the side of its own kind of regime.
+function sideOfMajor(world, war, major) {
+    const attacker = world.countries[war.attacker];
+    const defender = world.countries[war.defender];
+    if (attacker.bloc === major.id || attacker.patron === major.id) return 'attacker';
+    if (defender.bloc === major.id || defender.patron === major.id) return 'defender';
+    if (isMachineRuled(attacker) !== isMachineRuled(defender)) return isMachineRuled(attacker) ? 'defender' : 'attacker';   // humans stand with humans
+    if (isAutocratic(attacker) === isAutocratic(defender)) return null;
+    return isAutocratic(major) === isAutocratic(attacker) ? 'attacker' : 'defender';
+}
+
+function escalateWars(world) {
+    const majors = listCountries(world).filter(function (country) { return country.type === 'major' && !isMachineRuled(country) && !country.ousted; });
+    for (const war of world.wars) {
+        const attackerHasMajor = hasMajor(world, fightingMembers(war, 'attacker'));
+        const defenderHasMajor = hasMajor(world, fightingMembers(war, 'defender'));
+        for (const major of majors) {
+            if ((war.committed || []).includes(major.id) || war.attacker === major.id || war.defender === major.id) continue;
+            if (world.player && world.player.id === major.id) continue;   // the player joins wars by decision
+            if (isAtWar(world, major.id) && !isInvolved(war, major.id)) continue;
+            const side = sideOfMajor(world, war, major);
+            if (!side) continue;
+            // A great power steps in when its side is losing, or when a rival great power already has.
+            const sideMorale = side === 'attacker' ? war.attackerMorale : war.defenderMorale;
+            const rivalIsIn = side === 'attacker' ? defenderHasMajor : attackerHasMajor;
+            const annualChance = (sideMorale < 55 ? 0.25 : 0.05) + (rivalIsIn ? 0.3 : 0) + 0.2 * world.globals.globalTension / 100;
+            if (nextRandom(world) >= seasonalChance(annualChance * eraFactor(world))) continue;
+            // A backer that was sending arms now sends armies.
+            if (isInvolved(war, major.id)) {
+                if (!sideMembers(war, side).includes(major.id)) continue;
+                war.committed = war.committed || [];
+                war.committed.push(major.id);
+                addLogEntry(world, { kind: 'war', actorId: major.id, importance: 3, text: 'ESCALATION: ' + displayName(world, major.id) + ' enters the war with its own forces (' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + ')' });
+            } else {
+                joinWar(world, war, major.id, side, true);
+            }
+        }
+    }
+    // A world war: great powers on both sides of the same war.
+    const greatWar = world.wars.find(function (war) { return hasMajor(world, fightingMembers(war, 'attacker')) && hasMajor(world, fightingMembers(war, 'defender')); });
+    if (greatWar && !world.worldWar) {
+        world.stats.worldWars = (world.stats.worldWars || 0) + 1;
+        world.worldWar = { warId: greatWar.id, startTurn: world.turn, number: world.stats.worldWars };
+        world.stats.lastCatastropheTurn = world.turn;
+        changeWorldParameter(world, 'globalTension', { add: 20 });
+        for (const country of listCountries(world)) changeCountryParameter(world, country.id, 'gdp', { multiply: 0.97 });
+        addLogEntry(world, {
+            kind: 'war', actorId: greatWar.attacker, targetId: 'world', importance: 3,
+            text: 'WORLD WAR: the great powers are at war with each other — ' + sideMembers(greatWar, 'attacker').map(function (id) { return displayName(world, id); }).join(', ')
+                + ' against ' + sideMembers(greatWar, 'defender').map(function (id) { return displayName(world, id); }).join(', '),
+        });
+    }
+    if (world.worldWar) {
+        const war = world.wars.find(function (candidate) { return candidate.id === world.worldWar.warId; });
+        if (war) {
+            // The blocs are pulled in behind their leaders.
+            for (const country of listCountries(world)) {
+                if (isInvolved(war, country.id) || isMachineRuled(country) || isAtWar(world, country.id)) continue;
+                if (world.player && world.player.id === country.id) continue;
+                const leaderId = country.patron || country.bloc;
+                if (!leaderId || leaderId === country.id) continue;
+                const side = sideMembers(war, 'attacker').includes(leaderId) ? 'attacker' : sideMembers(war, 'defender').includes(leaderId) ? 'defender' : null;
+                if (side && nextRandom(world) < seasonalChance(0.5)) joinWar(world, war, country.id, side);
+            }
+        }
+    }
+}
+
+// What a finished war leaves behind. politics.endWar records { warId, attacker, defender, attackerSupporters, defenderSupporters, outcome }.
+function settleWarResults(world) {
+    for (const result of world.warResults) {
+        const isWorldWar = world.worldWar && world.worldWar.warId === result.warId;
+        if (!isWorldWar) continue;
+        world.worldWar = null;
+        world.stats.lastCatastropheTurn = world.turn;
+        const winners = result.outcome === 'attacker' ? [result.attacker].concat(result.attackerSupporters) : result.outcome === 'defender' ? [result.defender].concat(result.defenderSupporters) : [];
+        const losers = result.outcome === 'attacker' ? [result.defender].concat(result.defenderSupporters) : result.outcome === 'defender' ? [result.attacker].concat(result.attackerSupporters) : [];
+        changeWorldParameter(world, 'globalTension', { add: -15 });
+        if (!winners.length) {
+            addLogEntry(world, { kind: 'war', targetId: 'world', importance: 3, text: 'THE WORLD WAR ENDS in exhaustion: no side has won, and nothing is settled' });
+            continue;
+        }
+        const victor = world.countries[winners[0]];
+        // The border between the ideologies moves: the losing camp is discredited, the winner's system is admired.
+        for (const loserId of losers) {
+            const loser = world.countries[loserId];
+            if (!loser || isMachineRuled(loser)) continue;
+            changeCountryParameter(world, loserId, 'legitimacy', { add: -12 });
+            changeCountryParameter(world, loserId, 'unrest', { add: 10 });
+            if (!isMachineRuled(victor)) shiftPolitics(world, loserId, victor.regime, 0.1);
+        }
+        for (const country of listCountries(world)) {
+            if (isMachineRuled(country) || isMachineRuled(victor)) continue;
+            shiftPolitics(world, country.id, victor.regime, 0.03);
+            if (isAutocratic(country) !== isAutocratic(victor)) changeCountryParameter(world, country.id, 'legitimacy', { add: -5 });
+        }
+        for (const winnerId of winners) changeCountryParameter(world, winnerId, 'legitimacy', { add: 8 });
+        addLogEntry(world, {
+            kind: 'war', actorId: winners[0], targetId: 'world', importance: 3,
+            text: 'THE WORLD WAR ENDS: ' + winners.map(function (id) { return displayName(world, id); }).join(', ') + ' have won. The system of the victors is admired everywhere; the losers\' order is discredited',
+        });
+    }
+    world.warResults = [];
+}
+
+// ── Nuclear use ─────────────────────────────────────────────────────────────
+
+function holdsTech(country, techId) { return country.techs.includes(techId); }
+
+export function nuclearStrike(world, strikerId, victimId) {
+    const victim = world.countries[victimId];
+    losePopulation(victim, 0.93);
+    changeCountryParameter(world, victimId, 'gdp', { multiply: 0.8 });
+    changeCountryParameter(world, victimId, 'infrastructure', { add: -15 });
+    changeCountryParameter(world, victimId, 'military', { multiply: 0.8 });
+    changeCountryParameter(world, victimId, 'legitimacy', { add: -10 });
+    changeCountryParameter(world, victimId, 'unrest', { add: 20 });
+    changeCountryParameter(world, strikerId, 'legitimacy', { add: -15 });
+    changeWorldParameter(world, 'globalTension', { add: 20 });
+    for (const country of listCountries(world)) changeCountryParameter(world, country.id, 'unrest', { add: 3 });
+    world.stats.nuclearStrikes += 1;
+    world.stats.lastCatastropheTurn = world.turn;
+    addLogEntry(world, { kind: 'war', actorId: strikerId, targetId: victimId, importance: 3, text: 'NUCLEAR STRIKE: ' + displayName(world, strikerId) + ' uses nuclear weapons on ' + displayName(world, victimId) + ' — cities are gone' });
+    if (world.stats.nuclearStrikes === NUCLEAR_WINTER_STRIKES) {
+        for (const country of listCountries(world)) {
+            losePopulation(country, 0.92);
+            changeCountryParameter(world, country.id, 'gdp', { multiply: 0.78 });
+            changeCountryParameter(world, country.id, 'unrest', { add: 20 });
+        }
+        addLogEntry(world, { kind: 'war', targetId: 'world', importance: 3, text: 'NUCLEAR WINTER: soot from burning cities dims the sun. Harvests fail on every continent' });
+    }
+}
+
+function updateNuclearUse(world) {
+    for (const war of world.wars.slice()) {
+        const sides = [
+            { mainId: war.attacker, morale: war.attackerMorale, enemyId: war.defender, enemySide: 'defender', moraleKey: 'defenderMorale' },
+            { mainId: war.defender, morale: war.defenderMorale, enemyId: war.attacker, enemySide: 'attacker', moraleKey: 'attackerMorale' },
+        ];
+        for (const side of sides) {
+            if (!isNuclearState(world, side.mainId) || side.morale >= NUCLEAR_DESPERATION_MORALE) continue;
+            const striker = world.countries[side.mainId];
+            const enemy = world.countries[side.enemyId];
+            // Oceans that hide nothing make a first strike tempting; inspection regimes make it rarer.
+            const instability = (holdsTech(striker, 'transparent_oceans') || holdsTech(enemy, 'transparent_oceans') ? 1.6 : 1) * (world.globals.treatyLevel > 0.3 ? 0.5 : 1)
+                * (holdsTech(striker, 'launch_on_inference') ? 1.5 : 1);
+            if (nextRandom(world) >= seasonalChance(0.12 * instability)) continue;
+            nuclearStrike(world, side.mainId, side.enemyId);
+            war[side.moraleKey] = clamp(war[side.moraleKey] - 25, 0, 100);
+            // The struck side answers if it, or a great power fighting beside it, can.
+            const avengerId = sideMembers(war, side.enemySide).find(function (countryId) { return isNuclearState(world, countryId); });
+            if (avengerId && nextRandom(world) < 0.6) {
+                nuclearStrike(world, avengerId, side.mainId);
+                addLogEntry(world, { kind: 'war', actorId: avengerId, targetId: side.mainId, importance: 3, text: 'NUCLEAR EXCHANGE: ' + displayName(world, avengerId) + ' answers in kind' });
+            }
+        }
+    }
+}
+
+// Proliferation: AI-assisted weapons design shortens the road to a bomb; a threatened state takes it.
+function updateProliferation(world) {
+    if (world.globals.agiProgress < 50) return;
+    for (const countryId of Object.keys(NUCLEAR_THRESHOLD_STATES)) {
+        const country = world.countries[countryId];
+        if (!country || isNuclearState(world, countryId) || isMachineRuled(country)) continue;
+        const threatId = NUCLEAR_THRESHOLD_STATES[countryId];
+        const threatened = isAtWar(world, countryId) || (threatId && isAtWar(world, threatId)) || world.globals.globalTension > 60;
+        // Automated weapons design turns years into months.
+        const annualChance = (threatened ? 0.12 : 0.015) * (world.globals.treatyLevel > 0.3 ? 0.4 : 1) * (holdsTech(country, 'weapons_design_agi') ? 4 : 1);
+        if (nextRandom(world) >= seasonalChance(annualChance)) continue;
+        world.nuclearStates.push(countryId);
+        changeWorldParameter(world, 'globalTension', { add: 6 });
+        addLogEntry(world, { kind: 'war', actorId: countryId, targetId: 'world', importance: 3, text: 'NUCLEAR BREAKOUT: ' + displayName(world, countryId) + ' tests a weapon designed in months by its own models. Another finger is on the trigger' });
+    }
+}
+
+// ── Drone warfare ───────────────────────────────────────────────────────────
+
+function holdsDroneTech(country) { return DRONE_TECHS.some(function (techId) { return country.techs.includes(techId); }); }
+
+function updateDroneWarfare(world) {
+    const droneEra = world.globals.agiProgress >= DRONE_ERA_AGI_PROGRESS || listCountries(world).some(function (country) { return holdsTech(country, 'open_src_weapons') || holdsTech(country, 'garage_arsenal'); });
+    if (!droneEra) return;
+    // Home-made air forces: an angry province no longer needs an army to hurt the state.
+    for (const country of listCountries(world)) {
+        if (isMachineRuled(country) || country.unrest < 60 || holdsTech(country, 'swarm_shield')) continue;
+        if (nextRandom(world) >= seasonalChance(0.2)) continue;
+        changeCountryParameter(world, country.id, 'infrastructure', { add: -4 });
+        changeCountryParameter(world, country.id, 'legitimacy', { add: -5 });
+        changeCountryParameter(world, country.id, 'military', { multiply: 0.95 });
+        changeCountryParameter(world, country.id, 'surveillance', { add: 5 });
+        world.stats.droneInsurgencies = (world.stats.droneInsurgencies || 0) + 1;
+        addLogEntry(world, { kind: 'war', targetId: country.id, importance: country.type === 'major' ? 3 : 2, text: 'DRONE INSURGENCY: home-built swarms strike power stations and ministries in ' + displayName(world, country.id) });
+    }
+    // In war the swarm is the weapon of the weaker side.
+    for (const war of world.wars) {
+        const attackerStrength = sideStrength(world, war.attacker, war.attackerSupporters, 100, war.committed);
+        const defenderStrength = sideStrength(world, war.defender, war.defenderSupporters, 100, war.committed);
+        const weakerId = attackerStrength < defenderStrength ? war.attacker : war.defender;
+        if (!holdsDroneTech(world.countries[weakerId])) continue;
+        const strongerMoraleKey = weakerId === war.attacker ? 'defenderMorale' : 'attackerMorale';
+        war[strongerMoraleKey] = clamp(war[strongerMoraleKey] - seasonalAmount(5), 0, 100);
+        if (!war.droneWarAnnounced) {
+            war.droneWarAnnounced = true;
+            addLogEntry(world, { kind: 'war', actorId: weakerId, importance: 2, text: 'DRONE WAR: ' + displayName(world, weakerId) + ' answers a larger army with cheap swarms — the stronger side bleeds' });
+        }
+    }
+}
+
+// ── The three ages ──────────────────────────────────────────────────────────
+
+export const EPOCHS = {
+    boom: { numeral: 'I', name: 'THE LONG BOOM', description: 'Little conflict, much building. Every power grows and reaches for the same machines.' },
+    breach: { numeral: 'II', name: 'THE BREACH', description: 'The camps have parted over who rules and what the machines are for. Regimes in trouble reach for old quarrels; drones and warheads are cheap.' },
+    third_pole: { numeral: 'III', name: 'THE THIRD POLE', description: 'Somewhere a state no longer answers to people. Free and unfree peoples now share the world with machine governments that do not agree with each other either.' },
+};
+
+export function epochOf(world) {
+    if (world.machines && world.machines.firstTurn) return Object.assign({ id: 'third_pole' }, EPOCHS.third_pole);
+    if (world.breachTurn) return Object.assign({ id: 'breach' }, EPOCHS.breach);
+    return Object.assign({ id: 'boom' }, EPOCHS.boom);
+}
+
+// The long boom ends with the first war that a crisis opened, the first nuclear weapon used, or a world war.
+function markBreach(world, warCountBefore) {
+    if (world.breachTurn) return;
+    if (world.wars.length <= warCountBefore && !world.worldWar && !world.stats.nuclearStrikes) return;
+    world.breachTurn = world.turn;
+    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE BREACH: the long boom is over. ' + EPOCHS.breach.description });
+}
+
+// ── Season update ───────────────────────────────────────────────────────────
+
+export const GREAT_POWER_SUPPORT_WEIGHT = MAJOR_SUPPORTER_WEIGHT;
+
+// Called once a season, after the wars of the season were fought.
+export function updateConflict(world) {
+    ensureConflictState(world);
+    settleWarResults(world);
+    const warCountBefore = world.wars.length;
+    resolveCrises(world);
+    openCrises(world);
+    escalateWars(world);
+    updateNuclearUse(world);
+    updateProliferation(world);
+    updateDroneWarfare(world);
+    markBreach(world, warCountBefore);
+}

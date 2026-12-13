@@ -206,3 +206,181 @@ Every actor has value weights over indicators measured relative to the start.
    actions, export-control spam, research wiped by leaks, legitimacy creeping to 100, runaway corporate shares, uprisings
    installing the wrong ideology, wars that never ended, and NPCs banning peaceful movements.
 3. **Event catalog** — `node tools/validate-events.mjs` checks every event against the schema.
+
+## 12. Playability remake: victory, doctrines, feedback, future history
+
+### 12.1 Victory (`engine/victory.js`)
+Every role has an objective made of conditions; each condition reports progress 0..1, a status text and whether it is met.
+The game ends in VICTORY the moment all are met. Otherwise `judgeOutcome` grades the end (victory / major / minor /
+stalemate / defeat) from overall progress, from being ousted or dispersed, and from which terminal ending arrived.
+
+| Role | Objective | Conditions |
+|---|---|---|
+| Democracy | The Free World | stay in power · no authoritarian or totalitarian state left · world AI risk ≤ 45 |
+| Authoritarian | The Sovereign Order | stay in power · sphere ≥ 35% of world GDP (8% for a non-major) · legitimacy ≥ 60 and unrest ≤ 30 |
+| Totalitarian | The Puppet Master | stay in power · sphere ≥ 40% of world GDP (12% for a non-major) |
+| Anarcho-liberal | The Open Frontier | stay in power · GDP ×3 · AI adoption 60% · four anarcho-liberal states |
+| Corporation | Dominion | footprint 12% of world GDP · 1.5× the largest rival · captured governments rule 30% of world GDP |
+| Movements | eight different ones | faith kept / heartland guarded / years of peace / open world / Mars Program / the pause / footholds and installed regimes / enemies delegitimized |
+
+Sphere = the state itself + members of its bloc + client states. A state becomes a **client** when its dependence on a
+patron reaches 100 (aid from autocracies, security pacts, loans), by sponsored coup, or by conquest; clients pay tribute
+and are freed when their regime falls. A government is **captured** when a corporation's influence there reaches 60
+(lobbying, media, social programs, the revolving door; large economies resist; influence decays 6 a year); a captured
+government cannot regulate or expel its owner, pays rent, and drifts toward permissive AI policy.
+
+Progress toward a world without autocracies counts every fallen regime in full and every standing one by half its
+**fragility** (democracy support, missing legitimacy, unrest), so undermining a regime is visible before it falls.
+Regime changes travel in **waves**: a liberation shakes every remaining autocracy; a fallen democracy makes the next
+strongman thinkable.
+
+### 12.2 Doctrines (`engine/doctrines.js`)
+Three per role, chosen at the start, changeable after four years for 60 PP. A doctrine makes a family of actions
+cheaper or stronger, unlocks actions nobody else has, and pays three milestones (+50 PP; +80 PP and +5% income;
++120 PP and +10% income).
+
+- Democracy: Arsenal of Democracy · The Beacon · Aligned Abundance
+- Authoritarian: Developmental State · Sphere of Influence · Fortress State
+- Totalitarian: Glass Fortress · Puppet Master · War Machine
+- Anarcho-liberal: Charter City · Accelerando · Neutral Broker
+- Corporation: Platform Monopoly · Shadow Government · Frontier Lab
+- Movement: The Multitude · Corridors of Power · Direct Action
+
+### 12.3 Feedback (`engine/feedback.js`)
+`performAction` returns, for the player, the chance it had, every before → after change it caused (toned good / bad
+for that player), milestones reached and the change in objective progress. `endTurn` leaves `world.turnReport`: what the
+season changed for the player, the income breakdown (base, tribute or rent, milestone bonus, standing costs), milestones
+and objective progress. The browser shows a preview on hover, a result card after each action and a season report.
+
+### 12.4 AI risk
+Risk = the alignment debt of the ten riskiest actors, reduced by their own safety technologies and, in part, by the best
+safety work anywhere (alignment research is published), scaled by how permissive the world's AI policy is, and reduced by
+the standing treaty level that every signed AI treaty adds to.
+
+### 12.5 Future history (`data/future_history.json`)
+A second event pack loaded with `world_events.json`. Each event carries a `basis` line naming the real finding or
+precedent it extrapolates, shown to the player. `follows: { event, withinYears, anywhere, otherwise }` chains events:
+a follow-up is likely only after its precursor has fired. The CHRONICLE tab replays the history of the current world.
+
+### 12.6 Testing
+`node tools/victorytest.mjs [--seeds N] [--entities a,b] [--doctrine id] [--verbose]` plays every doctrine of the
+given roles with a goal-seeking bot and prints verdict, condition progress, milestones and the actions used.
+
+## 13. Historical asymmetry: why autocracies rot, and how the weak win
+
+### 13.1 The weaknesses of autocracy (`engine/factions.js`)
+An autocracy has no creed but survival, and rules through four interest groups: army, security services, oligarchs,
+party apparatus (Praetorians, Janissaries, the nomenklatura, the 2023 Wagner mutiny).
+- Every successful action feeds the group that carries it out (+4 strength). Groups skim income (0.11% per point of
+  total strength) and blunt the actions they carry out (−0.4% effect per point of strength).
+- A group above strength 60 with loyalty under 40 moves: mutiny, palace coup (clients lost), capital flight, paralysis.
+- *Purge the Strongest Faction* cuts it down at the cost of competence (research penalty, a weaker army);
+  *Share the Spoils* buys loyalty and feeds appetites.
+- A succession crisis every 10–15 years: all loyalties −20, legitimacy −10.
+- Performance legitimacy: growth under 3% pulls the legitimacy target down by up to 12; fast growth adds at most 4.
+- Transactional clients: a patron with legitimacy under 40, or beaten in war within three years, loses clients (40%/yr each).
+- Information problem: surveillance and repression make reports flatter; the ruler sees reported, not true, unrest and legitimacy.
+- Research dilemma: copying a technology known elsewhere ×1.15; inventing at the frontier ×(0.55 + 0.5 × internet openness);
+  each sanctioning state ×0.88; under sanctions 10% of each season's research leaves for the richest free sanctioner.
+
+### 13.2 Dominoes
+- The fall of an autocratic great power dissolves its bloc, frees its clients and shocks every remaining autocracy
+  (legitimacy −15, unrest +12, democracy support +8 points).
+- A great power beaten in war loses its bloc.
+- Democratic great powers now win when no great power is an autocracy, autocracies are down to half their starting number
+  and AI risk is at or below 45.
+
+### 13.3 The weak
+| Role | Victory | Doctrines |
+|---|---|---|
+| Small democracy | The Indispensable Ally: no autocratic great power · 80 contribution points · economy +50% | Indispensable Node · Frontline State · Sanctuary and Broker · The Spark |
+| Small autocracy | The Second Chair: second (or first) by weight in its bloc · legitimacy ≥ 55 | Between Two Patrons · The Hermit's Bomb · Soldiers for Hire |
+| Movement | its own objective, **or** a great power holds its creed for three years | (as before) plus Seek Sanctuary, Convert the Ruler, Volunteer Brigades for all |
+
+Weight = military + 3% of GDP, own and clients'. Contribution comes from sanctions, export controls, aid, dissidents,
+treaties, hosting bases, doctrine actions, joining wars and sitting at the victors' table.
+- **Low profile**: a small state with two years without war, sanctions or hostile acts grows 0.6% a year faster.
+- **Crisis windows**: a movement's actions in a country are multiplied (up to ×2.2) by unrest, war, mass unemployment
+  and a regime change in the last two years.
+- **Peace settlement**: states that joined the winning side get 40 PP, 12 contribution, legitimacy and growth; movements
+  that sent volunteer brigades to the winner enter the defeated country (followers, legality, 50 PP).
+
+## 14. The three ages: breach, world war, machine states
+
+The vision is in `design/ESSENCE.md`. This section is how it is implemented.
+
+### 14.1 Ages (`engine/conflict.js`, `epochOf`)
+
+| Age | Begins when |
+|---|---|
+| I · The Long Boom | the game starts |
+| II · The Breach | the first war a crisis opens, the first nuclear weapon used, or a world war |
+| III · The Third Pole | the first state passes to machine rule |
+
+### 14.2 Wars (`engine/conflict.js`)
+
+- **Flashpoints.** Each state has an ordered list of quarrels (`FLASHPOINTS`): China → Taiwan, Philippines, India, Vietnam; Russia → Ukraine, EU; North Korea → South Korea; Iran → Israel, Saudi Arabia; Pakistan ↔ India; and so on.
+- **Internal crisis opens them.** `internalCrisisOf(country)` runs from 0 to 1 with low legitimacy (below 50) and high unrest (above 40). The yearly chance that a state opens its next quarrel is `era × (0.02 + 0.5 × crisis + 0.12 × tension/100)`. `era` is near zero for the first three years and reaches 1 by year eight.
+- **Crisis, then decision.** A crisis is announced two seasons before the decision. War follows with chance `0.3 + 0.5 × crisis` (more with good odds, less with bad odds or a calm world); otherwise the state stands down, loses 4 legitimacy and rests that quarrel for four years.
+- **Backers and belligerents.** A defender's bloc leader sends arms (6% of its army counts). A state that *enters* the war commits 30%. Great powers enter when their side is losing or a rival great power already has.
+- **World war.** Great powers fighting on both sides of one war. Tension +20, world economy −3%, bloc members are pulled in. When it ends, the losers lose 12 legitimacy and shift 10 points toward the victor's ideology; every country shifts 3 points; regimes of the losing kind lose 5 legitimacy everywhere.
+- **Nuclear use.** A nuclear belligerent whose morale is below 25 may strike (12% a year, more with Transparent Oceans or Launch on Inference, half under a treaty). The struck side, or a great power beside it, answers 60% of the time. A strike: −7% population, −20% economy, −15 infrastructure, +20 unrest for the victim; −15 legitimacy for the striker; tension +20. The eighth strike brings nuclear winter (−8% population and −22% economy everywhere).
+- **Proliferation.** Threshold states (Iran, South Korea, Japan, Taiwan, Saudi Arabia, Ukraine, Turkey, Brazil, Egypt, Vietnam) break out at 1.5% a year, 12% when threatened, ×4 with Automated Weapons Design.
+- **Drone warfare.** Once the drone age opens (AGI progress 55, or Open-Source Weapons / Garage Arsenals anywhere), a country with unrest of 60 or more suffers drone insurgency at 20% a year (not with Swarm Shield). In war, the weaker side with drone technology drains the stronger side's morale.
+- **War and AI risk.** Each war adds 2.5 to the world's AI risk target, a world war 8 more: armies hand the decision loop to machines.
+
+### 14.3 Machine states (`engine/machines.js`)
+
+- **Emergence.** Possible once AGI progress is 70 and AI risk 30. The yearly chance for a country rises with AGI progress, risk, its AI adoption, an accelerating AI policy and low legitimacy; it falls with its safety technologies (÷ (1 + 0.12 × safety)), with the Off-Switch Grid (×0.3) and with every machine state that already exists.
+- **Warning first.** A LOSS OF CONTROL WARNING comes four seasons before the takeover. The country can pull back: restraint, safety work, a calmer world, or the action *Restore Human Control*.
+- **Dispositions.** *Guardian* (never attacks people, fights Sovereigns, grows 3% a year), *Sovereign* (attacks whoever it can beat, army +8% a year, population −3% a year), *Recluse* (fights only other machines). What a machine becomes depends on what it was built in: safety work and welfare favour a Guardian; surveillance, totalitarian rule and war favour a Sovereign.
+- **War.** A machine that wins a war it started takes the country (same government, same name). A human state that defeats a machine state liberates it under the liberator's kind of government. Great powers go to war against Sovereigns on their own (30% a year when they can win).
+- **Dominion.** Machine states holding 66% of the world economy end the game: *The Last Day* (Sovereigns lead), *The Garden* (Guardians lead), *The Silence* (Recluses lead).
+- **The player's own state** passing to machine rule ends the game in defeat.
+
+### 14.4 Victory after the reckoning (`engine/victory.js`)
+
+- Holding every condition of the objective is `objectiveHeld`. Victory also needs the **reckoning**: machine states have existed for four years, or the year 2045 has come without one — and Sovereign machines hold less than 10% of the world economy. The same rule binds rivals.
+- **Democracies share one objective** (`freePopulationShareOf`): 70% of humanity under elected government (62% for the lesser democracies, which also need 60 contribution points and 30% growth), AI risk at or below 45. Democratic great powers are allies, never rivals.
+- **Turning points** (the five former world endings) each happen once and change the world instead of ending it: three states delegate to machines; a worldwide ban rolls the frontier back; the economy collapses by a fifth; three states are bought by their corporations; total surveillance secures the autocracies.
+
+### 14.5 Three rules of scale (`engine/actions.js`)
+
+- **Diminishing returns.** Each recent use of the same action on the same target lowers its effect: `1 / (1 + 0.35 × Σ 0.8^seasons_ago)`. One use last season leaves 78%; three recent uses leave about 59%. Research and regime transformation are exempt.
+- **Size.** Changes to a society (legitimacy, unrest, politics, followers, dependence and the like) are scaled by `(mean GDP / country GDP)^0.2`, between 0.6 and 1.25. Money, armies and research are not scaled.
+- **Leverage.** A lesser state using a covert, diplomatic or political action on a country at least three times its size gets ×1.6 effect on that target and +15 points of success chance.
+
+### 14.6 Rivals (`engine/ai.js`, `engine/simulation.js`)
+
+- A rival tries its five best options on a copy of the world and prefers the one that advances its own objective and sets the player's back (spoiling counts 1.5×).
+- **Containment.** When the player has covered half the distance from the starting position to the objective (and at least 60%), the rivals are announced to close ranks and move every season instead of twice a year.
+
+## 15. Decisions: the world addresses the player
+
+Four agent playtests (USA, Singapore, OpenAI, Greenpeace; 44 seasons each) found the same thing: about one action
+a season, a third to two thirds of seasons with nothing to react to, and everything hostile reported after the fact
+with no reply. The answer is `engine/decisions.js`: the world puts questions to the player, each with two to four
+priced answers. A question is answered during the season; left alone, it takes its default when the season ends.
+
+| Kind | When | Answers |
+|---|---|---|
+| Hostile act | someone sanctions, hacks, subverts, regulates or bans you | absorb · answer in kind (25 PP) · take it to the world (12 PP, 55%, 75% for the smaller party against a great power) · settle quietly (20 PP, a three-year truce, sanctions lifted) |
+| Crisis | a regime masses forces at a flashpoint | states: mediate, arm the target, encourage the aggressor · corporations: sell to both, lobby for restraint · movements: peace marches, relief · the target itself: mobilise, appeal, give ground. Each answer moves the odds of war, and the news says by how much when the crisis ends |
+| Election | your free state votes in 4 or 2 seasons and the lead is under 8 points | campaign · deliver · discredit the challengers |
+| Offer | about 40% of seasons without another question, and at the latest every third season | states: a corporation's tax holiday, a great power asking which side you are on, exiles asking asylum, mutual AI inspections · corporations: antitrust inquiry, defence contract, price war · movements: a quiet donor, a joint campaign, a ministry's warning |
+| Threshold | once, when AGI progress reaches 100 | call for a pause · seize the moment · watch |
+
+Rules that go with it:
+
+- Hostility is continuous: an attacker pauses only when answered in kind (two seasons) or bound by a truce (years).
+- Rival moves abroad are reported every season as one news line per rival.
+- Income: every actor earns 10% more than before, and 30% more again for each doubling of its size since the start
+  (economy, footprint or following), between ×0.7 and ×1.7.
+- Free states (democracies and open havens) are rivals only of autocracies, unless openly hostile.
+- The Revolving Door is open to every corporate doctrine; Shadow Government keeps its discount.
+- The Beacon's milestone "a regime falls to a movement you backed" also counts an autocracy that turns democratic
+  after three or more of your soft-power or dissident actions there.
+- Balance after the playtests: cash in offers was cut by about 40%; the Revolving Door costs 60 PP (42 for Shadow
+  Government) and succeeds about half as often in a great power; for the corporate objective captured governments
+  must rule 16% of the world economy and no single one counts for more than 15%; Wagner needs three installed
+  regimes; a governing party loses an election only when it trails by 3 to 8 points, the more the better its legitimacy.

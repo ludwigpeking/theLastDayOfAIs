@@ -7,8 +7,10 @@ import { TECHS } from '../engine/techData.js';
 import { validateEventCatalog } from '../engine/schema.js';
 
 const projectDirectory = join(dirname(fileURLToPath(import.meta.url)), '..');
-const eventsPath = process.argv[2] || join(projectDirectory, 'data', 'world_events.json');
-const events = JSON.parse(readFileSync(eventsPath, 'utf8'));
+// With no argument, the whole catalog the game loads: world_events.json plus future_history.json.
+const eventPaths = process.argv[2] ? [process.argv[2]] : [join(projectDirectory, 'data', 'world_events.json'), join(projectDirectory, 'data', 'future_history.json')];
+let events = [];
+for (const eventsPath of eventPaths) events = events.concat(JSON.parse(readFileSync(eventsPath, 'utf8')));
 const ideologyData = JSON.parse(readFileSync(join(projectDirectory, 'data', 'ideo.json'), 'utf8'));
 const nonStateIds = ideologyData.columns
     .filter(function (column) { return column.group === 'nsa'; })

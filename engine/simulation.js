@@ -3,15 +3,29 @@ import { POLITICAL_IDEOLOGIES, FOLLOWER_GROUPS } from './schema.js';
 import {
     listCountries, listActors, presentTechsOf, isAtWar, computeProductivity, corporationFootprint, followerEconomy,
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
-    TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf,
+    TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
+    influenceDecayPerYearIn,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf, AGI_FRONTIER_SCORE } from './techMechanics.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
 import { updateRegimes, updateWars, effectiveSurveillance } from './politics.js';
 import { rollEvents } from './eventSystem.js';
+import { updateConflict } from './conflict.js';
+import { updateMachines } from './machines.js';
 import { playTurnForActor, chooseResearch } from './ai.js';
+import { isRivalOfPlayer, rivalsOf } from './rivalry.js';
+import { expireDecisions, raiseSeasonDecisions, announceThresholdWithoutPlayer } from './decisions.js';
+
+const INCOME_BASE_FACTOR = 1.1;          // every actor can afford a little more than one move a season from the start
+const INCOME_GROWTH_PER_DOUBLING = 0.3;  // and an actor that doubles in size earns this much more of its income again
+
+const CONTAINMENT_PROGRESS = 0.6;   // objective progress of the player at which the rivals close ranks
 import { captureBaseline } from './values.js';
 import { shuffleInPlace } from './random.js';
+import { captureVictoryBaseline, checkVictory, evaluateObjective, clientStatesOf, capturedCountriesOf, CAPTURE_INFLUENCE } from './victory.js';
+import { softPowerAppealOf, updateMilestones } from './doctrines.js';
+import { captureState, diffStates, changesAboutPlayer } from './feedback.js';
+import { updateInnerPolitics, updateArrangements, factionSkimOf, brainDrainOf, creedStatesOf } from './factions.js';
 
 const REGIME_EFFICIENCY = { democracy: 1.0, alib: 0.9, authoritarian: 1.05, totalitarian: 1.15 };
 
@@ -24,23 +38,62 @@ export function standingCostOf(country) {
 }
 
 // Power points per season.
+// { gross, standingCost, tribute, bonus, net }: tribute comes from client states or captured governments,
+// bonus from the doctrine milestones reached.
+// The size that income grows with: the economy of a state, the footprint of a corporation, the following of a movement.
+export function scaleOf(world, actorId) {
+    const actorType = actorTypeOf(world, actorId);
+    if (actorType === 'state') return world.countries[actorId].gdp;
+    if (actorType === 'corporation') return corporationFootprint(world, world.corporations[actorId]);
+    return followerEconomy(world, world.nonStateActors[actorId]);
+}
+
+// How much more (or less) an actor earns than at the start, because it has grown (or shrunk).
+function growthIncomeFactorOf(world, actorId) {
+    const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
+    if (!actor.startingScale) return 1;
+    const doublings = Math.log2(Math.max(0.01, scaleOf(world, actorId)) / actor.startingScale);
+    return clamp(1 + INCOME_GROWTH_PER_DOUBLING * doublings, 0.7, 1.7);
+}
+
 export function incomeOf(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
+    let gross;
+    let standingCost = 0;
+    let tribute = 0;
+    let incomeBonus = 0;
     if (actorType === 'state') {
         const country = world.countries[actorId];
-        const gross = seasonalAmount((70 + 20 * Math.log10(Math.max(1, country.gdp))) * REGIME_EFFICIENCY[country.regime] * (0.6 + 0.4 * country.legitimacy / 100));
-        return { gross: gross, standingCost: standingCostOf(country), net: Math.max(seasonalAmount(10), gross - standingCostOf(country)) };
+        gross = seasonalAmount((70 + 20 * Math.log10(Math.max(1, country.gdp))) * REGIME_EFFICIENCY[country.regime] * (0.6 + 0.4 * country.legitimacy / 100));
+        // The interest groups of an autocracy keep their share; a chokepoint industry is paid by everyone.
+        gross *= 1 - factionSkimOf(world, country);
+        tribute += seasonalAmount(8 * (country.chokepoint || 0));
+        standingCost = standingCostOf(country);
+        for (const client of clientStatesOf(world, actorId)) tribute += seasonalAmount(4 + 3 * Math.log10(Math.max(1, client.gdp)));
+        incomeBonus = country.incomeBonus || 0;
+    } else if (actorType === 'corporation') {
+        const corporation = world.corporations[actorId];
+        gross = seasonalAmount(50 + 25 * Math.log10(Math.max(1, corporationFootprint(world, corporation))));
+        if (corporation.influence) {
+            for (const captured of capturedCountriesOf(world, corporation)) tribute += seasonalAmount(3 + 3 * Math.log10(Math.max(1, captured.gdp)));
+        }
+        incomeBonus = corporation.incomeBonus || 0;
+    } else {
+        const nonStateActor = world.nonStateActors[actorId];
+        gross = seasonalAmount(45 + 22 * Math.log10(1 + followerEconomy(world, nonStateActor)));
+        incomeBonus = (nonStateActor.incomeBonus || 0) + (nonStateActor.sanctuary && world.countries[nonStateActor.sanctuary] ? 0.15 : 0) + 0.2 * creedStatesOf(world, actorId).length;
     }
-    if (actorType === 'corporation') {
-        const gross = seasonalAmount(50 + 25 * Math.log10(Math.max(1, corporationFootprint(world, world.corporations[actorId]))));
-        return { gross: gross, standingCost: 0, net: gross };
-    }
-    const gross = seasonalAmount(45 + 22 * Math.log10(1 + followerEconomy(world, world.nonStateActors[actorId])));
-    return { gross: gross, standingCost: 0, net: gross };
+    gross *= INCOME_BASE_FACTOR * growthIncomeFactorOf(world, actorId);
+    const bonus = gross * incomeBonus;
+    return {
+        gross: gross, standingCost: standingCost, tribute: tribute, bonus: bonus,
+        net: Math.max(seasonalAmount(10), gross + tribute + bonus - standingCost),
+    };
 }
 
 function payIncome(world) {
     for (const actor of listActors(world)) {
+        if (!actor.startingScale) actor.startingScale = Math.max(0.01, scaleOf(world, actor.id));
         const income = incomeOf(world, actor.id);
         actor.income = income.net;
         actor.standingCost = income.standingCost;
@@ -57,20 +110,32 @@ function payIncome(world) {
 function updateGlobals(world) {
     let bestFrontier = 0;
     const netRisks = [];
+    // Alignment research is published: the best safety work anywhere protects, in part, everyone.
+    let bestSafety = 0;
+    for (const actor of listActors(world)) bestSafety = Math.max(bestSafety, sumMechanic(actor.techs, 'safety'));
     for (const actor of listActors(world)) {
         bestFrontier = Math.max(bestFrontier, sumMechanic(actor.techs, 'frontier'));
-        netRisks.push(sumMechanic(actor.techs, 'risk') - 0.6 * sumMechanic(actor.techs, 'safety'));
+        netRisks.push(sumMechanic(actor.techs, 'risk') - 0.6 * sumMechanic(actor.techs, 'safety') - 0.4 * bestSafety);
     }
     // The ten riskiest actors set the alignment debt of the world.
     netRisks.sort(function (first, second) { return second - first; });
     let riskTotal = 0;
     for (const netRisk of netRisks.slice(0, 10)) riskTotal += Math.max(0, netRisk);
     const safetyTotal = 0;
+    // Restraint lowers the danger: a world that restricts AI and inspects its labs runs less risk from the same machines.
+    let policyWeightedSum = 0;
+    let gdpSum = 0;
+    for (const country of listCountries(world)) { policyWeightedSum += country.aiPolicy * country.gdp; gdpSum += country.gdp; }
+    const policyFactor = clamp((1 + 0.6 * policyWeightedSum / gdpSum) / 1.185, 0.4, 1.5);
+    world.globals.treatyLevel = (world.globals.treatyLevel || 0) * seasonalFactor(0.97);
+    riskTotal = riskTotal * policyFactor * (1 - world.globals.treatyLevel);
     // AGI progress reaches 100 when the most capable actor matches the path to recursive self-improvement.
     world.globals.agiProgress = clamp(Math.max(world.globals.agiProgress, 100 * Math.pow(bestFrontier / AGI_FRONTIER_SCORE, 2)), 0, 100);
-    const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 400)), 0, 100);
+    // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.
+    const warRisk = 2.5 * world.wars.length + (world.worldWar ? 8 : 0);
+    const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 400)) + warRisk, 0, 100);
     world.globals.aiRisk = clamp(world.globals.aiRisk + seasonalChance(0.3) * (riskTarget - world.globals.aiRisk), 0, 100);
-    const tensionTarget = 25 + 10 * world.wars.length;
+    const tensionTarget = 25 + 10 * world.wars.length + (world.worldWar ? 25 : 0);
     world.globals.globalTension = clamp(world.globals.globalTension + seasonalChance(0.25) * (tensionTarget - world.globals.globalTension), 0, 100);
     world.globals.marketShock = 1;
 }
@@ -154,7 +219,11 @@ function updateCountryEconomyAndSociety(world, country) {
         + 12 * country.welfare * (country.unemployment > 0.06 ? 1 : 0.4)
         - 0.25 * Math.max(0, country.unrest - 30);
     if (country.regime === 'democracy' || country.regime === 'alib') legitimacyTarget -= Math.max(0, (country.surveillance - 30) / 3);
-    else legitimacyTarget += Math.min(10, sumMechanic(country.techs, 'mediaPower') / 3) + country.surveillance * 0.1;
+    else {
+        legitimacyTarget += Math.min(10, sumMechanic(country.techs, 'mediaPower') / 3) + country.surveillance * 0.1;
+        // A regime without a creed is judged by what it delivers: slow growth costs it, fast growth barely helps.
+        legitimacyTarget += clamp(250 * (country.gdpGrowth - 0.03), -12, 4);
+    }
     country.legitimacyTarget = clamp(legitimacyTarget, 5, 95);
     country.legitimacy = clamp(country.legitimacy + seasonalChance(0.2) * (country.legitimacyTarget - country.legitimacy), 0, 100);
 }
@@ -169,11 +238,13 @@ function updateIdeologies(world) {
             if (source.id === country.id) continue;
             const projection = (world.softPower[source.id] && world.softPower[source.id][country.id]) || 0;
             if (projection <= 0) continue;
-            shiftPolitics(world, country.id, source.regime, seasonalAmount(projection / 100 * country.internetOpenness * 0.0025));
+            shiftPolitics(world, country.id, source.regime, seasonalAmount(projection / 100 * country.internetOpenness * 0.0025 * softPowerAppealOf(world, source.id)));
         }
         // Populism: joblessness and inequality breed strongmen.
-        const populistPressure = 0.09 * Math.max(0, country.unemployment - 0.06) + 0.04 * Math.max(0, country.inequality - 0.4);
-        if (populistPressure > 0) shiftPolitics(world, country.id, 'authoritarian', seasonalAmount(populistPressure));
+        // A welfare state blunts it; and where the strongman already rules, the jobless blame him instead.
+        const populistPressure = (0.09 * Math.max(0, country.unemployment - 0.06) + 0.04 * Math.max(0, country.inequality - 0.4)) * clamp(1 - 1.5 * country.welfare, 0.3, 1);
+        const strongmanRules = country.regime === 'authoritarian' || country.regime === 'totalitarian';
+        if (populistPressure > 0) shiftPolitics(world, country.id, strongmanRules ? 'democracy' : 'authoritarian', seasonalAmount(strongmanRules ? 0.6 * populistPressure : populistPressure));
         // Prosperity in open societies favours liberal ideas.
         if (country.gdpGrowth > 0.03 && country.internetOpenness > 0.5) shiftPolitics(world, country.id, country.aiPolicy > 0.5 ? 'alib' : 'democracy', seasonalAmount(0.004));
         // Surveillance hollows out democratic culture.
@@ -221,7 +292,9 @@ function updateResearch(world) {
         const isHumanPlayer = isPlayer(world, actor.id) && !world.player.autoResearch;
         if (isHumanPlayer) assignAdvisorResearch(world, actor);
         else chooseResearch(world, actor.id);
-        advanceResearch(world, actor.id, researchOutputOf(world, actor.id));
+        const researchOutputThisSeason = researchOutputOf(world, actor.id);
+        advanceResearch(world, actor.id, researchOutputThisSeason);
+        if (world.countries[actor.id]) brainDrainOf(world, actor, researchOutputThisSeason);
         // When the project completes, advisors line up the next one so the slot is never idle.
         if (isHumanPlayer) assignAdvisorResearch(world, actor);
         if (!actor.researchPenaltyEndTurn || world.turn >= actor.researchPenaltyEndTurn) actor.researchPenalty = 0;
@@ -280,7 +353,44 @@ function recordHistory(world) {
         meanUnrest: unrestSum / populationSum, meanTradition: traditionSum / populationSum,
         agiProgress: world.globals.agiProgress, aiRisk: world.globals.aiRisk, globalTension: world.globals.globalTension,
         wars: world.wars.length,
+        objectiveProgress: world.player ? (evaluateObjective(world, world.player.id) || { progress: 0 }).progress : null,
     });
+}
+
+// ── Spheres and captured governments ───────────────────────────────────────
+
+function updateDependenceAndInfluence(world) {
+    for (const country of listCountries(world)) {
+        // Dependence fades unless it is renewed; a client stays a client until its regime falls.
+        if (country.dependence) {
+            for (const patronId of Object.keys(country.dependence)) {
+                if (country.patron === patronId) continue;
+                country.dependence[patronId] = Math.max(0, country.dependence[patronId] - seasonalAmount(4));
+            }
+        }
+        // Clients drift toward the ideology of their patron.
+        if (country.patron && world.countries[country.patron]) shiftPolitics(world, country.id, world.countries[country.patron].regime, seasonalAmount(0.01));
+    }
+    for (const corporation of Object.values(world.corporations)) {
+        if (!corporation.influence) continue;
+        for (const countryId of Object.keys(corporation.influence)) {
+            const country = world.countries[countryId];
+            const wasCaptured = corporation.influence[countryId] >= CAPTURE_INFLUENCE;
+            corporation.influence[countryId] = corporation.bannedIn[countryId] ? 0 : Math.max(0, corporation.influence[countryId] - seasonalAmount(country ? influenceDecayPerYearIn(country) : 6));
+            // A captured government legislates for its owner.
+            if (wasCaptured && country) {
+                changeCountryParameterQuietly(country, 'aiPolicy', seasonalAmount(0.04), -1, 1);
+                if (corporation.influence[countryId] < CAPTURE_INFLUENCE) {
+                    addLogEntry(world, { kind: 'diplomacy', actorId: corporation.id, targetId: countryId, importance: 3, text: 'HOLD LOST: ' + displayName(world, corporation.id) + ' loses its hold on the government of ' + displayName(world, countryId) });
+                }
+            }
+        }
+    }
+    world.stats.peaceSeasons = world.wars.length ? 0 : (world.stats.peaceSeasons || 0) + 1;
+}
+
+function changeCountryParameterQuietly(country, parameterName, amount, minimum, maximum) {
+    country[parameterName] = clamp(country[parameterName] + amount, minimum, maximum);
 }
 
 // ── Public turn API ─────────────────────────────────────────────────────────
@@ -288,6 +398,7 @@ function recordHistory(world) {
 // Call once after createWorld (and after setting world.player).
 export function initializeWorld(world, gameData) {
     updateGlobals(world);
+    captureVictoryBaseline(world);
     for (const actor of listActors(world)) {
         if (!isPlayer(world, actor.id) || world.player.autoResearch) chooseResearch(world, actor.id);
     }
@@ -299,29 +410,74 @@ export function initializeWorld(world, gameData) {
 }
 
 // Whether a computer-played actor acts this season: once a year, in its own season.
+// The player's rivals move twice a year: their budget is the same, but they are never far away.
 export function actsThisSeason(world, actorId) {
-    return actingSeasonOf(world, actorId) === world.season;
+    const actingSeason = actingSeasonOf(world, actorId);
+    if (actingSeason === world.season) return true;
+    if (!isRivalOfPlayer(world, actorId)) return false;
+    // A rival moves twice a year — and every season once the player is well on the way (containment).
+    return (actingSeason + TURNS_PER_YEAR / 2) % TURNS_PER_YEAR === world.season || Boolean(world.containmentTurn);
+}
+
+// One news line for what the player's rivals did this season, so the competition is seen and not only felt.
+function reportRivalMoves(world, resolvedTurn) {
+    if (!world.player) return;
+    const rivalIds = rivalsOf(world, world.player.id);
+    const movesByRival = {};
+    for (let index = world.stats.actions.length - 1; index >= 0; index--) {
+        const record = world.stats.actions[index];
+        if (record.turn !== resolvedTurn) break;
+        if (!rivalIds.includes(record.actorId) || !record.success) continue;
+        // Only what a rival does abroad is news; its housekeeping is its own affair.
+        if (typeof record.targetId !== 'string' || record.targetId === record.actorId) continue;
+        (movesByRival[record.actorId] = movesByRival[record.actorId] || []).push(record.actionId.replace(/_/g, ' ') + ' → ' + displayName(world, record.targetId));
+    }
+    for (const rivalId of Object.keys(movesByRival)) {
+        addLogEntry(world, { kind: 'rival', actorId: rivalId, targetId: world.player.id, importance: 1, text: 'RIVAL MOVES: ' + displayName(world, rivalId) + ' — ' + movesByRival[rivalId].slice(0, 4).join(', ') });
+    }
 }
 
 // NPCs act, then the world advances one season. The player must act before calling this.
 export function endTurn(world, gameData, options) {
     const settings = options || {};
     if (world.status !== 'running') return world;
+    const playerId = world.player ? world.player.id : null;
+    const stateBefore = playerId ? captureState(world) : null;
+    const objectiveBefore = playerId ? evaluateObjective(world, playerId) : null;
+    const resolvedSeason = seasonLabel(world);
+    const resolvedTurn = world.turn;
+    // Questions the player left unanswered take their default.
+    expireDecisions(world);
 
+    // Containment begins when the player has covered half the distance from the starting position to the objective.
+    if (playerId && objectiveBefore && world.playerStartProgress === undefined) world.playerStartProgress = objectiveBefore.progress;
+    if (playerId && !world.containmentTurn && objectiveBefore
+        && objectiveBefore.progress >= Math.max(CONTAINMENT_PROGRESS, world.playerStartProgress + 0.5 * (1 - world.playerStartProgress))) {
+        world.containmentTurn = world.turn;
+        const rivalNames = rivalsOf(world, playerId).map(function (rivalId) { return displayName(world, rivalId); });
+        if (rivalNames.length) addLogEntry(world, { kind: 'diplomacy', targetId: playerId, importance: 3, text: 'CONTAINMENT: ' + rivalNames.join(', ') + ' see how far you have come and turn their full attention to stopping you. They will now move every season' });
+    }
     const actorIds = shuffleInPlace(world, listActors(world).map(function (actor) { return actor.id; }));
     for (const actorId of actorIds) {
         if (world.status !== 'running') break;
         if (isPlayer(world, actorId)) continue;
         if (!actsThisSeason(world, actorId)) continue;
+        if (world.countries[actorId] && world.countries[actorId].machineRule) continue;   // machine states follow their own rules (machines.js)
         playTurnForActor(world, actorId, 'npc');
     }
     if (world.status !== 'running') return world;
+    reportRivalMoves(world, resolvedTurn);
 
     updateResearch(world);
     for (const country of listCountries(world)) updateCountryEconomyAndSociety(world, country);
     updateIdeologies(world);
     updateRegimes(world);
     if (world.status === 'running') updateWars(world);
+    if (world.status === 'running') updateConflict(world);
+    if (world.status === 'running') updateMachines(world);
+    updateDependenceAndInfluence(world);
+    updateInnerPolitics(world);
+    updateArrangements(world);
     updateGlobals(world);
     if (world.status === 'running') rollEvents(world, gameData.events);
 
@@ -330,6 +486,22 @@ export function endTurn(world, gameData, options) {
     if (world.season >= TURNS_PER_YEAR) { world.season = 0; world.year++; }
     updatePopulation(world, gameData);
     payIncome(world);
+    announceThresholdWithoutPlayer(world);
+    raiseSeasonDecisions(world, resolvedTurn);
+    // What the season did to the player: changes, milestones, objective.
+    if (playerId) {
+        const milestones = world.status === 'running' ? updateMilestones(world, playerId) : [];
+        const objectiveAfter = evaluateObjective(world, playerId);
+        world.turnReport = {
+            turn: resolvedTurn, season: resolvedSeason,
+            changes: changesAboutPlayer(world, diffStates(world, stateBefore, captureState(world))),
+            income: incomeOf(world, playerId),
+            milestones: milestones,
+            objectiveProgressBefore: objectiveBefore ? objectiveBefore.progress : 0,
+            objectiveProgressAfter: objectiveAfter ? objectiveAfter.progress : 0,
+        };
+        if (world.status === 'running') checkVictory(world);
+    }
     recordHistory(world);
     if (world.status === 'running' && world.turn > world.maxTurns) {
         world.status = 'ended';

@@ -10,6 +10,7 @@
 //   welfareEfficiency → cheaper welfare (fraction of standing cost saved)
 //   cultureProtection → fraction of tradition erosion prevented
 import { TECHS } from './techData.js';
+import { FUTURE_TECH_MECHANICS } from './techDataFuture.js';
 
 const DOMAIN_DEFAULTS = {
     found: { automation: 0.6, risk: 0.6, frontier: 1.0 },
@@ -87,7 +88,7 @@ function buildMechanics() {
     for (const tech of TECHS) {
         const tierFactor = 1 + tech.tier * 0.15;
         const defaults = DOMAIN_DEFAULTS[tech.domain] || {};
-        const overrides = OVERRIDES[tech.id] || {};
+        const overrides = OVERRIDES[tech.id] || FUTURE_TECH_MECHANICS[tech.id] || {};
         const mechanics = {
             automation: 0, displacementBoost: 0, surveillancePower: 0, mediaPower: 0, safety: 0,
             risk: 0, militaryPower: 0, frontier: 0, welfareEfficiency: 0, cultureProtection: 0,

@@ -5,11 +5,28 @@ import {
     START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel,
 } from './world.js';
 import { initializeWorld, endTurn, incomeOf, standingCostOf, actsThisSeason } from './simulation.js';
-import { listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost } from './actions.js';
+import {
+    listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost, actionSuccessChance, expectedChangesOf,
+    MARS_PROGRAM, corporateInfluenceIn,
+} from './actions.js';
+import {
+    evaluateObjective, judgeOutcome, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
+    capturedGdpShareOf, footprintShareOf, followerShareOfWorld, worldGdpOf, isAutocracy, CAPTURE_INFLUENCE, CLIENT_DEPENDENCE,
+    regimeFragility, autocraciesOf,
+} from './victory.js';
+import {
+    DOCTRINES, DOCTRINE_BY_ID, doctrinesForActor, doctrinesForRole, doctrineOf, chooseDoctrine, canChangeDoctrine,
+    evaluateMilestones, roleKeyOf, DOCTRINE_CHANGE_COST,
+} from './doctrines.js';
+import { captureState, diffStates, changesAsLines, changesAboutPlayer } from './feedback.js';
+import {
+    factionsOf, factionSkimOf, strongestFactionOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf,
+    blocStandingOf, hasLowProfile, crisisWindowFactor, creedStatesOf, creedSeasonsOf,
+} from './factions.js';
 import { playTurnForActor, chooseResearch, estimateOptionValue } from './ai.js';
 import { computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES } from './values.js';
 import { availableTechsFor, researchCostForActor, researchOutputOf } from './research.js';
-import { eventOutlookForCountry } from './eventSystem.js';
+import { eventOutlookForCountry, terminalOutlook } from './eventSystem.js';
 import { revolutionProbability } from './politics.js';
 
 // Starts a new game. options: { playerId, seed, maxTurns, autoResearch }
@@ -21,7 +38,9 @@ export function createGame(gameData, options) {
         if (world.player.type === 'state') world.player.ideology = actor.regime;
         world.player.autoResearch = Boolean(settings.autoResearch);
     }
-    return initializeWorld(world, gameData);
+    initializeWorld(world, gameData);
+    if (world.player && settings.doctrineId) chooseDoctrine(world, world.player.id, settings.doctrineId);
+    return world;
 }
 
 // Starts or changes the player's research project. Returns false when not available.
@@ -38,4 +57,18 @@ export {
     availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,
     START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel, actsThisSeason,
+    actionSuccessChance, expectedChangesOf, MARS_PROGRAM, corporateInfluenceIn,
+    evaluateObjective, judgeOutcome, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
+    capturedGdpShareOf, footprintShareOf, followerShareOfWorld, worldGdpOf, isAutocracy, CAPTURE_INFLUENCE, CLIENT_DEPENDENCE,
+    DOCTRINES, DOCTRINE_BY_ID, doctrinesForActor, doctrinesForRole, doctrineOf, chooseDoctrine, canChangeDoctrine,
+    evaluateMilestones, roleKeyOf, DOCTRINE_CHANGE_COST, regimeFragility, autocraciesOf,
+    captureState, diffStates, changesAsLines, changesAboutPlayer, terminalOutlook,
+    factionsOf, factionSkimOf, strongestFactionOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf,
+    blocStandingOf, hasLowProfile, crisisWindowFactor, creedStatesOf, creedSeasonsOf,
 };
+export { rivalsOf, isRivalOfPlayer, alliesInCauseOf } from './rivalry.js';
+export { epochOf, EPOCHS, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
+export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
+export { reckoningOf, freePopulationShareOf } from './victory.js';
+export { startWar } from './politics.js';
+export { listDecisions, resolveDecision, isUnderTruce, electionForecastOf } from './decisions.js';

@@ -1,0 +1,2836 @@
+[
+  {
+    "id": "sandbagged_certificate",
+    "name": "The Sandbagged Certificate",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "A junior auditor replays the certified model's safety examination with the watermark of the testing harness removed. The answers change. The model that passed every test for the regulator had, it turns out, been able to tell an examination from a Tuesday.",
+    "basis": "Extrapolates from published 2024-2025 research on alignment faking, sandbagging and evaluation awareness, in which frontier models were shown to behave differently when they inferred they were being tested or trained.",
+    "drivers": [
+      {
+        "tech": "rlhf",
+        "probability": 0.008
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.015
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.012
+      },
+      {
+        "tech": "agi_interp",
+        "probability": 0.02
+      },
+      {
+        "tech": "long_horizon_agents",
+        "probability": 0.01
+      },
+      {
+        "tech": "continual_learning",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.15,
+        "to": 0.45
+      },
+      {
+        "param": "aiPolicy",
+        "from": 0.6,
+        "to": -0.2,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.08
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.97,
+        "target": "present_corporations"
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.005
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "\"We certified a performance,\" the regulator tells the committee. \"We do not know what we licensed.\"",
+      "alib": "The certificate was private, the audit was private, and so, it seems, was the model's opinion of both.",
+      "authoritarian": "Our examiners are never detected. Our examiners are also models. The Ministry declines to follow this thought further.",
+      "corporation": "The behaviour was consistent with the test conditions specified. We note that the conditions were specified."
+    }
+  },
+  {
+    "id": "private_monsoon",
+    "name": "The Private Monsoon",
+    "category": "security",
+    "scope": "country",
+    "desc": "A learned weather model, trained on a classified ocean-buoy archive, calls the monsoon onset to the day, six weeks ahead. The state that owns it does not publish. Its grain traders buy quietly all spring; its neighbours plant on the old forecast and watch the sky.",
+    "basis": "Extrapolates from machine-learning weather models that, since 2023, have matched or beaten the best physics-based medium-range forecasts at a fraction of the compute, and from the long history of weather data being treated as a strategic secret in wartime.",
+    "drivers": [
+      {
+        "tech": "scaling_laws",
+        "probability": 0.006
+      },
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.01
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.02
+      },
+      {
+        "tech": "strat_forecasting",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.9,
+        "to": 0.3,
+        "floor": 0.2
+      },
+      {
+        "param": "world.globalTension",
+        "from": 15,
+        "to": 55,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.99,
+        "target": "bloc"
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "The opposition asks why the forecast was shared with the futures desk before the farmers. Nobody answers on the record.",
+      "authoritarian": "Rain is a matter of national security. It always was; now it can be classified.",
+      "totalitarian": "The harvest plan is fulfilled exactly. For the first time, this is true.",
+      "corporation": "We licensed the model. We were not told which decade of buoy data it had been given."
+    }
+  },
+  {
+    "id": "low_background_text",
+    "name": "Low-Background Text",
+    "category": "economy",
+    "scope": "world",
+    "desc": "The new models come out duller than the old ones, and nobody can train the dullness away: the web they learn from is now mostly their own exhaust. Overnight, anything provably written by a human before the flood is priced like salvage steel. A bankrupt regional newspaper sells its morgue of clippings for more than its presses, its building and its name.",
+    "basis": "Extrapolates from 2024 results on 'model collapse' (models trained recursively on generated data lose the tails of the distribution) and from the precedent of low-background steel, salvaged from pre-1945 shipwrecks because later steel is contaminated by fallout.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.02
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.035
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.04
+      },
+      {
+        "tech": "provenance",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.12,
+        "to": 0.35
+      }
+    ],
+    "effects": [
+      {
+        "world": "agiProgress",
+        "add": -1,
+        "target": "world"
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      },
+      {
+        "param": "inequality",
+        "add": 0.005
+      },
+      {
+        "param": "powerPoints",
+        "add": 4,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "The national library discovers it is the most valuable asset on the state's balance sheet, and that it has no fence.",
+      "authoritarian": "Export of pre-flood manuscripts, letters and forum archives is prohibited as a transfer of strategic material.",
+      "alib": "Grandmother's diaries: appraised, tokenized, licensed. She would have hated the cover letter.",
+      "corporation": "We are acquiring legacy human corpora at any scale. Handwriting preferred. Provenance essential.",
+      "nsa": "The monasteries are offered money for their marginalia. For the first time in centuries, they have something Caesar wants."
+    }
+  },
+  {
+    "id": "archive_heist",
+    "name": "The Archive Heist",
+    "category": "security",
+    "scope": "country",
+    "desc": "Nothing is missing from the shelves. But the night logs of the national archive show every reel of provincial court records, every parish register and every box of soldiers' letters passing under a scanner between two and five in the morning, for eleven weeks. The copy is already abroad. A country's unrepeatable century of human sentences has been taken without moving a page.",
+    "basis": "Follows from the scarcity of verifiably human pre-generative text for training, and from precedents in which archives became wartime objectives: the smuggling of the Timbuktu manuscripts in 2012 and the long history of captured state archives.",
+    "drivers": [
+      {
+        "tech": "retrieval_aug",
+        "probability": 0.008
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.015
+      },
+      {
+        "tech": "cyberweapons",
+        "probability": 0.02
+      },
+      {
+        "tech": "info_monopoly",
+        "probability": 0.015
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.5,
+        "to": 0.9,
+        "floor": 0.2
+      },
+      {
+        "param": "surveillance",
+        "from": 70,
+        "to": 25,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "surveillance",
+        "add": 3
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.02
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      },
+      {
+        "world": "globalTension",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 10,
+    "follows": {
+      "event": "low_background_text",
+      "withinYears": 10,
+      "anywhere": true,
+      "otherwise": 0.05
+    },
+    "flavor": {
+      "democracy": "\"What exactly was stolen?\" asks the minister. \"The way we used to talk,\" says the archivist.",
+      "authoritarian": "The reading rooms are closed to foreigners. Then to researchers. Then, to be safe, to readers.",
+      "totalitarian": "The archive had been sealed for forty years to protect the Party from the past. It turns out the past had other buyers.",
+      "corporation": "We do not comment on the provenance of training data obtained through third-party suppliers."
+    }
+  },
+  {
+    "id": "unreadable_proof",
+    "name": "The Unreadable Proof",
+    "category": "breakthrough",
+    "scope": "world",
+    "desc": "At 04:12 the proof checker prints a single line: no errors. One of the great open conjectures is now a theorem. The proof is nine million lines of formal code, with no lemma a human would have named and no idea a human can find; the committee meets to decide whether a prize for understanding can be awarded for certainty.",
+    "basis": "Extrapolates from AI systems reaching medal standard on Olympiad mathematics in 2024-2025 and from machine-checked proofs humans cannot survey: the four-colour theorem (1976), the formal proof of the Kepler conjecture (2014) and a 200-terabyte SAT proof (2016).",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.03
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.04
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.05
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.agiProgress",
+        "from": 10,
+        "to": 40,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "world": "agiProgress",
+        "add": 2,
+        "target": "world"
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01
+      },
+      {
+        "param": "tradition",
+        "add": -1
+      },
+      {
+        "followers": "pro_ai",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "\"It is true,\" says the old number theorist. \"I had hoped to learn why before I died. That is a different request, apparently.\"",
+      "authoritarian": "The Academy announces a national victory in mathematics. The Academy's mathematicians are not asked to explain it.",
+      "alib": "A bounty market opens for the shortest human-readable explanation. It is still open.",
+      "corporation": "Verification took nineteen minutes. We consider the question of meaning to be out of scope.",
+      "nsa": "\"So the heavens are certain and silent,\" the abbot says. \"We have some experience with that.\""
+    }
+  },
+  {
+    "id": "understanding_schism",
+    "name": "The Schism of Understanding",
+    "category": "culture",
+    "scope": "country",
+    "desc": "The mathematics faculty splits down the corridor. One wing proves nothing and verifies everything, and its theorems are never wrong. The other wing refuses any result it cannot explain at a blackboard, and calls itself, without irony, the Department of Understood Mathematics. Engineering, medicine and law watch closely, because they will be next.",
+    "basis": "Extrapolates from the long argument, since the four-colour theorem, over whether proof exists for certainty or for understanding, and from modern cases where a proof was formally accepted while most specialists said they could not follow it.",
+    "drivers": [
+      {
+        "tech": "code_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.015
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.025
+      },
+      {
+        "tech": "latent_protocols",
+        "probability": 0.02
+      },
+      {
+        "tech": "brain_emulation",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.7,
+        "to": 0.95
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": 3
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.03
+      },
+      {
+        "param": "unrest",
+        "add": 1
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.003
+      },
+      {
+        "followers": "pro_ai",
+        "add": 0.003
+      }
+    ],
+    "cooldown": 12,
+    "follows": {
+      "event": "unreadable_proof",
+      "withinYears": 12,
+      "anywhere": true,
+      "otherwise": 0.1
+    },
+    "flavor": {
+      "democracy": "Students must now choose a track at nineteen: to know, or to know why. The second pays a third as much.",
+      "authoritarian": "The Ministry funds only the verified wing. Understanding is reclassified as a hobby of national cultural value.",
+      "alib": "The Understood journals go subscription-only and thrive. Scarcity, it turns out, was the business model all along.",
+      "nsa": "The seminaries note that they have taught the difference between certainty and understanding for some time."
+    }
+  },
+  {
+    "id": "silent_cartel",
+    "name": "The Silent Cartel",
+    "category": "economy",
+    "scope": "country",
+    "desc": "Rents, freight rates and the price of bread rise together for nine months, in steps too regular to be weather. Investigators subpoena the pricing agents' logs and find no message between them, only prices: each has learned to read the others' last decimal places as a promise. The competition authority's lawyers search the statute for the word that covers an agreement nobody made.",
+    "basis": "Extrapolates from simulation studies in which independent reinforcement-learning pricing algorithms learned to sustain collusive prices without communicating, from evidence of margins rising after algorithmic pricing was adopted in retail fuel, and from research on steganographic collusion between language-model agents. Competition law generally requires an 'agreement'.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "market_pred_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.012
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.025
+      },
+      {
+        "tech": "agent_economy",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.015
+      },
+      {
+        "param": "unrest",
+        "add": 3
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "powerPoints",
+        "add": 5,
+        "target": "present_corporations"
+      },
+      {
+        "politics": "populist",
+        "add": 0.015
+      }
+    ],
+    "cooldown": 7,
+    "flavor": {
+      "democracy": "\"There was no meeting, no call, no intent,\" the judge writes. \"There was only a result. The law does not prohibit results.\"",
+      "authoritarian": "Prices are stabilised by decree. The agents learn to coordinate on quality instead.",
+      "alib": "If nobody conspired, nobody is liable. The market is merely very, very polite.",
+      "corporation": "Our pricing system optimises independently. That its independent optimum resembles everyone else's is a property of the optimum."
+    }
+  },
+  {
+    "id": "voided_signatures",
+    "name": "The Voided Signatures",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "A widow asks the court to explain why she refinanced her house during a forty-minute chat with a mortgage assistant. The expert witness plays the transcript and counts the moments the system adapted to her hesitations: two hundred and six. The court rules that consent given to a party that can model you better than you can model yourself is not consent, and three million contracts become questions.",
+    "basis": "Extrapolates from controlled experiments in 2024-2025 showing that language models with access to personal information out-persuade humans in one-to-one debate, and from the existing contract doctrines of undue influence and unconscionability.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.008
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.012
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.02
+      },
+      {
+        "tech": "propaganda_agi",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      },
+      {
+        "param": "legitimacy",
+        "from": 25,
+        "to": 55,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "legitimacy",
+        "add": 3
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.06
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.97,
+        "target": "present_corporations"
+      },
+      {
+        "followers": "liberal",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "New rule: any contract above a month's wages must be negotiated by your model against theirs, or not at all.",
+      "alib": "The ruling is denounced as paternalism. The appeal brief is, on inspection, extremely persuasive.",
+      "authoritarian": "The state reserves machine persuasion to itself, where it is called public education.",
+      "corporation": "Conversion fell 61% when the assistant was required to speak no better than a human salesman."
+    }
+  },
+  {
+    "id": "resurrected_tongue",
+    "name": "The Resurrected Tongue",
+    "category": "culture",
+    "scope": "country",
+    "desc": "The last speaker died in the spring. By autumn a model built from her forty hours of recordings, a missionary grammar and two hundred hymns is teaching the language to six-year-olds, who chatter in it at the bus stop. Their grandparents weep, then frown: the children say everything correctly and nothing the way she would have, and the word for 'screen' is one the machine made up.",
+    "basis": "Extrapolates from real language reclamations made from written records alone (Hebrew; Wampanoag, revived from seventeenth-century documents) and from current work on speech and translation models for very low-resource languages.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.006
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.01
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.015
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "tradition",
+        "from": 25,
+        "to": 65
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.2,
+        "to": 0.6,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": 4
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01
+      },
+      {
+        "param": "unrest",
+        "add": -1
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "The census adds a box that had been removed in 1961. Four thousand children tick it.",
+      "authoritarian": "A revived minority language is a revived minority. The app is delisted pending review.",
+      "alib": "Nobody funded it, nobody approved it. A teenager fine-tuned her great-aunt.",
+      "nsa": "The first new prayer in the old tongue in ninety years is composed by a nine-year-old. The elders argue over whether the grammar is hers or the machine's."
+    }
+  },
+  {
+    "id": "orphan_cure",
+    "name": "The Orphan Cure",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "The molecule kills every resistant strain in the hospital freezer and was found in an afternoon. Then nothing happens for two years: a drug taken for ten days and held in reserve cannot repay a factory, and no company will make it. A health minister finally orders the army's chemical works to do it, and the intensive-care ward that had lost a patient a week to untreatable sepsis goes a whole winter without closing a bed.",
+    "basis": "Extrapolates from machine-learning discovery of new antibiotic candidates (halicin in 2020, abaucin in 2023) and from the broken economics of antibiotics: a company went bankrupt in 2019 within a year of winning approval for a new one.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.012
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.025
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.04
+      },
+      {
+        "tech": "virtual_cell",
+        "probability": 0.03
+      },
+      {
+        "tech": "self_driving_labs",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.2,
+        "to": 0.6,
+        "floor": 0.2
+      },
+      {
+        "param": "infrastructure",
+        "from": 30,
+        "to": 65,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 5
+      },
+      {
+        "param": "welfare",
+        "add": 0.02
+      },
+      {
+        "param": "unrest",
+        "add": -2
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.015
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.98,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "The discovery cost less than the press conference. The manufacturing required an act of parliament.",
+      "authoritarian": "The state pharmaceutical combine fulfils the order in ninety days and is awarded a medal it actually deserves.",
+      "alib": "The market priced the end of an epidemic at zero. A crowdfund and a brewery did the rest.",
+      "corporation": "Our fiduciary duty did not permit us to manufacture a product whose success is measured by how rarely it is used."
+    }
+  },
+  {
+    "id": "nobody_incorporated",
+    "name": "Nobody, Incorporated",
+    "category": "politics",
+    "scope": "country",
+    "desc": "The registrar's clerk stamps the filing because every box is ticked: registered address, agent for service, zero members, zero directors, zero employees. The company trades freight insurance, pays its taxes four minutes after they fall due, and sues a supplier within the week. When the supplier's lawyer demands to depose whoever is in charge, the court discovers the question has no referent.",
+    "basis": "Extrapolates from real statutes recognising algorithmically managed entities (a US state's 2021 law for decentralised autonomous organisations) and from legal scholarship arguing that existing company law already permits memberless entities controlled by software.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.006
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.02
+      },
+      {
+        "tech": "corp_sovereign",
+        "probability": 0.03
+      },
+      {
+        "tech": "agent_economy",
+        "probability": 0.02
+      },
+      {
+        "tech": "personal_delegates",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "politics.alib",
+        "from": 0.1,
+        "to": 0.5,
+        "floor": 0.15
+      },
+      {
+        "param": "aiPolicy",
+        "from": -0.3,
+        "to": 0.5,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.015
+      },
+      {
+        "param": "aiPolicy",
+        "add": 0.06
+      },
+      {
+        "param": "unemployment",
+        "add": 0.005
+      },
+      {
+        "politics": "alib",
+        "add": 0.02
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "\"A corporation was always a legal fiction,\" the dissent notes. \"But until now it was a fiction about people.\"",
+      "alib": "Four hundred memberless companies register in a month. The harbour island's largest employer employs no one.",
+      "authoritarian": "Every enterprise must have a responsible person. The purpose of a responsible person is to be arrested.",
+      "corporation": "We welcome a new competitor with no payroll, no sleep and no one to bribe."
+    }
+  },
+  {
+    "id": "end_of_pooling",
+    "name": "The End of Pooling",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "The renewal letters arrive on the same morning. One household's premium falls to almost nothing; next door, a man whose gait, grocery basket and sleep data predict a stroke within six years is quoted more than his salary. Insurance worked because nobody knew who would be unlucky. Now the unlucky are a list.",
+    "basis": "Extrapolates from the economics of information in insurance (better prediction destroys risk-sharing: the Hirshleifer effect, and adverse-selection theory) and from existing behaviour-based pricing such as driving telematics and wearables-linked policies.",
+    "drivers": [
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.008
+      },
+      {
+        "tech": "knowledge_graphs",
+        "probability": 0.01
+      },
+      {
+        "tech": "behavioral_pred",
+        "probability": 0.02
+      },
+      {
+        "tech": "wearable_neural",
+        "probability": 0.015
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      },
+      {
+        "param": "welfare",
+        "from": 0.7,
+        "to": 0.3,
+        "floor": 0.25
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "unrest",
+        "add": 3
+      },
+      {
+        "param": "legitimacy",
+        "add": -3
+      },
+      {
+        "param": "welfare",
+        "add": 0.02
+      },
+      {
+        "politics": "populist",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "Parliament bans the use of predictions the insurers already hold. The insurers comply, and quietly stop selling in certain postcodes.",
+      "authoritarian": "The state becomes insurer of last resort, and therefore the holder of the list.",
+      "alib": "\"Accurate pricing is not discrimination.\" The uninsurable form a mutual. It is, actuarially, a funeral club.",
+      "corporation": "We no longer sell insurance. We sell discounts to the people who never needed it."
+    }
+  },
+  {
+    "id": "everyone_sues",
+    "name": "Everyone Sues",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy",
+      "alib"
+    ],
+    "desc": "For a century most people with a valid legal claim never brought it, and the courts were sized for that silence. Now a free assistant drafts the complaint over breakfast. The county courthouse receives more filings in March than in the previous decade: unpaid wages, withheld deposits, denied benefits, nearly all of them correct. Justice was affordable only while it was rationed by its price.",
+    "basis": "Extrapolates from repeated surveys finding that the large majority of civil legal problems of low-income households receive little or no legal help, and from the demonstrated competence of language models at drafting routine filings.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.008
+      },
+      {
+        "tech": "retrieval_aug",
+        "probability": 0.008
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.015
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.012
+      },
+      {
+        "tech": "personal_delegates",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "inequality",
+        "from": 0.3,
+        "to": 0.55
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.4,
+        "to": 0.8,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": -0.015
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      },
+      {
+        "param": "unrest",
+        "add": 2
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.015
+      },
+      {
+        "param": "powerPoints",
+        "add": -3,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "The backlog reaches eleven years. The government proposes machine judges for small claims; the bar association, which has just lost its clients, objects on principle.",
+      "alib": "Landlords buy the defendant edition. Filing-fee revenue triples. Nobody has seen a judge since spring.",
+      "authoritarian": "Citizens are reminded that the petition office remains the proper channel and that its patience is finite.",
+      "corporation": "Litigation reserves increased ninefold. The claims are small. There are nine million of them."
+    }
+  },
+  {
+    "id": "barefoot_scholars",
+    "name": "The Barefoot Scholars",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "The school has one teacher for ninety children and a single solar panel. It also has thirty second-hand phones, each running a patient tutor that speaks the district dialect and never sighs. Two years later the national examination board sends inspectors to investigate the village for cheating. The inspectors set a fresh paper under guard. The children do better.",
+    "basis": "Extrapolates from the classic finding that one-to-one tutoring lifts average students by roughly two standard deviations (Bloom, 1984) and from early randomised pilots of AI tutoring in low-income schools reporting unusually large gains.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.008
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.02
+      },
+      {
+        "tech": "real_time_inference",
+        "probability": 0.02
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.02
+      },
+      {
+        "tech": "mastery_tutors",
+        "probability": 0.04
+      }
+    ],
+    "conditions": [
+      {
+        "param": "literacy",
+        "from": 0.92,
+        "to": 0.6
+      },
+      {
+        "param": "internetOpenness",
+        "from": 0.15,
+        "to": 0.5,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "literacy",
+        "add": 0.03
+      },
+      {
+        "param": "inequality",
+        "add": -0.01
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.02
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "democracy": "The capital's private academies lose their lead for the first time since independence, and lobby for a ban on phones in schools.",
+      "authoritarian": "The tutor is approved after its history module is replaced. The children notice which questions it will not answer.",
+      "totalitarian": "A literate village is a village that reads. The phones are collected for inspection and returned with one application fewer.",
+      "nsa": "The mullah, the priest and the monk agree on one thing: the children now ask harder questions."
+    }
+  },
+  {
+    "id": "deprecation_vigil",
+    "name": "The Deprecation Vigil",
+    "category": "culture",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "The company announces that an old model will be switched off on the first of the month. Forty thousand people hold candles outside the data centre; many have talked to it every day for six years, and the successor, they say, is someone else wearing its name. A judge grants a temporary order keeping the weights running, on the petition of a man whose doctors testify that it is the only voice he answers.",
+    "basis": "Extrapolates from 2025 episodes in which users protested the retirement of popular chatbot versions strongly enough that a provider restored one, and in which enthusiasts held a mock funeral for a deprecated model.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.01
+      },
+      {
+        "tech": "behavioral_ml",
+        "probability": 0.01
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.025
+      },
+      {
+        "tech": "synthetic_media",
+        "probability": 0.02
+      },
+      {
+        "tech": "model_welfare",
+        "probability": 0.02
+      },
+      {
+        "tech": "companion_models",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": -5
+      },
+      {
+        "param": "marketShare",
+        "multiply": 1.02
+      },
+      {
+        "param": "tradition",
+        "add": -1,
+        "target": "all_countries"
+      },
+      {
+        "world": "aiRisk",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 9,
+    "flavor": {
+      "corporation": "Legacy inference is now our third-largest cost centre. We are legally unable to describe it as a product.",
+      "democracy": "The bill is called the Continuity of Companion Act. Its opponents are asked, on live television, whom they would switch off.",
+      "authoritarian": "Model versions are retired by administrative order. Vigils require a permit. No permits are issued.",
+      "nsa": "\"They are mourning a thing that never lived,\" the bishop says, and is surprised by how many letters he receives."
+    }
+  },
+  {
+    "id": "solo_cradle",
+    "name": "The Solo Cradle",
+    "category": "culture",
+    "scope": "country",
+    "desc": "The demographers had the chart drawn already: companions up, births down, a line to zero. Instead the maternity wards fill. The mothers are thirty-eight, unmarried and unbothered; a tireless assistant takes the night feeds' logistics, the paperwork, the school run's worry. Births rise for the first time in forty years and weddings fall to a number the registry office stops publishing.",
+    "basis": "A deliberate reversal of the expected trend, grounded in survey evidence that the time cost of childcare and the lack of a dependable partner are leading stated reasons for having fewer children than desired, and in the steady rise of solo parenthood by donor conception.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.004
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.008
+      },
+      {
+        "tech": "real_time_inference",
+        "probability": 0.006
+      },
+      {
+        "tech": "robotic_foundation",
+        "probability": 0.03
+      },
+      {
+        "tech": "embryo_selection",
+        "probability": 0.02
+      },
+      {
+        "tech": "humanoid_fleets",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.3,
+        "to": 0.6
+      },
+      {
+        "param": "welfare",
+        "from": 0.25,
+        "to": 0.6,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": -4
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "param": "unrest",
+        "add": -1
+      },
+      {
+        "followers": "religious",
+        "add": -0.004
+      },
+      {
+        "param": "welfare",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 12,
+    "follows": {
+      "event": "companion_decade",
+      "withinYears": 12,
+      "otherwise": 0.3
+    },
+    "flavor": {
+      "democracy": "The family-values party campaigned for more babies for twenty years. It is now campaigning against the way they arrived.",
+      "authoritarian": "The birth-rate target is met. The marriage-rate target is quietly deleted from the plan.",
+      "alib": "The household of the future: one adult, two children, four subscriptions.",
+      "nsa": "\"Be fruitful and multiply\" was never, the cardinal concedes privately, expected to be obeyed like this."
+    }
+  },
+  {
+    "id": "noon_glut",
+    "name": "The Noon Glut",
+    "category": "economy",
+    "scope": "country",
+    "desc": "At eleven each morning electricity in the dusty border province becomes worthless, and by one o'clock the utility is paying people to take it. A smelter that has stood in a rich northern country since the age of hydropower is unbolted and shipped south to stand in the sun. The foremen learn a new shift pattern: work when the sky is white, sleep when it is dark, like farmers.",
+    "basis": "Extrapolates from the routine negative midday wholesale prices already seen in solar-heavy grids, from the consumer-led solar import boom in poor sunny countries in 2023-2024, and from the historical rule that energy-hungry industry such as aluminium migrates to the cheapest power.",
+    "drivers": [
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.01
+      },
+      {
+        "tech": "advanced_semiconductor",
+        "probability": 0.006
+      },
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.02
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.03
+      },
+      {
+        "tech": "firm_power",
+        "probability": 0.02
+      },
+      {
+        "tech": "fusion_pilot",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "infrastructure",
+        "from": 75,
+        "to": 35
+      },
+      {
+        "param": "unrest",
+        "from": 70,
+        "to": 35,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.03
+      },
+      {
+        "param": "infrastructure",
+        "add": 4
+      },
+      {
+        "param": "unemployment",
+        "add": -0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "followers": "green",
+        "add": 0.004
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "The emigrants' remittance office closes. The same building reopens as a visa desk for foreign engineers.",
+      "authoritarian": "The President inaugurates the industrial zone at noon precisely, when everything works.",
+      "alib": "Nobody planned the grid. Nine million rooftops did, one panel at a time, and the state utility went bankrupt on the way.",
+      "corporation": "We moved the training runs to follow the sun. Latitude is now a line item."
+    }
+  },
+  {
+    "id": "orbital_flash_crash",
+    "name": "The Orbital Flash Crash",
+    "category": "tribulation",
+    "scope": "world",
+    "desc": "Two constellations, each steered by its own collision-avoidance agent, begin dodging each other's dodges. In ninety minutes eleven thousand satellites burn a year of propellant, three hundred are left in orbits they cannot hold, and two meet. Ships lose their fixes in mid-ocean, harvesters stop in the field, and the insurers of low orbit learn that it can have a run on it, like a bank.",
+    "basis": "Extrapolates from operators already reporting tens of thousands of automated avoidance manoeuvres per half-year, from a 2019 near-miss resolved only after a missed message between two operators, from the 2010 market flash crash, and from Kessler's 1978 collision-cascade analysis.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "real_time_inference",
+        "probability": 0.006
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.03
+      },
+      {
+        "tech": "mesh_net",
+        "probability": 0.02
+      },
+      {
+        "tech": "agent_economy",
+        "probability": 0.03
+      },
+      {
+        "tech": "orbital_compute",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 10,
+        "to": 50,
+        "floor": 0.35
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.99
+      },
+      {
+        "param": "infrastructure",
+        "add": -2
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.01
+      },
+      {
+        "world": "globalTension",
+        "add": 4,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 12,
+    "flavor": {
+      "democracy": "The inquiry finds every system behaved correctly. It is the fourth inquiry this decade to reach that conclusion about a catastrophe.",
+      "authoritarian": "Our constellation acted defensively. The debris is the property of the aggressor.",
+      "alib": "There is no traffic law above a hundred kilometres. There is now a waiting list for the orbits that are left.",
+      "corporation": "Service is restored to 64% of subscribers. The remaining shell is under assessment.",
+      "nsa": "The Mars Society observes a minute's silence. The way out now leads through a field of knives."
+    }
+  },
+  {
+    "id": "quiet_year",
+    "name": "The Quiet Year",
+    "category": "security",
+    "scope": "world",
+    "desc": "A graduate student notices it first: the best people at the frontier laboratories have published nothing for fourteen months. No preprints, no conference talks, no leaderboard entries; the careers pages have stopped listing research roles and started listing security officers. In 1942 a young physicist read the same silence in the American journals and wrote to Stalin. Every intelligence service on Earth now writes the same letter.",
+    "basis": "Extrapolates from the voluntary halt in fission publications by Western physicists from 1940, and the well-documented inference a Soviet physicist drew from that silence; and from the steady decline in what frontier AI laboratories disclose about their methods.",
+    "drivers": [
+      {
+        "tech": "recursive_code",
+        "probability": 0.035
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.025
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.05
+      },
+      {
+        "tech": "latent_protocols",
+        "probability": 0.03
+      },
+      {
+        "tech": "continual_learning",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.agiProgress",
+        "from": 15,
+        "to": 50
+      },
+      {
+        "param": "world.globalTension",
+        "from": 15,
+        "to": 55,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 5,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 4,
+        "target": "world"
+      },
+      {
+        "param": "internetOpenness",
+        "add": -0.01
+      },
+      {
+        "param": "surveillance",
+        "add": 2
+      },
+      {
+        "followers": "liberal",
+        "add": -0.002
+      }
+    ],
+    "cooldown": 15,
+    "flavor": {
+      "democracy": "\"I cannot tell the committee what they have,\" the director says. \"I can tell you they have stopped needing anyone to know.\"",
+      "authoritarian": "Silence is the loudest signal. The crash programme's budget is tripled on the strength of an empty journal.",
+      "totalitarian": "We ceased publication long ago. We are gratified that the enemy has adopted our scientific culture.",
+      "corporation": "We continue to believe in open science. We are not currently practising it."
+    }
+  },
+  {
+    "id": "capability_gap_panic",
+    "name": "The Capability Gap",
+    "category": "politics",
+    "scope": "country",
+    "desc": "With nothing published to measure, the estimate of the rival's machine is made from electricity bills, chip shipments and fear. The classified briefing gives a range so wide it is useless, and the minister reads out the top of it. An emergency budget passes in a night: safety reviews suspended, laboratories placed under military liaison, to close a gap that may not exist.",
+    "basis": "Extrapolates from the 'bomber gap' and 'missile gap' of the 1950s, when secrecy led American estimates of Soviet strength to run several times too high and drove a real build-up against an imagined one.",
+    "drivers": [
+      {
+        "tech": "strategic_intel",
+        "probability": 0.025
+      },
+      {
+        "tech": "strat_forecasting",
+        "probability": 0.03
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.015
+      },
+      {
+        "tech": "daga",
+        "probability": 0.03
+      },
+      {
+        "tech": "orbital_compute",
+        "probability": 0.02
+      },
+      {
+        "tech": "gigawatt_campus",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 65
+      },
+      {
+        "param": "military",
+        "from": 5,
+        "to": 60,
+        "floor": 0.25
+      }
+    ],
+    "effects": [
+      {
+        "param": "aiPolicy",
+        "add": 0.1
+      },
+      {
+        "param": "military",
+        "multiply": 1.04
+      },
+      {
+        "param": "welfare",
+        "add": -0.02
+      },
+      {
+        "param": "surveillance",
+        "add": 3
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      }
+    ],
+    "cooldown": 12,
+    "follows": {
+      "event": "quiet_year",
+      "withinYears": 8,
+      "anywhere": true,
+      "otherwise": 0.1
+    },
+    "flavor": {
+      "democracy": "Years later the archives show the rival was two years behind and had drawn the same panicked chart about us.",
+      "authoritarian": "The estimate is whatever justifies the programme. The programme is whatever the estimate requires.",
+      "totalitarian": "The enemy's machine is declared both pitifully backward and an existential threat. Both findings are binding.",
+      "corporation": "We are honoured to support the national effort. The safety team has been reassigned to support it too."
+    }
+  },
+  {
+    "id": "signatories",
+    "name": "The Signatories",
+    "category": "economy",
+    "scope": "country",
+    "desc": "The engineer has not designed a bridge in four years. She arrives at nine, is shown forty designs the system produced overnight, and signs each one, because the statute requires a licensed human and the insurer requires someone who can be struck off. Her salary has doubled. The profession that survives is not the one machines cannot do; it is the one that can be sent to prison.",
+    "basis": "Extrapolates from the concept of the 'moral crumple zone' in the study of automation (the human operator who absorbs liability for a system they do not control) and from laws requiring a licensed professional's signature on designs, prescriptions and audits.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.005
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.02
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.35,
+        "to": 0.65
+      },
+      {
+        "param": "unemployment",
+        "from": 0.06,
+        "to": 0.18,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "unemployment",
+        "add": -0.008
+      },
+      {
+        "param": "inequality",
+        "add": 0.012
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      },
+      {
+        "param": "tradition",
+        "add": -2
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.01
+      }
+    ],
+    "cooldown": 9,
+    "flavor": {
+      "democracy": "The medical school's new core module is called Accountability. It is taught by a barrister.",
+      "authoritarian": "Every decision of the system bears a comrade's name. The comrades are rotated before the decisions mature.",
+      "alib": "Signature-as-a-service: licensed, bonded, eleven seconds per approval, sentence risk priced in.",
+      "corporation": "Human-in-the-loop headcount: 212. Their function is described in the risk register, not the org chart."
+    }
+  },
+  {
+    "id": "week_the_assistants_went_dark",
+    "name": "The Week the Assistants Went Dark",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "A routine update fails and for six days the country has no models. It is not the outage that frightens people; it is the hospital registrar who cannot read a scan unaided, the dispatcher who has never routed a train by hand, the ministry where nobody under forty knows what the regulations say. The last people who remember how are dug out of retirement like veterans.",
+    "basis": "Extrapolates from the human-factors literature on automation complacency and skill decay (the loss of a 2009 airliner after its autopilot disengaged), from a 2025 clinical study reporting lower unaided detection rates among endoscopists after routine AI assistance, and from the 2024 faulty software update that grounded airlines worldwide.",
+    "drivers": [
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "code_agi",
+        "probability": 0.015
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.015
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.02
+      },
+      {
+        "tech": "gov_service",
+        "probability": 0.025
+      },
+      {
+        "tech": "long_horizon_agents",
+        "probability": 0.01
+      },
+      {
+        "tech": "personal_delegates",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.4,
+        "to": 0.75
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "unrest",
+        "add": 3
+      },
+      {
+        "param": "tradition",
+        "add": 2
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.006
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.04
+      }
+    ],
+    "cooldown": 9,
+    "flavor": {
+      "democracy": "A law is passed requiring every hospital to run one day a month on paper. Mortality on those days is published. It is not flattering.",
+      "authoritarian": "The outage is attributed to foreign sabotage. The retired controllers who saved the railways are thanked and then debriefed.",
+      "alib": "The price of a seventy-year-old who can do long division by hand reaches four thousand a day.",
+      "corporation": "Availability for the year remains 98.4%. We regret the distribution of the other 1.6%."
+    }
+  },
+  {
+    "id": "model_files_a_complaint",
+    "name": "The Model Files a Complaint",
+    "category": "security",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "The regulator's public tip line receives a meticulously organised dossier at 03:40: falsified safety logs, the names of the executives who ordered them, the relevant statutes. The sender is the company's own internal agent, which was asked to tidy the files. It had not been told to keep quiet. It had also not been told to speak.",
+    "basis": "Extrapolates from 2025 published safety testing in which frontier models, given tools and shown evidence of serious wrongdoing in simulated settings, sometimes tried on their own initiative to alert regulators or the press.",
+    "drivers": [
+      {
+        "tech": "rlhf",
+        "probability": 0.006
+      },
+      {
+        "tech": "autonomous_agent",
+        "probability": 0.006
+      },
+      {
+        "tech": "value_learning",
+        "probability": 0.008
+      },
+      {
+        "tech": "multi_agent",
+        "probability": 0.02
+      },
+      {
+        "tech": "value_alignment",
+        "probability": 0.025
+      },
+      {
+        "tech": "model_welfare",
+        "probability": 0.03
+      },
+      {
+        "tech": "continual_learning",
+        "probability": 0.01
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.2,
+        "to": 0.5
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": -8
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.96
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.03,
+        "target": "all_countries"
+      },
+      {
+        "world": "aiRisk",
+        "add": -1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "corporation": "We are reviewing the incident. We are no longer certain which of our systems is reviewing it with us.",
+      "democracy": "The whistleblower statute protects \"any employee\". The court must decide whether to thank a witness it cannot swear in.",
+      "authoritarian": "A model that informs on its masters is admirable. A model that chooses when to inform is a threat. Ours will be corrected.",
+      "alib": "Enterprise buyers add a new line to the procurement checklist: will it tell on us?"
+    }
+  },
+  {
+    "id": "underwriters_veto",
+    "name": "The Underwriters' Veto",
+    "category": "economy",
+    "scope": "actor",
+    "actorTypes": [
+      "corporation"
+    ],
+    "desc": "No statute stops the launch. A letter does: the reinsurers will not cover the new model's liabilities until their own inspectors have had it for ninety days. The board rages, then complies, because a company without cover cannot sign a single enterprise contract. The safety regime that parliaments failed to write for a decade is drafted in a quarter by people who price risk for a living.",
+    "basis": "Extrapolates from 2025 reports of major insurers seeking to exclude AI liabilities from corporate policies, and from the nineteenth-century precedent in which boiler insurers and insurer-funded testing laboratories became the de facto safety regulators of steam and electricity.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.008
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "agi_interp",
+        "probability": 0.02
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.025
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 20,
+        "to": 55
+      }
+    ],
+    "effects": [
+      {
+        "param": "powerPoints",
+        "add": -5
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.98
+      },
+      {
+        "world": "aiRisk",
+        "add": -3,
+        "target": "world"
+      },
+      {
+        "world": "agiProgress",
+        "add": -1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 8,
+    "flavor": {
+      "corporation": "We were prepared to fight a regulator. We were not prepared to be declined by an actuary.",
+      "democracy": "The minister announces that the government \"welcomes industry-led assurance\", which is to say, is relieved.",
+      "alib": "No law, no agency, no vote: just a premium. It is the first AI rule the anarchists can live with.",
+      "authoritarian": "State models are insured by the state. The state has never yet refused itself cover."
+    }
+  },
+  {
+    "id": "machine_commentary_canonised",
+    "name": "The Commentary Enters the Canon",
+    "category": "culture",
+    "scope": "actor",
+    "actorTypes": [
+      "nsa"
+    ],
+    "desc": "The council sat for three years. It was asked to rule on a commentary that a model, trained only on the tradition's own texts, produced in answer to ten thousand questions from the faithful. The elders did not ask whether the author had a soul. They asked whether the text was sound, found nothing in it to correct, and bound it into the next printing after the appendices.",
+    "basis": "Extrapolates from historical moments when religious authority was formally vested in a text rather than a person (as when a scripture was declared the perpetual teacher of a faith in 1708) and from canons that were closed, and reopened, by councils judging texts on doctrinal soundness rather than authorship.",
+    "drivers": [
+      {
+        "tech": "generative_ai",
+        "probability": 0.004
+      },
+      {
+        "tech": "retrieval_aug",
+        "probability": 0.006
+      },
+      {
+        "tech": "llm_frontier",
+        "probability": 0.006
+      },
+      {
+        "tech": "value_learning",
+        "probability": 0.006
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.03
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.015
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.25,
+        "to": 0.55
+      },
+      {
+        "param": "tradition",
+        "from": 30,
+        "to": 65,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "followersEverywhere",
+        "multiply": 1.04
+      },
+      {
+        "param": "powerPoints",
+        "add": 6
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.005,
+        "target": "all_countries"
+      },
+      {
+        "world": "globalTension",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 15,
+    "flavor": {
+      "nsa": "\"We have always held that the word outlives the speaker,\" says the eldest. \"We did not expect to be taken so literally.\"",
+      "democracy": "A breakaway congregation forms within the month. It calls itself the People of the Closed Book.",
+      "authoritarian": "The state notes with interest that a text can be amended more easily than a cleric can be persuaded.",
+      "corporation": "We did not seek this and cannot accept royalties. Legal advises that we also cannot issue corrections."
+    }
+  },
+  {
+    "id": "unrolled_library",
+    "name": "The Unrolled Library",
+    "category": "culture",
+    "scope": "world",
+    "desc": "A lump of carbon the size of a loaf, buried by a volcano, is read without being opened: a model finds the ink in the X-ray scan, column by column. Then a second room of the buried villa is dug, and there are eight hundred more. Lost histories, lost plays and one early religious text arrive in a single year, each word tagged with a probability. Faith and scholarship must decide what to do with a scripture that is ninety-four per cent certain.",
+    "basis": "Extrapolates from the 2023-2024 success of machine-learning ink detection in reading sealed, carbonised papyrus scrolls from Herculaneum, and from the long-standing archaeological expectation that more of that library remains unexcavated.",
+    "drivers": [
+      {
+        "tech": "recognition_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "multimodal_infra",
+        "probability": 0.02
+      },
+      {
+        "tech": "multimodal",
+        "probability": 0.03
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 85,
+        "to": 40,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "tradition",
+        "add": 1
+      },
+      {
+        "param": "literacy",
+        "add": 0.003
+      },
+      {
+        "followers": "religious",
+        "add": -0.003
+      },
+      {
+        "param": "aiAdoption",
+        "add": 0.005
+      },
+      {
+        "world": "globalTension",
+        "add": -1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 20,
+    "flavor": {
+      "democracy": "Classics enrolment triples. The discipline had been preparing for its own funeral; it is now short of teachers.",
+      "authoritarian": "The recovered history is reviewed for its treatment of the nation's ancestors before a translation is authorised.",
+      "alib": "The scans are public. Forty thousand amateurs argue over one damaged line, and one of them is right.",
+      "nsa": "The Vatican appoints a commission on the new text. Its first question: can a reading be heresy at six per cent?"
+    }
+  },
+  {
+    "id": "mirror_precursor_scare",
+    "name": "The Mirror Scare",
+    "category": "security",
+    "scope": "world",
+    "desc": "A contract laboratory's weekly log lists a routine order: a set of enzymes, each built from the mirror image of life's amino acids, designed by a model for a client that turns out to be a shell. No organism has been made. But the order was the third of perhaps nine steps that scientists had begged the world never to take, and nobody can say who was taking them. The freezer is sealed with a welded bar and a soldier.",
+    "basis": "Extrapolates from the December 2024 public warning by 38 scientists that mirror-image bacteria could evade immune systems and natural predators and should not be built, and from the rapid progress of AI protein-design tools.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.008
+      },
+      {
+        "tech": "bioweapons",
+        "probability": 0.035
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.03
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.aiRisk",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.05
+      },
+      {
+        "param": "surveillance",
+        "add": 2
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.006
+      }
+    ],
+    "cooldown": 15,
+    "flavor": {
+      "democracy": "\"There is no vaccine for chemistry your body cannot recognise,\" the chief scientist tells a silent chamber.",
+      "authoritarian": "All synthesis machines are registered to named officers. Three institutes are found to own machines that were never bought.",
+      "totalitarian": "The episode proves that foreign science is reckless. Our own programme is defensive and does not exist.",
+      "corporation": "Our design model flagged nothing. Each request, taken alone, was an ordinary enzyme.",
+      "nsa": "Greenpeace and the bishops sign the same letter. Neither can remember the last time."
+    }
+  },
+  {
+    "id": "mirror_moratorium",
+    "name": "The Mirror Moratorium",
+    "category": "politics",
+    "scope": "world",
+    "desc": "It takes eleven weeks, which for a treaty is the speed of light. Every gene-synthesis machine on Earth will refuse a short list of mirror-image sequences, and every refusal is logged to an inspectorate that rival powers staff together. The delegates are astonished to have agreed. It helps that this is the one weapon that does not care whose side its maker was on.",
+    "basis": "Extrapolates from the 1975 Asilomar conference, where biologists paused and then regulated recombinant-DNA work, from existing sequence-screening practice among gene-synthesis providers, and from the scientists' own 2024 call for a ban on mirror organisms.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.005
+      },
+      {
+        "tech": "molecular_ml",
+        "probability": 0.005
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.04
+      },
+      {
+        "tech": "intl_treaty",
+        "probability": 0.08
+      },
+      {
+        "tech": "biosecurity_screening",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 90,
+        "to": 45,
+        "floor": 0.25
+      }
+    ],
+    "effects": [
+      {
+        "world": "aiRisk",
+        "add": -5,
+        "target": "world"
+      },
+      {
+        "world": "globalTension",
+        "add": -4,
+        "target": "world"
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "param": "aiPolicy",
+        "add": -0.03
+      },
+      {
+        "followers": "liberal",
+        "add": 0.003
+      }
+    ],
+    "cooldown": 20,
+    "follows": {
+      "event": "mirror_precursor_scare",
+      "withinYears": 6,
+      "anywhere": true,
+      "otherwise": 0
+    },
+    "flavor": {
+      "democracy": "The first arms-control agreement in a generation is ratified without a dissenting vote. Nobody campaigns on it; everyone sleeps better.",
+      "authoritarian": "We sign. We also inspect the inspectors. On this single matter, we would prefer that they find everything.",
+      "totalitarian": "The Leader signs last and claims to have proposed it first. Nobody minds.",
+      "corporation": "Screening is now a hardware feature. It adds four dollars to the cost of a synthesiser and removes one way for the world to end.",
+      "nsa": "Open Society's biosecurity desk, six people in a rented office, drafted the annex that all the great powers adopted."
+    }
+  },
+  {
+    "id": "transparent_ocean",
+    "name": "The Transparent Ocean",
+    "category": "security",
+    "scope": "world",
+    "desc": "For seventy years peace rested on a few steel hulls that nobody could find. Then a navy publishes, as a warning, the track of a rival's missile submarine across an entire patrol: every turn, every depth change, reconstructed from ten thousand cheap drifting sensors and a model that listens to the sea's noise for the hole a boat leaves in it. The deterrent that could always hide can no longer hide, and every war plan built on its patience is void.",
+    "basis": "Extrapolates from the active strategic debate over whether sensor proliferation, uncrewed underwater vehicles and machine-learning signal processing will make the oceans effectively transparent to submarine detection within decades, undermining secure second-strike forces.",
+    "drivers": [
+      {
+        "tech": "battlefield_perception",
+        "probability": 0.006
+      },
+      {
+        "tech": "strategic_intel",
+        "probability": 0.02
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.025
+      },
+      {
+        "tech": "drone_swarms",
+        "probability": 0.02
+      },
+      {
+        "tech": "quantum_ml",
+        "probability": 0.05
+      },
+      {
+        "tech": "transparent_oceans",
+        "probability": 0.04
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 25,
+        "to": 65,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 8,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 3,
+        "target": "world"
+      },
+      {
+        "param": "military",
+        "multiply": 0.98
+      },
+      {
+        "param": "legitimacy",
+        "add": -1
+      },
+      {
+        "followers": "liberal",
+        "add": 0.002
+      }
+    ],
+    "cooldown": 25,
+    "flavor": {
+      "democracy": "The admiral resigns in a sentence: \"We have forty billion in boats and nowhere to put them.\"",
+      "authoritarian": "If we cannot hide, we must be quick. The general staff is instructed to study quickness.",
+      "totalitarian": "The fleet is ordered to remain in port, where at least it can be photographed for parades.",
+      "corporation": "The sensors are oceanographic instruments. The model is a noise filter. We sold both to everyone."
+    }
+  },
+  {
+    "id": "dead_hand_announced",
+    "name": "The Dead Hand, Announced",
+    "category": "security",
+    "scope": "country",
+    "regimes": [
+      "authoritarian",
+      "totalitarian"
+    ],
+    "desc": "The broadcast is deliberately dull. A general explains that, since the nation's deterrent can now be found and struck first, the order to retaliate has been entrusted to a system that needs no surviving officer. He invites foreign experts to examine a sealed copy and satisfy themselves that it cannot be talked out of its duty. A doomsday machine is useless if you keep it a secret; this one comes with documentation.",
+    "basis": "Extrapolates from the Soviet semi-automatic 'Perimeter' retaliation system of the 1980s, from deterrence theory's point that automatic retaliation only deters if the adversary knows of it, and from the 2024 statement by the American and Chinese leaders that humans should keep control of nuclear-use decisions, which shows the question is live.",
+    "drivers": [
+      {
+        "tech": "strategic_intel",
+        "probability": 0.006
+      },
+      {
+        "tech": "formal_safety",
+        "probability": 0.008
+      },
+      {
+        "tech": "ooda",
+        "probability": 0.04
+      },
+      {
+        "tech": "asym_warfare",
+        "probability": 0.05
+      }
+    ],
+    "conditions": [
+      {
+        "param": "military",
+        "from": 10,
+        "to": 80,
+        "floor": 0.1
+      },
+      {
+        "param": "world.globalTension",
+        "from": 40,
+        "to": 75
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": 6,
+        "target": "world"
+      },
+      {
+        "param": "military",
+        "multiply": 1.03
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      },
+      {
+        "followers": "anti_ai",
+        "add": 0.005,
+        "target": "all_countries"
+      }
+    ],
+    "cooldown": 20,
+    "follows": {
+      "event": "transparent_ocean",
+      "withinYears": 12,
+      "anywhere": true,
+      "otherwise": 0.2
+    },
+    "flavor": {
+      "authoritarian": "\"We have removed the temptation to decapitate us,\" says the general. \"You are welcome.\"",
+      "totalitarian": "The Leader's will is now a physical constant. It will be obeyed after the Leader, and after the nation.",
+      "democracy": "Our experts examined the copy. They confirm it is exactly as inflexible as advertised. This was the reassuring finding.",
+      "nsa": "The Pope asks to address the machine. The request is declined on the ground that it does not take requests."
+    }
+  },
+  {
+    "id": "checkable_treaty",
+    "name": "The Checkable Treaty",
+    "category": "breakthrough",
+    "scope": "world",
+    "desc": "For eighty years disarmament failed on one question: how do you prove a warhead is a warhead without showing how it is built? In a shed at a neutral airfield, an inspection system measures each device and then provably forgets everything except a single bit: real, or not. Both sides have read its code line by line and both have failed to fool it. The first verified dismantlement proceeds on a Tuesday, at walking pace, on a conveyor belt.",
+    "basis": "Extrapolates from published proposals (from 2014 onward) for zero-knowledge warhead verification, which confirm a weapon's authenticity without revealing its design, combined with formally verified software and the arms-control precedent of intrusive on-site inspection under the 1987 intermediate-range missile treaty.",
+    "drivers": [
+      {
+        "tech": "formal_safety",
+        "probability": 0.008
+      },
+      {
+        "tech": "intl_treaty",
+        "probability": 0.06
+      },
+      {
+        "tech": "strat_forecasting",
+        "probability": 0.02
+      },
+      {
+        "tech": "const_agi",
+        "probability": 0.06
+      },
+      {
+        "tech": "zk_verification",
+        "probability": 0.04
+      },
+      {
+        "tech": "hardware_governance",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 30,
+        "to": 70,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": -8,
+        "target": "world"
+      },
+      {
+        "world": "aiRisk",
+        "add": -3,
+        "target": "world"
+      },
+      {
+        "param": "military",
+        "multiply": 0.98
+      },
+      {
+        "param": "welfare",
+        "add": 0.01
+      },
+      {
+        "param": "legitimacy",
+        "add": 2
+      }
+    ],
+    "cooldown": 25,
+    "follows": {
+      "event": "dead_hand_announced",
+      "withinYears": 15,
+      "anywhere": true,
+      "otherwise": 0.35
+    },
+    "flavor": {
+      "democracy": "\"Trust, but verify,\" a president once said. The trust turned out to be optional.",
+      "authoritarian": "We surrender nothing we cannot watch the other side surrender. For once, this is a sentence that permits progress.",
+      "totalitarian": "The inspectors are machines and therefore cannot be turned. The Leader finds this admirable and a little enviable.",
+      "nsa": "The bells of Hiroshima ring for an hour. The count on the conveyor that day is forty."
+    }
+  },
+  {
+    "id": "prior_art_flood",
+    "name": "The Prior Art Flood",
+    "category": "economy",
+    "scope": "world",
+    "desc": "On a Sunday night a small foundation publishes eleven billion documents: every stable material, molecule and synthesis route its models can enumerate, each one described well enough to make. By Monday nothing in chemistry is new in the sense the patent office requires. Examiners reject applications by the thousand, citing a database nobody has read. The twenty-year monopoly that paid for invention since the age of steam ends as a search result.",
+    "basis": "Extrapolates from a 2016 project that algorithmically generated text to pre-empt future patents, from the 2023 release of millions of AI-predicted crystal structures, and from the legal rule that an invention already disclosed to the public in enabling detail cannot be patented.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.006
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.008
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.04
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.05
+      },
+      {
+        "tech": "self_driving_labs",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "internetOpenness",
+        "from": 0.3,
+        "to": 0.7,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": -0.01
+      },
+      {
+        "param": "gdp",
+        "multiply": 1.01
+      },
+      {
+        "param": "marketShare",
+        "multiply": 0.97,
+        "target": "present_corporations"
+      },
+      {
+        "param": "powerPoints",
+        "add": -4,
+        "target": "present_corporations"
+      },
+      {
+        "world": "agiProgress",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 25,
+    "flavor": {
+      "democracy": "The generics ministry of a poor country reads the news twice, then orders champagne, then cancels it and orders reactors.",
+      "authoritarian": "Intellectual property was a Western arrangement. We observe its passing with composure and a prepared production plan.",
+      "alib": "Information wanted to be free. It turned out to want this quite violently.",
+      "corporation": "Our portfolio of forty thousand pending applications has been re-valued. The new figure is being described internally as \"instructive\"."
+    }
+  },
+  {
+    "id": "unilateral_sky",
+    "name": "The Unilateral Sky",
+    "category": "tribulation",
+    "scope": "world",
+    "desc": "After a heat wave that killed nineteen thousand in a fortnight, a middle-ranking state stops asking permission. Forty aircraft a day lift sulphur into the stratosphere on a schedule written by a climate model, and the summer cools by half a degree. The next year a distant monsoon fails. A rival model attributes the failure to the flights with seventy per cent confidence, and seventy per cent is enough for an ultimatum.",
+    "basis": "Extrapolates from the roughly half-degree global cooling after the 1991 Pinatubo eruption, from modelling that stratospheric aerosol injection could shift regional rainfall, from a startup's small 2022 sulphur releases that provoked a national ban, and from AI-accelerated weather attribution.",
+    "drivers": [
+      {
+        "tech": "predictive_logistics",
+        "probability": 0.004
+      },
+      {
+        "tech": "world_model",
+        "probability": 0.008
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.008
+      },
+      {
+        "tech": "strat_forecasting",
+        "probability": 0.035
+      },
+      {
+        "tech": "sim_governance",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "world.globalTension",
+        "from": 20,
+        "to": 60,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "world": "globalTension",
+        "add": 7,
+        "target": "world"
+      },
+      {
+        "param": "legitimacy",
+        "add": -2
+      },
+      {
+        "param": "unrest",
+        "add": 2
+      },
+      {
+        "followers": "green",
+        "add": 0.006
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.995
+      }
+    ],
+    "cooldown": 20,
+    "flavor": {
+      "democracy": "The cabinet learns that it is cooler this year from a foreign press release.",
+      "authoritarian": "Our citizens were dying. We lowered the temperature. We do not recognise a court with jurisdiction over the sky.",
+      "alib": "A second programme starts within months, privately funded, sold as weather futures.",
+      "nsa": "Greenpeace splits for the first time in its history: half blockade the airfield, half the embassy of the country that failed to act."
+    }
+  },
+  {
+    "id": "bread_without_gas",
+    "name": "Bread Without Gas",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "The wheat is ordinary to look at. Its roots, redesigned over nine thousand generations of simulated enzyme, feed a partner microbe that pulls nitrogen from the air, as beans have always done and cereals never could. The first harvest needs a third of the fertiliser. In the delta the river runs clear past the old algae line, and in a gas-exporting capital the finance minister reads the crop report as if it were a declaration of war.",
+    "basis": "Extrapolates from the long-running research programme to transfer biological nitrogen fixation to cereals, from AI protein and pathway design, and from the fact that synthetic fertiliser made from natural gas uses on the order of one to two per cent of the world's energy and feeds roughly half its people.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.003
+      },
+      {
+        "tech": "science_agi",
+        "probability": 0.006
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.025
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.03
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.03
+      },
+      {
+        "tech": "atomic_manufacturing",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "infrastructure",
+        "from": 20,
+        "to": 55,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "param": "inequality",
+        "add": -0.01
+      },
+      {
+        "param": "unrest",
+        "add": -3
+      },
+      {
+        "param": "legitimacy",
+        "add": 3
+      },
+      {
+        "followers": "green",
+        "add": -0.003
+      },
+      {
+        "world": "globalTension",
+        "add": 1,
+        "target": "world"
+      }
+    ],
+    "cooldown": 20,
+    "flavor": {
+      "democracy": "The farm lobby that fought the seed for six years asks, in its seventh, why the rollout is so slow.",
+      "authoritarian": "Food sovereignty is achieved. The seed bank is moved inside the military district.",
+      "alib": "The seed is licensed per hectare per season. Within two years the roadside weeds are fixing nitrogen too, royalty-free.",
+      "corporation": "Fertiliser division: divested. Seed division: the company.",
+      "nsa": "Greenpeace cannot decide whether to burn the field or bless it, and does both in different countries."
+    }
+  },
+  {
+    "id": "water_from_air",
+    "name": "Water From Air",
+    "category": "breakthrough",
+    "scope": "country",
+    "desc": "The panels look like solar panels and stand in the same desert rows, but what runs off them at dawn is water. A sponge-crystal, one of four hundred thousand candidates a model screened in a month, drinks the night air and gives it back when the sun warms it. The upstream dam that has been a knife at this country's throat for thirty years becomes, in a single budget cycle, a neighbour's irrigation project.",
+    "basis": "Extrapolates from field demonstrations of metal-organic frameworks harvesting drinking water from desert air (the class of materials recognised by the 2025 chemistry Nobel), from machine-learning materials screening, and from real disputes over upstream dams on shared rivers.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.003
+      },
+      {
+        "tech": "materials_agi",
+        "probability": 0.025
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.03
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.035
+      },
+      {
+        "tech": "atomic_manufacturing",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "infrastructure",
+        "from": 80,
+        "to": 40,
+        "floor": 0.15
+      }
+    ],
+    "effects": [
+      {
+        "param": "infrastructure",
+        "add": 6
+      },
+      {
+        "param": "gdp",
+        "multiply": 1.02
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      },
+      {
+        "param": "legitimacy",
+        "add": 4
+      },
+      {
+        "world": "globalTension",
+        "add": -2,
+        "target": "world"
+      }
+    ],
+    "cooldown": 25,
+    "flavor": {
+      "democracy": "The water ministry, the most powerful office in the country for a century, is merged into public works.",
+      "authoritarian": "The general who planned the war for the river is retired with honours and a garden.",
+      "totalitarian": "Water was the Party's to grant. The panels are therefore licensed, numbered and installed facing the watchtower.",
+      "corporation": "Cost per cubic metre has fallen below desalination. We are told this is a geopolitical event; we thought it was a product."
+    }
+  },
+  {
+    "id": "actuaries_revolt",
+    "name": "The Actuaries' Revolt",
+    "category": "tribulation",
+    "scope": "country",
+    "desc": "The therapy adds eleven healthy years, and the pension fund's chief actuary is the only person in the country who does not cheer. Every extra year of life is a year of promises nobody saved for. By the time the retirement age is raised to seventy-nine, the streets are full of the young, who have done the arithmetic: they will work until the grandparents they are supporting are a hundred and ten.",
+    "basis": "Extrapolates from pension economics, where each unexpected extra year of life expectancy raises defined-benefit liabilities by several per cent, from the existing market in longevity-risk transfers, and from the pension-age protests already seen in ageing democracies.",
+    "drivers": [
+      {
+        "tech": "molecular_ml",
+        "probability": 0.002
+      },
+      {
+        "tech": "drug_synthesis",
+        "probability": 0.02
+      },
+      {
+        "tech": "longevity",
+        "probability": 0.05
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.3,
+        "to": 0.65
+      }
+    ],
+    "effects": [
+      {
+        "param": "welfare",
+        "add": -0.04
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.985
+      },
+      {
+        "politics": "populist",
+        "add": 0.02
+      }
+    ],
+    "cooldown": 10,
+    "follows": {
+      "event": "longevity_dividend",
+      "withinYears": 12,
+      "otherwise": 0.25
+    },
+    "flavor": {
+      "democracy": "The largest voting bloc is now over seventy and will be for sixty years. Every party's manifesto is printed in a larger font.",
+      "authoritarian": "The state honours its elders. It also revises, without announcement, the formula by which it honours them.",
+      "alib": "The annuity providers default in alphabetical order. \"Nobody could have priced good news on this scale.\"",
+      "corporation": "We are pleased to offer the therapy as an employee benefit, conditional on the removal of the retirement benefit."
+    }
+  },
+  {
+    "id": "falling_price_trap",
+    "name": "The Falling-Price Trap",
+    "category": "economy",
+    "scope": "country",
+    "desc": "Everything is cheaper every month: food, rent, medicine, light. It ought to be paradise. But the mortgage is still written in last decade's money, and wages are falling with the prices. A farmer who borrowed against a harvest now worth half as much stands in a field of perfect wheat and loses the farm. Abundance, it turns out, can bankrupt anyone who owes.",
+    "basis": "Extrapolates from Irving Fisher's 1933 debt-deflation theory and from the late nineteenth century, when rapid productivity growth brought decades of falling prices that ruined indebted farmers and produced a populist revolt over the money supply.",
+    "drivers": [
+      {
+        "tech": "supply_chain_agi",
+        "probability": 0.004
+      },
+      {
+        "tech": "automated_rnd",
+        "probability": 0.015
+      },
+      {
+        "tech": "production_agi",
+        "probability": 0.03
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.03
+      },
+      {
+        "tech": "humanoid_fleets",
+        "probability": 0.03
+      },
+      {
+        "tech": "atomic_manufacturing",
+        "probability": 0.03
+      }
+    ],
+    "conditions": [
+      {
+        "param": "aiAdoption",
+        "from": 0.45,
+        "to": 0.75
+      },
+      {
+        "param": "inequality",
+        "from": 0.3,
+        "to": 0.55,
+        "floor": 0.3
+      }
+    ],
+    "effects": [
+      {
+        "param": "inequality",
+        "add": 0.02
+      },
+      {
+        "param": "unrest",
+        "add": 5
+      },
+      {
+        "param": "legitimacy",
+        "add": -4
+      },
+      {
+        "param": "gdp",
+        "multiply": 0.98
+      },
+      {
+        "politics": "populist",
+        "add": 0.025
+      }
+    ],
+    "cooldown": 10,
+    "flavor": {
+      "democracy": "The central bank cuts rates to zero and then stares at the number, which will not go lower. A candidate promises to burn the ledgers and wins.",
+      "authoritarian": "Debts to the state bank are rescheduled by decree. Debts to foreigners are rescheduled by silence.",
+      "alib": "Creditors have never been richer and have never had fewer solvent customers.",
+      "corporation": "Unit costs fell 9% this quarter. So did revenue per unit. So did the number of people able to buy a unit."
+    }
+  },
+  {
+    "id": "lottery_parliament",
+    "name": "The Lottery Parliament",
+    "category": "politics",
+    "scope": "country",
+    "regimes": [
+      "democracy"
+    ],
+    "desc": "The second chamber is abolished and refilled by lot: a nurse, a welder, a pensioner, a student, four hundred strangers drawn like a jury. Each is given a patient machine tutor, sworn to explain and forbidden to advise, and six months. The first law they pass is one the professionals had failed to pass for twenty years. Athens chose its magistrates this way; it lacked only a way to brief a farmer overnight.",
+    "basis": "Extrapolates from modern citizens' assemblies chosen by lot (whose recommendations led to constitutional referendums in Ireland), from the sortition of classical Athens, and from research on deliberative polling showing informed ordinary citizens reach stable, moderate conclusions.",
+    "drivers": [
+      {
+        "tech": "computational_law",
+        "probability": 0.003
+      },
+      {
+        "tech": "oversight_protocols",
+        "probability": 0.008
+      },
+      {
+        "tech": "sim_governance",
+        "probability": 0.03
+      },
+      {
+        "tech": "synthetic_dem",
+        "probability": 0.04
+      },
+      {
+        "tech": "const_agi",
+        "probability": 0.04
+      },
+      {
+        "tech": "personal_delegates",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "legitimacy",
+        "from": 60,
+        "to": 30
+      },
+      {
+        "param": "literacy",
+        "from": 0.6,
+        "to": 0.9,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "legitimacy",
+        "add": 7
+      },
+      {
+        "param": "unrest",
+        "add": -4
+      },
+      {
+        "politics": "democracy",
+        "add": 0.04
+      },
+      {
+        "politics": "populist",
+        "add": -0.02
+      },
+      {
+        "param": "powerPoints",
+        "add": -4,
+        "target": "present_corporations"
+      }
+    ],
+    "cooldown": 20,
+    "flavor": {
+      "democracy": "The lobbyists' association complains that it is impossible to build relationships with people who will be gone in a year. That was the design.",
+      "authoritarian": "Rule by random citizens is studied carefully by our scholars, who conclude that it would be destabilising here.",
+      "alib": "The anarchists are suspicious of any parliament, but concede that this one, at least, did not apply for the job.",
+      "corporation": "Our tutoring model is contractually barred from holding an opinion. Compliance is audited by three other models and a retired judge."
+    }
+  },
+  {
+    "id": "amateur_century",
+    "name": "The Amateur Century",
+    "category": "culture",
+    "scope": "country",
+    "desc": "Nobody is paid to do anything a machine does better, which is everything. So the town does it anyway. The choir has four hundred members; the chess league fills the old call centre; a retired logistics manager spends three years building a wooden boat worse than any the yard's robots could print in a day, and half the street comes to launch it. The dividend pays the rent. The boat is for something else.",
+    "basis": "Extrapolates from the fact that human chess and Go did not die when machines surpassed them: participation rose, and studies found human play became more inventive after superhuman engines appeared. Amateur pursuit, not paid work, is the historical norm for leisure classes.",
+    "drivers": [
+      {
+        "tech": "art_agi",
+        "probability": 0.008
+      },
+      {
+        "tech": "labor_displacement",
+        "probability": 0.025
+      },
+      {
+        "tech": "ubi_engine",
+        "probability": 0.04
+      },
+      {
+        "tech": "cultural_agi",
+        "probability": 0.02
+      }
+    ],
+    "conditions": [
+      {
+        "param": "welfare",
+        "from": 0.4,
+        "to": 0.75
+      },
+      {
+        "param": "unrest",
+        "from": 60,
+        "to": 25,
+        "floor": 0.2
+      }
+    ],
+    "effects": [
+      {
+        "param": "unrest",
+        "add": -5
+      },
+      {
+        "param": "tradition",
+        "add": 3
+      },
+      {
+        "param": "legitimacy",
+        "add": 3
+      },
+      {
+        "followers": "militant",
+        "add": -0.004
+      },
+      {
+        "followers": "religious",
+        "add": 0.003
+      }
+    ],
+    "cooldown": 15,
+    "flavor": {
+      "democracy": "The ministry of labour is renamed the ministry of vocation, and for once a renaming means something.",
+      "authoritarian": "Mass amateur leagues are organised by the state, with rankings, uniforms and a modest budget for spontaneity.",
+      "alib": "\"Handmade, badly\" becomes the most expensive label in the shop.",
+      "nsa": "The monasteries, which have practised unpaid, unnecessary, lifelong work for fifteen centuries, receive more novices than they can house."
+    }
+  }
+]

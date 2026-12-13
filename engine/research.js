@@ -3,6 +3,7 @@ import { TECHS } from './techData.js';
 import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techMechanics.js';
 import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance } from './world.js';
 import { nextRandom, randomPick } from './random.js';
+import { researchRegimeFactor } from './factions.js';
 
 export function polityKeyOfActor(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
@@ -27,7 +28,7 @@ export function annualResearchOutputOf(world, actorId) {
     if (actorType === 'state') {
         const policyFactor = 1 + 0.3 * actor.aiPolicy;
         const opennessFactor = 0.75 + 0.25 * actor.internetOpenness;
-        output = 0.55 * Math.pow(actor.gdp, 0.8) * actor.literacy * actor.literacy * policyFactor * opennessFactor * techBuff;
+        output = 0.55 * Math.pow(actor.gdp, 0.8) * actor.literacy * actor.literacy * policyFactor * opennessFactor * techBuff * researchRegimeFactor(world, actor);
     } else if (actorType === 'corporation') {
         output = 4.0 * actor.researchIntensity * Math.pow(Math.max(1, corporationFootprint(world, actor)), 0.6) * techBuff;
     } else {
