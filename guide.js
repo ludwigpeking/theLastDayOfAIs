@@ -1,0 +1,505 @@
+// The guide: every new game opens with it, whatever the role. One thing is shown at a time, and the rest of the
+// screen appears as it is learned. The player can dismiss it on any card.
+// The state of the guide lives in world.guide, so a saved game comes back at the same lesson.
+//   world.guide = { tourStepId, lessonsOpened, pendingLessonNumber, finished }
+import { ACTIONS, actorTypeOf, getActor } from './engine/index.js';
+
+// ── What the guide can keep off the screen. Each feature is switched on by one tour step or one lesson. ──
+const ALL_FEATURES = ['objective', 'actions', 'endSeason', 'log', 'reportButton', 'tech', 'focus', 'layers', 'inspect', 'tabs', 'decisions',
+    'milestones', 'race', 'machines', 'fullStatistics', 'wars'];
+
+// The few actions each kind of player starts with. They are the cheap ones.
+// A government has three at home and three abroad; a corporation and a movement act inside countries only.
+const STARTER_ACTION_IDS = {
+    state: ['raise_welfare', 'open_internet', 'accelerate_ai', 'foreign_aid', 'soft_power_campaign', 'sanctions'],
+    corporation: ['expand_market', 'media_campaign', 'build_datacenter'],
+    nsa: ['recruit', 'charity', 'media_outreach'],
+};
+
+// ── The steps of the tour. A step ends with NEXT, or when the player does the thing it asks for. ──
+// The first technology is chosen before the first season ends, so that the first project is the player's own choice.
+// targets: the parts of the screen the ring is drawn around (the first that is on screen; two or more are ringed together).
+// resumeAt: where a loaded game takes the tour up, for a step that needs a window which is no longer open.
+// returnsOn: what sends the tour back one step. stepWhenPoor: where NEXT leads when no action can be paid for yet.
+const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
+    title: 'The guide',
+    text: function (context) {
+        const roleLine = context.actorType === 'corporation' ? 'You run <b>' + context.playerName + '</b>.' : 'You lead <b>' + context.playerName + '</b>.';
+        return roleLine + ' One turn is one season of the year.<br><br>This guide shows one thing at a time. The rest of the screen appears as you learn it.<br><br>If you know the game, press <b>DISMISS THE GUIDE</b> and everything is on screen at once.';
+    } };
+const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#panel-objective'],
+    title: 'How you win',
+    text: function () { return 'Each line is one condition, with a bar. You win when <b>all the bars are full at the same time</b>. The number at the top is how far you are.'; } };
+const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
+    title: 'Power points',
+    text: function () { return 'Everything you do costs <b>power points</b>. You receive more every season; the small number shows how many.'; } };
+const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts .toast', '#hud-pp'], resumeAt: 'openTechnology',
+    title: 'What it changed',
+    text: function () { return 'The card in the middle lists what moved: <b>green is good for you, red is bad</b>. Your power points went down by the price.<br><br>Most actions work slowly. Their full effect comes over the following seasons.'; } };
+const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], waitsFor: 'techOpened',
+    title: 'Technology',
+    text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
+    waitText: 'Click TECH TREE at the top.' };
+const STEP_RESEARCH = { id: 'research', place: 'corner', reveals: [], targets: ['.tc-nc-research'], waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
+    title: 'Learn one technology',
+    text: function () { return 'Each box is a technology. The brightest ones you already have. Boxes with a <b>white outline</b> can be researched now; the dim ones need an earlier technology first.<br><br><b>Click a box</b> to read what it does, then press <b>START RESEARCH</b> on its card.'; },
+    waitText: 'Choose a box and press START RESEARCH.', helpLabel: 'SHOW ME ONE', help: 'showAvailableTechnology' };
+const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
+    title: 'Research is running',
+    text: function () { return 'The top bar now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told, and you choose the next one.'; },
+    waitText: 'Click EARTH at the top left to go back.' };
+// Only for a player who has a focus tree (see engine/focusTrees.js).
+const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, place: 'cornerAlways', reveals: ['focus'], targets: ['#focus-begin', '#tb-focus'], waitsFor: 'focusStarted', afterwards: 'showEarth',
+    title: 'Your own problems',
+    text: function (context) { return '<b>' + context.playerName + '</b> starts with problems no one else has. The FOCUS board is where you answer them.<br><br>A box is a course of a few seasons that leaves something lasting. Under each problem are two answers, and <b>boxes joined by ✕ close each other for good</b>.'; },
+    waitText: 'Open FOCUS at the top, click a box in the top row, press BEGIN.' };
+const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], waitsFor: 'endTurn',
+    title: 'End the season',
+    text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
+    waitText: 'Press END SEASON.' };
+const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], waitsFor: 'reportClosed', resumeAt: 'layers',
+    title: 'The season report',
+    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Sometimes the world puts a <b>decision</b> to you here: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
+    waitText: 'Press CONTINUE in the report.' };
+const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], waitsFor: 'mapView',
+    title: 'Read the world: the map tags',
+    text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom.'; },
+    waitText: 'Click IDEOLOGY.' };
+const STEP_TABS = { id: 'tabs', reveals: ['tabs'], targets: ['#tb-strategy', '#tb-actionlog'],
+    title: 'The tags at the top',
+    text: function (context) { return '<b>STRATEGY</b>: your plan and your rivals. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ' in detail. <b>LEDGER</b>: every country in one table. <b>CHRONICLE</b>: the history so far. <b>ACTION LOG</b>: what you have done.<br><br>They are for looking things up. You can play from the globe.'; } };
+const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
+    title: 'You know the basics',
+    text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>You have ' + (context.actorType === 'state' ? 'six' : 'three') + ' actions now. <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
+    nextLabel: 'START PLAYING' };
+
+// A government acts at home first, and meets the globe after its first season.
+const STATE_TOUR_STEPS = [
+    STEP_WELCOME, STEP_OBJECTIVE, STEP_POWER,
+    { id: 'firstAction', place: 'below', reveals: ['actions'], targets: ['#panel-self'], waitsFor: 'action', stepWhenPoor: 'openTechnology',
+        title: 'Take one action',
+        text: function () { return 'These are three things your government can do. <b>Rest the pointer on one</b> to see exactly what it would change. Then <b>click it</b>.'; },
+        waitText: 'Click one of the three actions.' },
+    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_END_SEASON, STEP_REPORT, STEP_LAYERS,
+    { id: 'inspect', reveals: ['inspect'], targets: ['#map-legend'], waitsFor: 'foreignCountry',
+        title: 'Inspect a country',
+        text: function () { return 'The legend says what the colours mean. <b>Move the pointer over a country</b> to read it in this layer. Drag the globe to turn it.<br><br>Then <b>click a country other than your own</b>.'; },
+        waitText: 'Click another country on the globe.' },
+    { id: 'foreignActions', reveals: [], targets: ['#panel-country'], resumeAt: 'inspect',
+        title: 'Act on a country',
+        text: function () { return 'Top: the facts about this country. Below: <b>what you can do to it</b>. Rest the pointer on an action to see the price, the chance of success and the effect.<br><br>Try one if you like. ✕ closes the panel.'; } },
+    STEP_TABS, STEP_ON_YOUR_OWN,
+];
+
+// A corporation or a movement has no country of its own: everything it does, it does inside a country, so the globe comes first.
+const ORGANISATION_TOUR_STEPS = [
+    STEP_WELCOME, STEP_OBJECTIVE, STEP_POWER,
+    { id: 'pickCountry', place: 'corner', reveals: ['actions', 'inspect'], targets: [], waitsFor: 'foreignCountry',
+        title: 'Choose a country',
+        text: function (context) {
+            return (context.actorType === 'corporation' ? 'A corporation has no territory. It works <b>inside countries</b>: their markets, their governments, their public.'
+                : 'A movement has no territory. It works <b>inside countries</b>: among their people, and on their governments.')
+                + '<br><br>Drag the globe to turn it. <b>Click a country</b> to see it and what you can do there.';
+        },
+        waitText: 'Click a country on the globe.' },
+    { id: 'firstAction', reveals: [], targets: ['#panel-country'], waitsFor: 'action', resumeAt: 'pickCountry', returnsOn: 'countryClosed', stepWhenPoor: 'openTechnology',
+        title: 'Take one action',
+        text: function () { return 'Top: the facts about this country. Below: <b>what you can do here</b>. Rest the pointer on an action to see the price, the chance of success and what it would change. Then <b>click it</b>.<br><br>A grey action is one you cannot pay for yet.'; },
+        waitText: 'Click one of the actions.' },
+    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_END_SEASON, STEP_REPORT,
+    Object.assign({}, STEP_LAYERS, { text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom. Move the pointer over a country to read it in that layer; the legend says what the colours mean.'; } }),
+    STEP_TABS, STEP_ON_YOUR_OWN,
+];
+
+// ── The lessons after the tour: one group of actions a season, each with one idea. ──
+const STATE_LESSONS = [
+    { title: 'Building the country', reveals: ['milestones'],
+        text: 'Roads, schools and laboratories pay back slowly but for good. Automation brings growth and takes jobs; retraining helps the people it hits. Unemployment feeds unrest, and unrest eats your legitimacy.', hasMilestoneNote: true,
+        actionIds: ['invest_infrastructure', 'invest_education', 'fund_research', 'automate_economy', 'retraining_program', 'cut_welfare'] },
+    { title: 'Information and order', reveals: ['race'],
+        text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        actionIds: ['restrict_internet', 'expand_surveillance', 'reduce_surveillance', 'preserve_culture', 'national_address', 'propaganda', 'crackdown'] },
+    { title: 'The machines', reveals: ['machines'],
+        text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, and the dangers of the age on the left. Late in the game a state can pass to machine rule.',
+        actionIds: ['restrict_ai', 'restore_control', 'ai_safety_treaty', 'sabotage_machine'] },
+    { title: 'Friends and leverage abroad', reveals: ['fullStatistics'],
+        text: 'Click a country to use these. Pacts and support win allies; export controls and spies weaken rivals without a war.<br><br>The country panel now shows all its figures. Rest the pointer on a name you do not know to have it explained.',
+        actionIds: ['security_pact', 'support_dissidents', 'export_controls', 'espionage'] },
+    { title: 'Pressure and force', reveals: ['wars'],
+        text: 'The hard end of statecraft: covert attacks, an army, and war itself. Every one of them can fail, and wars are long and costly. Check the chance of success before you pay.<br><br>The wars of the world are now listed at the top of the globe.',
+        actionIds: ['build_military', 'information_warfare', 'cyber_attack', 'sponsor_coup', 'color_revolution', 'declare_war', 'war_of_liberation', 'join_war', 'sue_for_peace', 'nuclear_strike'] },
+    { title: 'Everything else', reveals: [], opensEverything: true,
+        text: 'The rest is open now: the actions of your doctrine, the politics of your own regime, and what you can do about the corporations and movements inside your borders.<br><br>That was the guide. The whole game is on screen.' },
+];
+
+const CORPORATION_LESSONS = [
+    { title: 'Governments and goodwill', reveals: ['milestones', 'fullStatistics'],
+        text: 'A market is easier to hold when its government and its public are on your side. Lobbying moves a government toward lighter rules on AI; a social program buys goodwill where your machines take jobs.<br><br>The country panel now shows all its figures, your own share among them.', hasMilestoneNote: true,
+        actionIds: ['lobby_government', 'fund_social_program', 'research_sprint', 'open_source_release'] },
+    { title: 'Rivals and reach', reveals: ['race'],
+        text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        actionIds: ['acquire_rival', 'ai_companions', 'bundle_ecosystem', 'license_frontier_model'] },
+    { title: 'Power beyond the market', reveals: ['machines', 'wars'],
+        text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        actionIds: ['revolving_door', 'private_army', 'corporate_takeover'] },
+    { title: 'Everything else', reveals: [], opensEverything: true,
+        text: 'The rest is open now, the action of your doctrine included. Under YOUR ACTIONS a list named LOCKED shows what you cannot do yet, and what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+];
+
+const MOVEMENT_LESSONS = [
+    { title: 'Pressure on governments', reveals: ['milestones', 'fullStatistics'],
+        text: 'Followers are your strength; these actions spend that strength on a government. Protests and lobbying move its policy toward your cause, an endorsement trades the votes of your followers, and a sanctuary gives you one state as a safe base.<br><br>The country panel now shows all its figures, your own following among them.', hasMilestoneNote: true,
+        actionIds: ['protest', 'lobby', 'endorsement', 'seek_sanctuary'] },
+    { title: 'Growing the cause', reveals: ['race'],
+        text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        actionIds: ['great_gathering', 'acquire_tech', 'convert_ruler', 'mars_program'] },
+    { title: 'The hard road', reveals: ['machines', 'wars'],
+        text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'volunteer_brigades'] },
+    { title: 'Everything else', reveals: [], opensEverything: true,
+        text: 'The rest is open now, the action of your doctrine included. Under YOUR ACTIONS a list named LOCKED shows what you cannot do yet, and what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+];
+
+function playerActorType() { const world = worldNow(); return actorTypeOf(world, world.player.id); }
+function tourStepsNow() {
+    const hasFocusTree = hooks.hasFocusTree();
+    return (playerActorType() === 'state' ? STATE_TOUR_STEPS : ORGANISATION_TOUR_STEPS).filter(function (step) { return !step.onlyWithFocusTree || hasFocusTree; });
+}
+function lessonsNow() { const actorType = playerActorType(); return actorType === 'state' ? STATE_LESSONS : actorType === 'corporation' ? CORPORATION_LESSONS : MOVEMENT_LESSONS; }
+
+const MILESTONE_NOTE = '<br><br>Also new on the left: your <b>doctrine</b> and its three milestones, bonus goals that pay power points.';
+
+const LAYOUT_INTERVAL_MILLISECONDS = 250;
+const CARD_GAP_PIXELS = 16;
+const SCREEN_MARGIN_PIXELS = 10;
+const RING_PADDING_PIXELS = 5;
+
+let hooks = null;
+let cardElement = null;
+let ringElement = null;
+let layoutTimer = null;
+let shownCardKey = null;
+
+function worldNow() { return hooks ? hooks.getWorld() : null; }
+function guideStateNow() { const world = worldNow(); return world && world.guide && !world.guide.finished ? world.guide : null; }
+function tourStepIndexOf(stepId) { return tourStepsNow().findIndex(function (step) { return step.id === stepId; }); }
+
+export function initGuide(guideHooks) {
+    hooks = guideHooks;
+    cardElement = document.createElement('div');
+    cardElement.id = 'guide-card';
+    cardElement.className = 'off';
+    ringElement = document.createElement('div');
+    ringElement.id = 'guide-ring';
+    ringElement.className = 'off';
+    const hud = document.getElementById('hud');
+    hud.appendChild(ringElement);
+    hud.appendChild(cardElement);
+}
+
+export function isGuideActive() { return Boolean(guideStateNow()); }
+
+// The features that are on screen so far.
+function revealedFeatures(guideState) {
+    const revealed = new Set();
+    const tourSteps = tourStepsNow();
+    const lessons = lessonsNow();
+    const tourIndex = guideState.tourStepId ? tourStepIndexOf(guideState.tourStepId) : tourSteps.length - 1;
+    for (let stepIndex = 0; stepIndex <= tourIndex; stepIndex++) for (const feature of tourSteps[stepIndex].reveals) revealed.add(feature);
+    for (let lessonIndex = 0; lessonIndex < guideState.lessonsOpened; lessonIndex++) for (const feature of lessons[lessonIndex].reveals) revealed.add(feature);
+    return revealed;
+}
+
+export function guideHides(feature) {
+    const guideState = guideStateNow();
+    return Boolean(guideState) && !revealedFeatures(guideState).has(feature);
+}
+
+export function guideAllowsAction(actionId) {
+    const guideState = guideStateNow();
+    if (!guideState) return true;
+    if (STARTER_ACTION_IDS[playerActorType()].includes(actionId)) return true;
+    // An action a completed focus has opened is never held back.
+    const actor = getActor(worldNow(), worldNow().player.id);
+    if (actor.focus && actor.focus.modifiers.unlockedActionIds.includes(actionId)) return true;
+    const lessons = lessonsNow();
+    for (let lessonIndex = 0; lessonIndex < guideState.lessonsOpened; lessonIndex++) {
+        if (lessons[lessonIndex].opensEverything || lessons[lessonIndex].actionIds.includes(actionId)) return true;
+    }
+    return false;
+}
+
+// Writes on the HUD which features are still kept back; the common style file hides them.
+function applyHiddenFeatures() {
+    const guideState = guideStateNow();
+    const hud = document.getElementById('hud');
+    if (!guideState) { hud.removeAttribute('data-guide-hidden'); return; }
+    const revealed = revealedFeatures(guideState);
+    hud.setAttribute('data-guide-hidden', ALL_FEATURES.filter(function (feature) { return !revealed.has(feature); }).join(' '));
+}
+
+function refreshScreen() {
+    applyHiddenFeatures();
+    hooks.refresh();
+    showCurrentCard();
+}
+
+export function startGuide() {
+    const world = worldNow();
+    world.guide = { tourStepId: tourStepsNow()[0].id, lessonsOpened: 0, pendingLessonNumber: null, finished: false };
+    shownCardKey = null;
+    refreshScreen();
+}
+
+// After a saved game is loaded: a step that needs a window which is no longer open is taken up at a point that works.
+export function resumeGuide() {
+    const guideState = guideStateNow();
+    shownCardKey = null;
+    if (guideState && guideState.tourStepId) {
+        const step = tourStepsNow()[tourStepIndexOf(guideState.tourStepId)];
+        if (step && step.resumeAt) guideState.tourStepId = step.resumeAt;
+    }
+    applyHiddenFeatures();
+    showCurrentCard();
+}
+
+export function finishGuide() {
+    const world = worldNow();
+    if (world && world.guide) world.guide.finished = true;
+    refreshScreen();
+}
+
+function goToTourStep(stepIndex) {
+    const guideState = guideStateNow();
+    if (!guideState) return;
+    const tourSteps = tourStepsNow();
+    guideState.tourStepId = stepIndex < tourSteps.length ? tourSteps[stepIndex].id : null;
+    refreshScreen();
+}
+
+// The lesson whose actions the player has just been given, as the labels of those actions (for a government: under its regime).
+function lessonActionLabels(lesson) {
+    const world = worldNow();
+    const playerCountry = world.countries[world.player.id];
+    return (ACTIONS[playerActorType()] || []).filter(function (action) {
+        return lesson.actionIds.includes(action.id) && (!action.regimes || !playerCountry || action.regimes.includes(playerCountry.regime));
+    }).map(function (action) { return action.label; });
+}
+
+function openNextLesson() {
+    const guideState = guideStateNow();
+    if (!guideState || guideState.tourStepId || guideState.lessonsOpened >= lessonsNow().length) return;
+    guideState.lessonsOpened += 1;
+    guideState.pendingLessonNumber = guideState.lessonsOpened;
+}
+
+function isPlayerAtWar() {
+    const world = worldNow();
+    return world.wars.some(function (war) { return war.attacker === world.player.id || war.defender === world.player.id; });
+}
+
+// What the game tells the guide: 'action', 'endTurn', 'reportClosed', 'tab', 'research', 'mapView', 'country'.
+export function guideEvent(eventName, detail) {
+    const guideState = guideStateNow();
+    if (!guideState) return;
+    const step = guideState.tourStepId ? tourStepsNow()[tourStepIndexOf(guideState.tourStepId)] : null;
+    let happened = eventName;
+    if (eventName === 'tab') happened = detail === 'tech' ? 'techOpened' : detail === 'earth' ? 'earthOpened' : 'otherTab';
+    if (eventName === 'country') happened = detail && detail.isForeign ? 'foreignCountry' : 'ownCountry';
+    if (eventName === 'mapView' && detail === 'natural') happened = 'naturalView';
+
+    if (step) {
+        // Leaving the tech tree without a project, or closing the country before acting in it: the step before is shown again.
+        if (step.returnsOn === happened) { goToTourStep(tourStepIndexOf(step.id) - 1); return; }
+        if (step.waitsFor === happened) {
+            const nextStepIndex = tourStepIndexOf(step.id) + 1;
+            if (step.afterwards) hooks[step.afterwards]();
+            goToTourStep(nextStepIndex);
+        }
+        return;
+    }
+    if (eventName === 'endTurn') {
+        // A leader who is attacked needs every means at once: the guide stops holding things back.
+        if (isPlayerAtWar() && guideState.lessonsOpened < lessonsNow().length) {
+            guideState.lessonsOpened = lessonsNow().length;
+            guideState.pendingLessonNumber = null;
+            guideState.finished = true;
+            applyHiddenFeatures();
+            hooks.refresh();
+            hooks.tell('You are at war. The guide ends here: every action is open to you.');
+            hideCard();
+            return;
+        }
+        // The new lesson is shown when the season report has been read and closed.
+        openNextLesson();
+        applyHiddenFeatures();
+        hooks.refresh();
+        return;
+    }
+    if (eventName === 'reportClosed') showCurrentCard();
+}
+
+window.guideNext = function () {
+    const guideState = guideStateNow();
+    if (!guideState) return;
+    if (guideState.tourStepId) {
+        const step = tourStepsNow()[tourStepIndexOf(guideState.tourStepId)];
+        // NEXT on a step that asks for an action is offered only when none can be paid for: the card about its result is passed over.
+        if (step.waitsFor && step.stepWhenPoor) { goToTourStep(tourStepIndexOf(step.stepWhenPoor)); return; }
+        goToTourStep(tourStepIndexOf(guideState.tourStepId) + 1);
+        return;
+    }
+    const lesson = lessonsNow()[guideState.pendingLessonNumber - 1];
+    guideState.pendingLessonNumber = null;
+    if (lesson && lesson.opensEverything) { finishGuide(); return; }
+    showCurrentCard();
+};
+
+// A step may offer to do its first half for the player (the tech tree: open the card of a technology that can be researched).
+window.guideHelp = function () {
+    const guideState = guideStateNow();
+    if (!guideState || !guideState.tourStepId) return;
+    const step = tourStepsNow()[tourStepIndexOf(guideState.tourStepId)];
+    if (step.help) hooks[step.help]();
+};
+
+// One press dismisses the guide: everything it was holding back comes on screen.
+window.guideEnd = function () {
+    if (!guideStateNow()) return;
+    finishGuide();
+    hooks.tell('The guide is dismissed. Everything is on screen: your objective on the left, the tech tree at the top, and a click on a country to act on it.');
+};
+
+function hideCard() {
+    cardElement.classList.add('off');
+    ringElement.classList.add('off');
+    shownCardKey = null;
+    if (layoutTimer) { clearInterval(layoutTimer); layoutTimer = null; }
+}
+
+// The card of the moment: the tour step, or the lesson that has just opened.
+function currentCard() {
+    const guideState = guideStateNow();
+    const world = worldNow();
+    if (!guideState || world.status !== 'running') return null;
+    const endButtonHtml = '<button class="hud-btn" onclick="guideEnd()">DISMISS THE GUIDE</button>';
+    if (guideState.tourStepId) {
+        const stepIndex = tourStepIndexOf(guideState.tourStepId);
+        const tourSteps = tourStepsNow();
+        const step = tourSteps[stepIndex];
+        // A player who cannot pay for any action yet is not held at the step that asks for one.
+        const isTooPoorToAct = Boolean(step.stepWhenPoor) && !hooks.canPayForAnOpenedAction();
+        const isWaiting = Boolean(step.waitsFor) && !isTooPoorToAct;
+        return {
+            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], place: step.place || 'beside',
+            html: '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
+                + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text({ playerName: hooks.playerName(), actorType: playerActorType() }) + '</div>'
+                + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
+                + (isTooPoorToAct ? '<div class="guide-wait">▸ You cannot pay for any of these yet. Power points arrive when the season ends. Press NEXT.</div>' : '')
+                + '<div class="guide-foot">' + endButtonHtml
+                + (step.help ? '<button class="btn" onclick="guideHelp()">' + step.helpLabel + '</button>' : '')
+                + (isWaiting ? '' : '<button class="btn btn-green" onclick="guideNext()">' + (step.nextLabel || 'NEXT') + ' →</button>') + '</div>',
+        };
+    }
+    if (guideState.pendingLessonNumber) {
+        const lessons = lessonsNow();
+        const lesson = lessons[guideState.pendingLessonNumber - 1];
+        const labels = lesson.opensEverything ? [] : lessonActionLabels(lesson);
+        return {
+            key: 'lesson:' + guideState.pendingLessonNumber, targets: ['#panel-self', '#panel-country'], place: 'below',
+            html: '<div class="guide-step">NEW THIS SEASON · ' + guideState.pendingLessonNumber + ' OF ' + lessons.length + '</div>'
+                + '<div class="guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + '</div>'
+                + (labels.length ? '<div class="guide-list">' + labels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
+                + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="btn btn-green" onclick="guideNext()">GOT IT →</button></div>',
+        };
+    }
+    return null;
+}
+
+function showCurrentCard() {
+    const card = currentCard();
+    if (!card) { hideCard(); return; }
+    if (card.key !== shownCardKey) {
+        shownCardKey = card.key;
+        cardElement.innerHTML = card.html;
+        cardElement.classList.remove('off');
+        // The card arrives again with each new step.
+        cardElement.classList.remove('guide-arrive');
+        void cardElement.offsetWidth;
+        cardElement.classList.add('guide-arrive');
+    }
+    layoutCard();
+    if (!layoutTimer) layoutTimer = setInterval(layoutCard, LAYOUT_INTERVAL_MILLISECONDS);
+}
+
+function isOnScreen(element) {
+    if (!element || element.closest('.off')) return false;
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+}
+
+// The box around the targets of the card that are on screen now, or null.
+function targetBoxOf(card) {
+    const present = [];
+    for (const selector of card.targets) {
+        const element = document.querySelector(selector);
+        if (isOnScreen(element)) present.push(element.getBoundingClientRect());
+    }
+    if (!present.length) return null;
+    // Two ends of a row (the first and the last tab) are ringed together; alternatives are not.
+    const boxes = card.key.indexOf('tour:tabs') === 0 ? present : [present[0]];
+    return {
+        left: Math.min.apply(null, boxes.map(function (box) { return box.left; })),
+        top: Math.min.apply(null, boxes.map(function (box) { return box.top; })),
+        right: Math.max.apply(null, boxes.map(function (box) { return box.right; })),
+        bottom: Math.max.apply(null, boxes.map(function (box) { return box.bottom; })),
+    };
+}
+
+function clamp(value, lowest, highest) { return Math.max(lowest, Math.min(highest, value)); }
+
+// Puts the ring around the target and the card beside it, wherever there is room; both follow the target if it moves.
+function layoutCard() {
+    const card = currentCard();
+    // A full-screen page (saved games, the ending) covers the guide.
+    if (!card || document.querySelector('.screen:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); return; }
+    cardElement.classList.remove('off');
+    const targetBox = targetBoxOf(card);
+    if (targetBox) {
+        ringElement.classList.remove('off');
+        ringElement.style.left = (targetBox.left - RING_PADDING_PIXELS) + 'px';
+        ringElement.style.top = (targetBox.top - RING_PADDING_PIXELS) + 'px';
+        ringElement.style.width = (targetBox.right - targetBox.left + 2 * RING_PADDING_PIXELS) + 'px';
+        ringElement.style.height = (targetBox.bottom - targetBox.top + 2 * RING_PADDING_PIXELS) + 'px';
+    } else {
+        ringElement.classList.add('off');
+    }
+
+    const screenWidth = window.innerWidth;
+    const screenHeight = window.innerHeight;
+    const cardWidth = cardElement.offsetWidth;
+    const cardHeight = cardElement.offsetHeight;
+    const highestLeft = screenWidth - cardWidth - SCREEN_MARGIN_PIXELS;
+    const highestTop = screenHeight - cardHeight - SCREEN_MARGIN_PIXELS;
+    let left = (screenWidth - cardWidth) / 2;
+    let top = screenHeight - cardHeight - 84;
+    if (card.place === 'middle') top = (screenHeight - cardHeight) / 2;
+    else if (card.place === 'top') top = 110;
+    else if ((card.place === 'corner' && !targetBox) || card.place === 'cornerAlways') { left = SCREEN_MARGIN_PIXELS + 6; top = screenHeight - cardHeight - 20; }
+    else if (targetBox) {
+        const ringLeft = targetBox.left - RING_PADDING_PIXELS;
+        const ringRight = targetBox.right + RING_PADDING_PIXELS;
+        const ringTop = targetBox.top - RING_PADDING_PIXELS;
+        const ringBottom = targetBox.bottom + RING_PADDING_PIXELS;
+        const besideTop = clamp(ringTop, SCREEN_MARGIN_PIXELS, highestTop);
+        const centredLeft = clamp((ringLeft + ringRight - cardWidth) / 2, SCREEN_MARGIN_PIXELS, highestLeft);
+        // 'below' keeps the place beside a list of actions free: the preview of an action opens there.
+        if (card.place === 'below' && ringBottom + CARD_GAP_PIXELS + cardHeight <= screenHeight - SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringBottom + CARD_GAP_PIXELS; }
+        else if (ringRight + CARD_GAP_PIXELS + cardWidth <= screenWidth - SCREEN_MARGIN_PIXELS) { left = ringRight + CARD_GAP_PIXELS; top = besideTop; }
+        else if (ringLeft - CARD_GAP_PIXELS - cardWidth >= SCREEN_MARGIN_PIXELS) { left = ringLeft - CARD_GAP_PIXELS - cardWidth; top = besideTop; }
+        else if (ringBottom + CARD_GAP_PIXELS + cardHeight <= screenHeight - SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringBottom + CARD_GAP_PIXELS; }
+        else if (ringTop - CARD_GAP_PIXELS - cardHeight >= SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringTop - CARD_GAP_PIXELS - cardHeight; }
+    }
+    cardElement.style.left = Math.round(clamp(left, SCREEN_MARGIN_PIXELS, Math.max(SCREEN_MARGIN_PIXELS, highestLeft))) + 'px';
+    cardElement.style.top = Math.round(clamp(top, SCREEN_MARGIN_PIXELS, Math.max(SCREEN_MARGIN_PIXELS, highestTop))) + 'px';
+}

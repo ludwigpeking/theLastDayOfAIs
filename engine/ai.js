@@ -161,7 +161,8 @@ function sanctioningGreatDemocracyCount(world, stateId) {
 function scoreOptions(world, actorId, noise) {
     const actor = getActor(world, actorId);
     // A truce with the player holds the actor back from striking at the player.
-    const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints && !isHeldByTruce(world, actorId, option.action.id, option.targetId)
+    // No state the player does not lead uses nuclear weapons as a calculated move: that follows the rule of desperation in conflict.js.
+    const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints && option.action.id !== 'nuclear_strike' && !isHeldByTruce(world, actorId, option.action.id, option.targetId)
             // A free state does not strike another free state.
             && !(HOSTILE_ACTION_IDS.includes(option.action.id) && areFellowFreeStates(world, actorId, String(option.targetId)));
     });
@@ -240,7 +241,7 @@ export function playTurnForActor(world, actorId, personality) {
     for (let step = 0; step < MAXIMUM_ACTIONS_PER_TURN && world.status === 'running'; step++) {
         let choice = null;
         if (style === 'random') {
-            const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints; });
+            const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints && option.action.id !== 'nuclear_strike'; });
             if (!options.length || nextRandom(world) < 0.1) break;
             choice = randomPick(world, options);
         } else {

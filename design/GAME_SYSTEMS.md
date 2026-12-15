@@ -411,3 +411,38 @@ is below 50, and an attacker under a great democracy's sanctions is half as incl
 
 **Corporate influence** diminishes with the level already held (gain × the share not yet held) and with the
 size of the economy; large states shed it faster.
+
+## 17. Focus trees: the course of one player
+
+Doctrines were the same three choices for every state of a kind. A **focus tree** is written for one player — its
+own problems in 2027, its own answers — and replaces the choice of a doctrine at the start (`engine/focuses.js`,
+trees in `engine/focusTrees.js`). First batch: the United States, China, Russia, Ukraine, Taiwan, Japan, Singapore,
+OpenAI and the Catholic Church. Every other role still picks a doctrine as before.
+
+| Row | What it holds | Time |
+|---|---|---|
+| 0 · Your problems | three situations the player really starts with | 2 seasons, free |
+| 1 · Two answers to each | pairs that close each other for good | 3 seasons, 10–25 PP |
+| 2 · Your direction | three courses that close each other; each adopts a doctrine | 3 seasons, 20 PP |
+| 3 · The long goal | open once the objective is half reached | 4 seasons, 30 PP |
+
+Rules:
+
+- One focus is under way at a time. Starting another abandons it: its seasons and its price are lost.
+- A focus needs its parent (row 1), or any one of several parents (rows 2 and 3).
+- What a completed focus leaves behind is applied by the engine exactly as the card says: one-time changes
+  (legitimacy, army, welfare, research, tension …), lasting changes (growth per year, army per year, legitimacy or
+  unrest per season, income), and cheaper, stronger or likelier actions. The card text is generated from the same numbers.
+- A player with a tree has no doctrine until row 2, cannot change doctrine in STRATEGY, and has no doctrine
+  milestones: the focuses stand in for them (+5% income per direction, +10% and 80 PP for the long goal).
+- Only the player walks a tree. Other powers do not have focuses yet.
+- `createGame(…, { withFocusTree: true })` starts a game with the tree; with `doctrineId` and no flag the game is
+  the classic one, which is what the command-line playtests still use.
+- `node tools/validate-focuses.mjs` checks every tree (unknown actions or doctrines, one-sided exclusions, effects
+  an actor cannot have, focuses that do nothing) and plays each for twelve years with a simple bot.
+
+The texts of the trees are a reading of each country, not a forecast, and are meant to be argued with and rewritten.
+
+**Nuclear weapons and bots.** A state the player does not lead no longer chooses *Nuclear Strike* as a calculated
+action (rivals used it in the second season against a player at war). Their nuclear use follows the rule of
+desperation in `engine/conflict.js` only.

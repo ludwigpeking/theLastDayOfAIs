@@ -377,5 +377,11 @@ window.confirmResearch = function(id, cost) {
 };
 
 export function clearTcSelection() { tcSelNode = null; }
+// Opens the card of one technology, as a click on its box would.
+export function tcSelectTech(techId) {
+    tcSelNode = TECHS.find(function (tech) { return tech.id === techId; }) || null;
+    tcDraw();
+    tcUpdateCard();
+}
 
 export { TECHS, TC_NM, TC_DOM_META, TC_PL, NEW_TIER, NEW_COL, DOMAIN_META, EVENTS, EVENT_STATE, getTriggeredEvents, getAvailableEvents, resetEventState, getPolityKey, canAccess, prereqsMet, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, speakTech, tcResearch, tcCancelResearch, tcCompleteResearch, applyTechEffects };

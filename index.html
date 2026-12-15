@@ -18,7 +18,7 @@
         <div class="game-title">THE LAST DAY OF AIs</div>
         <div class="game-sub">A Geopolitical Simulation of the AGI Transition</div>
         <div id="story-text"></div>
-        <button class="btn" onclick="enterFullScreen(); showScreen('role')">CHOOSE YOUR ROLE</button>
+        <button class="btn btn-green" onclick="enterFullScreen(); showScreen('role')">CHOOSE YOUR ROLE</button>
         <button class="btn" onclick="enterFullScreen(); openSaves()">LOAD GAME</button>
     </div>
 </div>
@@ -82,6 +82,7 @@
     <div id="tab-bar">
         <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')">EARTH</button>
         <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')">STRATEGY</button>
+        <button class="tab-btn"        id="tb-focus"    onclick="showTab('focus')">FOCUS</button>
         <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')">TECH TREE</button>
         <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')">DOMESTIC</button>
         <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')">LEDGER</button>
@@ -165,15 +166,15 @@
     <div id="hud-bot">
         <div id="hud-bot-left">
             <div id="turn-num"><span id="turn-date"></span><span id="turn-count"></span></div>
-            <button class="hud-btn" onclick="toggleSelfPanel()">YOUR ACTIONS</button>
-            <button class="hud-btn" onclick="reopenReport()">LAST REPORT</button>
+            <button class="hud-btn" id="btn-your-actions" onclick="toggleSelfPanel()">YOUR ACTIONS</button>
+            <button class="hud-btn" id="btn-last-report" onclick="reopenReport()">LAST REPORT</button>
             <button class="hud-btn" onclick="openSaves()">SAVE / LOAD</button>
             <button class="hud-btn" id="btn-sound" onclick="toggleSound()" title="All sound on or off">♪ ON</button>
             <button class="hud-btn" id="btn-music" onclick="cycleMusicMode()" title="Background music: album, synthesized, or off">♫ MUSIC</button>
             <button class="hud-btn" id="btn-skip" onclick="skipMusicTrack()" title="Next track">⏭</button>
         </div>
         <button id="btn-spin" class="spinning" onclick="toggleSpin()">⏸ STOP SPIN</button>
-        <button class="btn btn-green" onclick="endTurn()">END SEASON →</button>
+        <button class="btn btn-green" id="btn-end-season" onclick="endTurn()">END SEASON →</button>
     </div>
 
     <!-- season report -->
@@ -183,6 +184,7 @@
     </div>
 
     <div id="board-strategy" class="board off"><div class="brd-body" id="strategy-body"></div></div>
+    <div id="board-focus" class="board off"><div class="brd-body" id="focus-body"></div></div>
     <div id="board-domestic" class="board off"><div class="brd-body" id="dom-body"></div></div>
     <div id="board-ledger" class="board off"><div class="brd-body" id="ledger-body"></div></div>
     <div id="board-chronicle" class="board off"><div class="brd-body" id="chronicle-body"></div></div>

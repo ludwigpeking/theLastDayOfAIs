@@ -1,11 +1,12 @@
 // Browser front-end: globe, panels and boards. All simulation lives in engine/ (shared with the Node playtests).
 import { initGlobe, setGlobeClick, updateWarArcs, setCountryViewComponents, focusGlobeOn, focusGlobeOnCountry } from './globe.js';
-import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, clearTcSelection, tcCompleteResearch } from './techTree.js';
+import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, clearTcSelection, tcCompleteResearch, tcSelectTech } from './techTree.js';
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
     listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES,
     ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, judgeOutcome, doctrinesForActor, doctrineOf, chooseDoctrine,
+    FOCUS_TREES, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
     footprintShareOf, followerShareOfWorld, corporateInfluenceIn, terminalOutlook, MARS_PROGRAM, CAPTURE_INFLUENCE, regimeFragility, isAutocracy,
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
@@ -19,6 +20,7 @@ import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg } from './art.js';
 import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
+import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
 import { SAVE_SLOTS, detectServer, hasServer, signedInName, canSave, signIn, signOut, listSaves, writeSave, readSave, deleteSave } from './saves.js';
 
 // ═══════════════════════════════════════════
@@ -116,7 +118,11 @@ const researchAdapter = {
         return { techId: project.techId, progress: project.progress, cost: researchCostForActor(world, world.player.id, project.techId) };
     },
     costFor: function (techId) { return world ? researchCostForActor(world, world.player.id, techId) : null; },
-    start: function (techId) { return Boolean(world) && setResearch(world, world.player.id, techId); },
+    start: function (techId) {
+        const started = Boolean(world) && setResearch(world, world.player.id, techId);
+        if (started) guideEvent('research');
+        return started;
+    },
     cancel: function () { if (world) player().research = { techId: null, progress: 0 }; },
     drivenEvents: function (techId) {
         const driven = [];
@@ -163,6 +169,28 @@ window.hideSpeechBox = function () {
     closeSpeechBox();
 };
 
+initGuide({
+    getWorld: function () { return world; },
+    refresh: function () { if (world) { refreshAll(); renderDecisions(); } },
+    playerName: function () { return escapeHtml(displayName(world, world.player.id)); },
+    isReportOpen: function () { return !document.getElementById('report').classList.contains('off'); },
+    tell: function (text) { addMessage(text, 'hi'); },
+    showEarth: function () { window.showTab('earth'); },
+    hasFocusTree: function () { return playerHasFocusTree(); },
+    // Whether the player can pay for at least one of the actions the guide has opened so far.
+    canPayForAnOpenedAction: function () {
+        const powerPointsHeld = player().powerPoints;
+        return listAvailableActions(world, world.player.id).some(function (option) { return guideAllowsAction(option.action.id) && option.cost <= powerPointsHeld; });
+    },
+    // Opens the card of the cheapest technology the player can research now.
+    showAvailableTechnology: function () {
+        const availableTechIds = availableTechsFor(world, world.player.id).filter(function (techId) { return techId !== player().research.techId; });
+        if (!availableTechIds.length) return;
+        availableTechIds.sort(function (firstTechId, secondTechId) { return researchCostForActor(world, world.player.id, firstTechId) - researchCostForActor(world, world.player.id, secondTechId); });
+        tcFitView();
+        tcSelectTech(availableTechIds[0]);
+    },
+});
 initTechTree({
     research: researchAdapter, addLog: addMessage, updateHUD: updateHUD,
     isVoiceEnabled: isSoundEnabled, showSpeech: showSpeechBox,
@@ -375,27 +403,52 @@ function renderBrief() {
                 + '<div class="win-now">now: ' + escapeHtml(String(condition.status).replace(/\s*—\s*$/, '')) + '</div>'
                 + '<div class="obj-bar"><div class="obj-fill' + (condition.met ? ' done' : '') + '" style="width:' + Math.round(100 * condition.progress) + '%"></div></div></div>';
         }).join('') + '</div>'
-        + '<div class="brief-step">CHOOSE A DOCTRINE — your way of getting there</div>'
+        + (hasFocusTree(pickedEntity) ? briefSituationHtml() : briefDoctrinesHtml(actorType));
+    element.classList.add('on');
+    document.getElementById('btn-start').disabled = !pickedDoctrine && !hasFocusTree(pickedEntity);
+}
+
+// For a player with a focus tree: where they stand, and the problems the tree opens with.
+function briefSituationHtml() {
+    const tree = FOCUS_TREES[pickedEntity];
+    return '<div class="brief-step">YOUR SITUATION</div><div class="brief-text">' + escapeHtml(tree.situation) + '</div>'
+        + '<div class="brief-step">THE PROBLEMS YOU START WITH</div>'
+        + '<div class="brief-text">Each has two answers, and taking one closes the other for good. You choose them in play, on the FOCUS board, one at a time; each takes a few seasons. Your doctrine comes out of those choices.</div>'
+        + '<div class="doc-grid">' + tree.focuses.filter(function (focus) { return focus.row === 0; }).map(function (focus) {
+            return '<div class="doc-card plain"><div class="doc-head"><div><div class="doc-name">' + escapeHtml(focus.name) + '</div></div></div><div class="doc-desc">' + escapeHtml(focus.problem) + '</div>'
+                + '<div class="doc-perk">' + tree.focuses.filter(function (answer) { return (answer.requires || []).includes(focus.id); }).map(function (answer) { return escapeHtml(answer.name); }).join(' <b>or</b> ') + '</div></div>';
+        }).join('') + '</div>';
+}
+
+function briefDoctrinesHtml(actorType) {
+    return '<div class="brief-step">CHOOSE A DOCTRINE — your way of getting there</div>'
         + '<div class="brief-text">Pick one. A doctrine makes some actions cheaper or stronger, unlocks an action of its own, and sets three milestones: bonus goals that pay power points when you reach them. Milestones are rewards, not victory conditions. You can change doctrine later, at a cost.</div>'
         + '<div class="doc-grid">' + doctrinesForActor(briefWorld, pickedEntity).map(function (doctrine) {
             return doctrineCardHtml(doctrine, actorType, doctrine.id === pickedDoctrine ? 'sel' : '', "pickDoctrine('" + doctrine.id + "')");
         }).join('') + '</div>';
-    element.classList.add('on');
-    document.getElementById('btn-start').disabled = !pickedDoctrine;
 }
 
+// Every new game opens with the guide, whatever the role; the player can dismiss it on any card.
 window.startGame = function () {
-    if (!pickedRole || !pickedEntity || !pickedDoctrine) return;
-    world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9), doctrineId: pickedDoctrine });
+    const walksFocusTree = hasFocusTree(pickedEntity);
+    if (!pickedRole || !pickedEntity || (!pickedDoctrine && !walksFocusTree)) return;
+    world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9), doctrineId: pickedDoctrine, withFocusTree: walksFocusTree });
+    selectedFocusId = null;
+    uiMessages.length = 0;
+    lastReportHtml = '';
+    selectedCountryId = null;
+    // Nothing of an earlier game in the same page stays on screen: its headline box, its map layer.
+    window.hideSpeechBox();
+    activeMapView = 'natural';
     showScreen(null);
     document.getElementById('brief').classList.remove('on');
     document.getElementById('hud').style.display = 'block';
+    document.getElementById('panel-country').classList.add('off');
     document.getElementById('panel-self').classList.remove('off');
+    window.showTab('earth');
     addMessage('You are ' + displayName(world, world.player.id) + '. The simulation begins — ' + seasonLabel(world) + '. Each turn is one season.', 'hi');
-    addMessage('Your objective and doctrine are on the left. Hover any action to see what it will change.', 'hi');
-    addMessage('Choose a research project in the TECH TREE. Every technology changes the odds of what happens next.', 'hi');
-    if (world.wars.length) addMessage('⚔️ ' + world.wars.length + ' war(s) already rage.', 'crit');
     syncWarArcs();
+    startGuide();
     refreshAll();
     startAmbient();
     focusGlobeOnPlayer();
@@ -435,6 +488,7 @@ function resumeGame(savedGame) {
     window.showTab('earth');
     addMessage('Game loaded — ' + seasonLabel(world) + '.', 'hi');
     syncWarArcs();
+    resumeGuide();
     refreshAll();
     startAmbient();
     focusGlobeOnPlayer();
@@ -574,6 +628,7 @@ function renderWarStrip() {
 
 function updateHUD() {
     if (!world) return;
+    document.getElementById('tb-focus').style.display = playerHasFocusTree() ? '' : 'none';
     animateNumber(document.getElementById('pp-val'), Math.floor(player().powerPoints));
     document.getElementById('pp-income').textContent = '+' + Math.round(incomeOf(world, world.player.id).net) + ' / season';
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
@@ -611,6 +666,7 @@ function renderEventLog() {
 }
 
 function milestonesHtml() {
+    if (playerHasFocusTree()) return focusSummaryHtml();
     const doctrine = doctrineOf(world, world.player.id);
     if (!doctrine) return '<div class="obj-sub">NO DOCTRINE — choose one in STRATEGY</div>';
     return '<div class="obj-sub">DOCTRINE · ' + escapeHtml(doctrine.name.toUpperCase()) + '</div>'
@@ -641,8 +697,9 @@ function renderObjectivePanel() {
     element.classList.toggle('off', activeTab !== 'earth');
     if (!world || activeTab !== 'earth') return;
     const evaluation = evaluateObjective(world, world.player.id);
+    // In the guided first game the race, the doctrine and the dangers arrive one lesson at a time.
     element.innerHTML = '<div class="obj-title"><span>' + escapeHtml(evaluation.title.toUpperCase()) + '</span><span>' + percent(evaluation.progress) + '</span></div>'
-        + conditionsHtml(evaluation) + raceHtml(evaluation) + milestonesHtml() + dangerHtml();
+        + conditionsHtml(evaluation) + (guideHides('race') ? '' : raceHtml(evaluation)) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
 }
 
 // ── The race: the rivals' progress on their own objectives, next to the player's ──
@@ -688,7 +745,7 @@ function checkRaceRanking() {
     lastRanking = rankedIds;
     // A rival that entered or left the race is not a change of order among those still in it.
     const hasSameMembers = previousIds.length === rankedIds.length && previousIds.every(function (id) { return rankedIds.includes(id); });
-    if (isFirstLook || !hasSameMembers || previousIds.join('|') === rankedIds.join('|')) return;
+    if (isFirstLook || !hasSameMembers || previousIds.join('|') === rankedIds.join('|') || guideHides('race')) return;
 
     const playerPlaceBefore = previousIds.indexOf(PLAYER_RANK_ID);
     const playerPlaceNow = rankedIds.indexOf(PLAYER_RANK_ID);
@@ -731,6 +788,7 @@ function refreshAll() {
     renderSelfPanel();
     refreshCountryPanel();
     if (activeTab === 'strategy') renderStrategy();
+    if (activeTab === 'focus') renderFocus();
     if (activeTab === 'domestic') renderDomestic();
     if (activeTab === 'ledger') renderLedger();
     if (activeTab === 'chronicle') renderChronicle();
@@ -932,6 +990,7 @@ window.doAction = function (actionId, targetId) {
     showNewHeadlines();
     syncWarArcs();
     refreshAll();
+    guideEvent('action');
 };
 
 // ═══════════════════════════════════════════
@@ -939,7 +998,7 @@ window.doAction = function (actionId, targetId) {
 // ═══════════════════════════════════════════
 // Questions the world puts to the player: each with its answers, their price and what they do.
 function decisionsHtml() {
-    const decisions = world ? listDecisions(world) : [];
+    const decisions = world && !guideHides('decisions') ? listDecisions(world) : [];
     if (!decisions.length) return '';
     return '<div class="rp-section rival">Decisions awaiting you — unanswered ones take their default when the season ends</div>'
         + decisions.map(function (decision) {
@@ -974,15 +1033,17 @@ function renderSelfPanel() {
     const countryPanelOpen = !document.getElementById('panel-country').classList.contains('off');
     if (!world || activeTab !== 'earth' || countryPanelOpen || selfPanelHidden) { element.classList.add('off'); return; }
     element.classList.remove('off');
-    const ownOptions = listAvailableActions(world, world.player.id).filter(function (option) {
+    const everyOwnOption = listAvailableActions(world, world.player.id).filter(function (option) {
         return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
     });
+    const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
     let html = '<div class="p-head"><div class="p-name">YOUR ACTIONS</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
         + decisionsHtml()
-        + '<div class="obj-status" style="margin-bottom:8px">Click a country on the globe to act on it. ★ = favoured by your doctrine.</div>'
-        + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+        + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">Click a country on the globe to act on it.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
+        + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     // Locked actions of your own kind of government, with what would unlock them.
-    const locked = listLockedActions(world, world.player.id).filter(function (entry) {
+    const locked = isGuideActive() ? [] : listLockedActions(world, world.player.id).filter(function (entry) {
         return !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
     });
     if (locked.length) {
@@ -993,6 +1054,12 @@ function renderSelfPanel() {
     element.innerHTML = html;
 }
 let selfPanelHidden = false;
+
+// In the guided first game: how many actions are still to come, so that the short list is not mistaken for the whole game.
+function laterActionsNoteHtml(heldBackCount) {
+    if (!isGuideActive() || heldBackCount <= 0) return '';
+    return '<div class="stat-na">' + heldBackCount + ' more ' + (heldBackCount === 1 ? 'action arrives' : 'actions arrive') + ' in the coming seasons, a few at a time.</div>';
+}
 window.toggleSelfPanel = function () {
     selfPanelHidden = !selfPanelHidden && !document.getElementById('panel-self').classList.contains('off');
     if (!selfPanelHidden) window.closeCountryPanel();
@@ -1067,7 +1134,22 @@ function relationStatsHtml(country) {
     return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + row[1] + '</span></div>'; }).join('');
 }
 
+// The few figures a new player is shown about a country; the full list comes with a later lesson of the guide.
+function firstStatisticsHtml(country) {
+    const rows = [
+        ['Government', regimeLabel(country.regime)],
+        ['Economy (GDP)', '$' + Math.round(country.gdp).toLocaleString() + 'B (' + signed(100 * country.gdpGrowth, 1) + '% a year)'],
+        ['Population', Math.round(country.population) + 'M'],
+        ['Legitimacy', isFoggedForPlayer(country) ? Math.round(reportedLegitimacyOf(country)) + ' (as reported)' : Math.round(country.legitimacy) + ' of 100'],
+        ['Unrest', Math.round(country.unrest) + ' of 100'],
+        ['Unemployment', (100 * country.unemployment).toFixed(1) + '%'],
+    ];
+    return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + escapeHtml(row[1]) + '</span></div>'; }).join('');
+}
+
 function onCountryClick(countryId, rawName) {
+    // In the guided first game the globe answers clicks only once inspecting a country has been shown.
+    if (world && guideHides('inspect')) { setGlobeClick(0); return; }
     selectedCountryId = countryId;
     document.getElementById('panel-country').classList.remove('off');
     document.getElementById('panel-self').classList.add('off');
@@ -1079,6 +1161,7 @@ function onCountryClick(countryId, rawName) {
         return;
     }
     refreshCountryPanel();
+    guideEvent('country', { isForeign: countryId !== world.player.id });
 }
 
 function refreshCountryPanel() {
@@ -1088,29 +1171,36 @@ function refreshCountryPanel() {
     const regimePill = document.getElementById('cn-regime');
     regimePill.textContent = rulerLabelOf(country);
     regimePill.className = 'regime-pill rp-' + regimeClass(country.regime);
-    document.getElementById('cn-stats').innerHTML = countryStatsHtml(country) + relationStatsHtml(country);
+    document.getElementById('cn-stats').innerHTML = guideHides('fullStatistics') ? firstStatisticsHtml(country) : countryStatsHtml(country) + relationStatsHtml(country);
 
     const isOwnCountry = selectedCountryId === world.player.id;
     let html = '';
     if (isOwnCountry) {
-        const ownOptions = listAvailableActions(world, world.player.id).filter(function (option) {
+        const everyOwnOption = listAvailableActions(world, world.player.id).filter(function (option) {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
-        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+        const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
+        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+            + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     } else {
-        const targetOptions = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
+        const everyTargetOption = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
+        const targetOptions = everyTargetOption.filter(function (option) { return guideAllowsAction(option.action.id); });
         html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
-            + (targetOptions.length ? targetOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '<div class="stat-na">Nothing you can do here right now.</div>');
+            + (targetOptions.length ? targetOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+                : (everyTargetOption.length ? '' : '<div class="stat-na">Nothing you can do here right now.</div>'))
+            + laterActionsNoteHtml(everyTargetOption.length - targetOptions.length);
     }
     document.getElementById('cn-actions').innerHTML = html;
 }
 
 window.closeCountryPanel = function () {
+    const wasOpen = !document.getElementById('panel-country').classList.contains('off');
     document.getElementById('panel-country').classList.add('off');
     setGlobeClick(0);
     selectedCountryId = null;
     window.hidePreview();
     renderSelfPanel();
+    if (wasOpen && world) guideEvent('countryClosed');
 };
 
 // ═══════════════════════════════════════════
@@ -1203,6 +1293,7 @@ function headlineHtml(headline) {
         }).join('') + '</div>';
 }
 
+const GUIDED_REPORT_CHANGE_COUNT = 6;
 function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const playerId = world.player.id;
     const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
@@ -1217,7 +1308,8 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
 
     html += '<div id="report-decisions"></div>';
     html += '<div class="rp-section">What changed for you</div>';
-    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, 16);
+    // In the guided first game the report keeps to the changes that weigh most.
+    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : 16);
     html += changes.length ? '<div class="rp-grid">' + changes.map(function (change) {
         return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>';
     }).join('') + '</div>' : reportLine('Nothing you would notice.');
@@ -1229,17 +1321,23 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     if (report.income.standingCost) html += reportLine('Standing policies −' + Math.round(report.income.standingCost) + ' PP', 'tone-bad');
     html += reportLine('Received +' + Math.round(report.income.net) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
     for (const techId of newTechIds) html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
-    if (!player().research.techId) html += reportLine('⚠ No research project — open the TECH TREE.', 'crit');
+    if (!player().research.techId && !guideHides('tech')) html += reportLine('⚠ No research project — open the TECH TREE.', 'crit');
     html += '</div>';
 
     for (const milestone of report.milestones) html += reportLine('★ MILESTONE — ' + milestone.label + ' (' + milestone.rewardText + ')', 'gold');
+    if (playerHasFocusTree() && !guideHides('focus')) {
+        const completedFocus = report.completedFocusId ? FOCUS_TREES[playerId].focuses.find(function (focus) { return focus.id === report.completedFocusId; }) : null;
+        if (completedFocus) html += reportLine('★ FOCUS COMPLETE — ' + completedFocus.name, 'gold') + focusEffectLinesHtml(completedFocus, 'rp-sub');
+        const isAnyFocusOpen = listFocuses(world, playerId).some(function (entry) { return entry.status === 'available'; });
+        if (!currentFocusOf(world, playerId) && isAnyFocusOpen) html += reportLine('⚠ No focus under way — open FOCUS and choose your next one.', 'crit');
+    }
 
     const doneToPlayer = world.log.filter(function (entry) {
         return entry.turn >= startTurn && entry.kind === 'action' && entry.actorId !== playerId && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
     });
     const rivalIds = rivalsOf(world, playerId);
     const rivalMoves = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind === 'action' && rivalIds.includes(entry.actorId); });
-    if (rivalMoves.length) {
+    if (rivalMoves.length && !guideHides('race')) {
         html += '<div class="rp-section rival">Your rivals moved</div>';
         for (const standing of rivalStandings()) {
             const moves = rivalMoves.filter(function (entry) { return entry.actorId === standing.id; });
@@ -1300,6 +1398,7 @@ window.endTurn = function () {
     }
     lastReportHtml = buildReportHtml(startTurn, resolvedSeason, newTechIds);
     refreshAll();
+    guideEvent('endTurn');
     autosave();
     // The sound of the season: war and regime change first, otherwise the category of the headline event.
     const loudest = news.filter(function (entry) { return entry.importance >= 2; }).sort(function (first, second) { return second.importance - first.importance; })[0];
@@ -1311,7 +1410,7 @@ window.endTurn = function () {
     if (incomeReceived) showFloatingNumber(document.getElementById('pp-val'), '+' + incomeReceived + ' PP', 'tone-good');
     if (world.status !== 'running') { showEnding(); return; }
     // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
-    function presentSeason() { window.reopenReport(); checkRaceRanking(); showNewHeadlines(); }
+    function presentSeason() { window.reopenReport(); checkRaceRanking(); showNewHeadlines(); guideEvent('reportOpened'); }
     if (newTechIds.length && isSpeechBoxOpen()) {
         afterSpeechBox = presentSeason;
         const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
@@ -1329,7 +1428,11 @@ window.reopenReport = function () {
     document.getElementById('report-foot').textContent = world ? 'NOW: ' + seasonLabel(world).toUpperCase() : '';
     document.getElementById('report').classList.remove('off');
 };
-window.closeReport = function () { document.getElementById('report').classList.add('off'); };
+window.closeReport = function () {
+    const wasOpen = !document.getElementById('report').classList.contains('off');
+    document.getElementById('report').classList.add('off');
+    if (wasOpen && world) guideEvent('reportClosed');
+};
 
 function scoreRating(score) {
     if (score > 1) return 'TRIUMPH';
@@ -1409,7 +1512,7 @@ function showEnding() {
 // ═══════════════════════════════════════════
 //  TABS
 // ═══════════════════════════════════════════
-const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-domestic', 'board-ledger', 'board-chronicle', 'board-actionlog'];
+const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-focus', 'board-domestic', 'board-ledger', 'board-chronicle', 'board-actionlog'];
 window.showTab = function (tab) {
     activeTab = tab;
     // The globe's own controls and title show only over the globe.
@@ -1430,7 +1533,7 @@ window.showTab = function (tab) {
     } else {
         document.getElementById('board-' + tab).classList.remove('off');
     }
-    if (world) refreshAll();
+    if (world) { refreshAll(); guideEvent('tab', tab); }
     else if (tab !== 'earth' && tab !== 'tech') document.getElementById('board-' + tab).querySelector('.brd-body').innerHTML = '<p class="dom-empty">Start the simulation first.</p>';
 };
 window.toggleTech = function () { showTab(activeTab === 'tech' ? 'earth' : 'tech'); };
@@ -1501,6 +1604,13 @@ function renderStrategy() {
     html += '<div class="dom-section-title">TURNING POINTS — chance per year (each remakes the world once; none ends the game)</div><div class="dom-stats">' + outlook.map(function (entry) {
         return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
     }).join('') + '</div></div></div>';
+    if (playerHasFocusTree()) {
+        const adopted = doctrineOf(world, playerId);
+        html += '<div class="dom-section-title">DOCTRINE — it comes out of your focus tree: the third row of the FOCUS board adopts one</div><div class="doc-grid">'
+            + (adopted ? doctrineCardHtml(adopted, playerType(), 'sel locked', '', '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>') : '<div class="stat-na">No doctrine yet.</div>') + '</div>';
+        element.innerHTML = html;
+        return;
+    }
     html += '<div class="dom-section-title">DOCTRINES — ' + (permission.allowed ? 'changing course costs ' + permission.cost + ' PP' : escapeHtml(permission.reason)) + '</div><div class="doc-grid">'
         + doctrinesForActor(world, playerId).map(function (doctrine) {
             const isCurrent = actor.doctrine === doctrine.id;
@@ -1512,11 +1622,144 @@ function renderStrategy() {
 }
 
 // ═══════════════════════════════════════════
+//  FOCUS: the course of this player, as a tree
+// ═══════════════════════════════════════════
+const FOCUS_ROW_LABELS = ['YOUR PROBLEMS', 'TWO ANSWERS TO EACH', 'YOUR DIRECTION', 'THE LONG GOAL'];
+const FOCUS_COLUMN_COUNT = 6;
+let selectedFocusId = null;
+
+function playerHasFocusTree() { return Boolean(world && focusTreeOf(world, world.player.id)); }
+
+function seasonsText(seasonCount) { return seasonCount + (seasonCount === 1 ? ' season' : ' seasons'); }
+
+// One line under the name of a focus in the tree: where it stands.
+function focusStandingText(entry) {
+    if (entry.status === 'done') return '✔ done';
+    if (entry.status === 'current') return '▶ ' + seasonsText(entry.seasonsLeft) + ' left';
+    if (entry.status === 'closed') return '✕ closed';
+    if (entry.status === 'locked') return 'not yet';
+    return seasonsText(entry.focus.seasons) + (entry.focus.cost ? ' · ' + entry.focus.cost + ' PP' : '');
+}
+
+// The focus under way, for the objective panel and the strategy board.
+function focusSummaryHtml() {
+    const current = currentFocusOf(world, world.player.id);
+    if (!current) {
+        const isAnyOpen = listFocuses(world, world.player.id).some(function (entry) { return entry.status === 'available'; });
+        return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link" onclick="showTab(\'focus\')"><div class="obj-label ' + (isAnyOpen ? 'tone-bad' : '') + '">'
+            + (isAnyOpen ? '⚠ No focus under way — choose one' : 'Nothing more to choose for now') + '</div></div>';
+    }
+    return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link" onclick="showTab(\'focus\')"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
+        + '<div class="obj-status">' + seasonsText(current.seasonsLeft) + ' left</div>' + barHtml(1 - current.seasonsLeft / current.focus.seasons, 'gold') + '</div>';
+}
+
+function focusEffectLinesHtml(focus, lineClass) {
+    return focusEffectLines(focus).map(function (line) { return '<div class="' + lineClass + ' tone-' + line.tone + '">' + escapeHtml(line.text) + '</div>'; }).join('');
+}
+
+function renderFocus() {
+    const element = document.getElementById('focus-body');
+    const tree = focusTreeOf(world, world.player.id);
+    if (!tree) { element.innerHTML = '<p class="dom-empty">This role has no focus tree yet. Its course is its doctrine, in STRATEGY.</p>'; return; }
+    const actor = player();
+    const entries = listFocuses(world, world.player.id);
+    const entryById = {};
+    for (const entry of entries) entryById[entry.focus.id] = entry;
+    if (!selectedFocusId || !entryById[selectedFocusId]) {
+        const preferred = entries.find(function (entry) { return entry.status === 'current'; }) || entries.find(function (entry) { return entry.status === 'available'; }) || entries[0];
+        selectedFocusId = preferred.focus.id;
+    }
+    const rowCount = FOCUS_ROW_LABELS.length;
+    function leftPercentOf(focus) { return 100 * (focus.column + 0.5) / FOCUS_COLUMN_COUNT; }
+    function topPercentOf(focus) { return 100 * (focus.row + 0.5) / rowCount; }
+
+    // Lines from each focus to the ones it needs, drawn on a 600 × 400 sheet stretched over the tree.
+    let linesSvg = '';
+    for (const entry of entries) {
+        const parentIds = (entry.focus.requires || []).concat(entry.focus.requiresAny || []);
+        for (const parentId of parentIds) {
+            const parent = entryById[parentId];
+            const isWalked = parent.status === 'done' && (entry.status === 'done' || entry.status === 'current');
+            const isDead = parent.status === 'closed' || entry.status === 'closed';
+            linesSvg += '<line x1="' + (6 * leftPercentOf(parent.focus)) + '" y1="' + (4 * topPercentOf(parent.focus) + 26) + '" x2="' + (6 * leftPercentOf(entry.focus)) + '" y2="' + (4 * topPercentOf(entry.focus) - 26)
+                + '" class="focus-line' + (isWalked ? ' walked' : isDead ? ' dead' : '') + '"/>';
+        }
+    }
+    // A cross between two neighbours that close each other.
+    let crossesHtml = '';
+    for (const entry of entries) {
+        for (const otherId of entry.focus.exclusiveWith || []) {
+            const other = entryById[otherId];
+            if (other.focus.row !== entry.focus.row || other.focus.column <= entry.focus.column) continue;
+            const isNeighbour = !entries.some(function (between) { return between.focus.row === entry.focus.row && between.focus.column > entry.focus.column && between.focus.column < other.focus.column; });
+            if (!isNeighbour) continue;
+            crossesHtml += '<div class="focus-cross" style="left:' + ((leftPercentOf(entry.focus) + leftPercentOf(other.focus)) / 2) + '%;top:' + topPercentOf(entry.focus) + '%">✕</div>';
+        }
+    }
+    const nodesHtml = entries.map(function (entry) {
+        return '<button class="focus-node ' + entry.status + (entry.focus.id === selectedFocusId ? ' sel' : '') + '" style="left:' + leftPercentOf(entry.focus) + '%;top:' + topPercentOf(entry.focus) + '%"'
+            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-name">' + escapeHtml(entry.focus.name) + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></button>';
+    }).join('');
+    const rowLabelsHtml = FOCUS_ROW_LABELS.map(function (label, rowIndex) {
+        return '<div class="focus-row-label" style="top:' + (100 * rowIndex / rowCount) + '%">' + label + '</div>';
+    }).join('');
+
+    // The card of the selected focus.
+    const selected = entryById[selectedFocusId];
+    const focus = selected.focus;
+    const current = currentFocusOf(world, world.player.id);
+    const closedNames = (focus.exclusiveWith || []).map(function (otherId) { return entryById[otherId].focus.name; });
+    const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
+    let cardHtml = '<div class="focus-card-status ' + selected.status + '">' + statusTexts[selected.status] + '</div>'
+        + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div>'
+        + '<div class="dom-section-title">THE SITUATION</div><div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
+        + '<div class="dom-section-title">WHAT IT DOES WHEN COMPLETE</div>' + focusEffectLinesHtml(focus, 'focus-card-line')
+        + '<div class="dom-section-title">WHAT IT TAKES</div><div class="focus-card-line tone-neutral">' + seasonsText(focus.seasons) + (focus.cost ? ' and ' + focus.cost + ' power points' : ', no power points') + '</div>';
+    if (closedNames.length && selected.status !== 'closed') {
+        cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
+    }
+    if (selected.reason) cardHtml += '<div class="focus-card-line tone-bad">' + escapeHtml(selected.reason.charAt(0).toUpperCase() + selected.reason.slice(1)) + '</div>';
+    if (selected.status === 'available') {
+        const isAffordable = actor.powerPoints >= (focus.cost || 0);
+        cardHtml += '<div class="focus-card-foot"><button class="btn btn-green" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">BEGIN</button>'
+            + (isAffordable ? '' : '<span class="focus-card-line tone-bad">needs ' + focus.cost + ' power points</span>')
+            + (current && isAffordable ? '<span class="focus-card-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</span>' : '') + '</div>';
+    } else if (selected.status === 'current') {
+        cardHtml += '<div class="focus-card-foot"><button class="hud-btn" onclick="focusAbandon()">ABANDON</button><span class="focus-card-line tone-neutral">Abandoning loses the seasons already spent.</span></div>';
+    }
+
+    const doneCount = entries.filter(function (entry) { return entry.status === 'done'; }).length;
+    element.innerHTML = '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">THE COURSE OF ' + escapeHtml(actor.name.toUpperCase()) + '</div>'
+        + '<span class="dom-faction">' + doneCount + ' of ' + entries.length + ' focuses completed. One focus is under way at a time. Boxes joined by ✕ close each other for good.</span></div></div>'
+        + '<div class="strat-hint">' + escapeHtml(tree.situation) + '</div>'
+        + '<div class="focus-layout"><div class="focus-tree">' + rowLabelsHtml
+        + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + '</svg>' + crossesHtml + nodesHtml + '</div>'
+        + '<div class="focus-card">' + cardHtml + '</div></div>';
+}
+
+window.focusSelect = function (focusId) { selectedFocusId = focusId; playSound('select'); renderFocus(); };
+window.focusBegin = function (focusId) {
+    const result = startFocus(world, world.player.id, focusId);
+    if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
+    addMessage(result.text + (result.cost ? ' (−' + result.cost + ' PP)' : ''), 'hi');
+    playSound('success');
+    refreshAll();
+    autosave();
+    guideEvent('focusStarted');
+};
+window.focusAbandon = function () {
+    abandonFocus(world, world.player.id);
+    addMessage('The focus is abandoned.', 'crit');
+    refreshAll();
+    autosave();
+};
+
+// ═══════════════════════════════════════════
 //  CHRONICLE: the history as it unfolded
 // ═══════════════════════════════════════════
 function renderChronicle() {
     const element = document.getElementById('chronicle-body');
-    const kindLabels = { event: 'EVENT', regime: 'REGIME', war: 'WAR', diplomacy: 'DIPLOMACY', ending: 'END', milestone: 'MILESTONE', doctrine: 'DOCTRINE' };
+    const kindLabels = { event: 'EVENT', regime: 'REGIME', war: 'WAR', diplomacy: 'DIPLOMACY', ending: 'END', milestone: 'MILESTONE', doctrine: 'DOCTRINE', focus: 'FOCUS' };
     const entries = world.log.filter(function (entry) {
         if (!kindLabels[entry.kind]) return false;
         if (entry.kind === 'event') return entry.importance >= 2 || touchesPlayer(entry);
@@ -1796,7 +2039,7 @@ function renderLedgerDetail() {
 function renderActionLog() {
     const element = document.getElementById('actionlog-body');
     if (!world) { element.innerHTML = '<div class="empty-state">Start the simulation first.</div>'; return; }
-    const kindLabels = { action: 'ACTION', event: 'EVENT', regime: 'REGIME', war: 'WAR', tech: 'TECH', diplomacy: 'DIPLOMACY', ending: 'END', info: 'INFO', milestone: 'MILESTONE', doctrine: 'DOCTRINE' };
+    const kindLabels = { action: 'ACTION', event: 'EVENT', regime: 'REGIME', war: 'WAR', tech: 'TECH', diplomacy: 'DIPLOMACY', ending: 'END', info: 'INFO', milestone: 'MILESTONE', doctrine: 'DOCTRINE', focus: 'FOCUS' };
     const earliestTurn = Math.max(1, world.turn - 5);
     let html = '';
     for (let turn = world.turn; turn >= earliestTurn; turn--) {
@@ -2001,7 +2244,7 @@ function syncMapView() {
             return '<button class="hud-btn map-view-btn' + (view.id === activeMapView ? ' on' : '') + '" onclick="setMapView(\'' + view.id + '\')">' + view.label + '</button>';
         }).join('') + '</div>';
 }
-window.setMapView = function (viewId) { activeMapView = viewId; playSound('select'); syncMapView(); };
+window.setMapView = function (viewId) { activeMapView = viewId; playSound('select'); syncMapView(); guideEvent('mapView', viewId); };
 
 // ── Headlines: the few events that change the shape of the world take over the screen for a moment ──
 const HEADLINE_SECONDS = 6;

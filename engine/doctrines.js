@@ -501,22 +501,30 @@ export function doctrineOf(world, actorId) {
 export function doctrineAllowsAction(world, actorId, action) {
     if (!action.doctrines) return true;
     const actor = getActor(world, actorId);
+    if (actor && actor.focus && actor.focus.modifiers.unlockedActionIds.includes(action.id)) return true;
     return Boolean(actor && actor.doctrine && action.doctrines.includes(actor.doctrine));
+}
+
+// What the completed focuses of an actor have left behind for one action (see focuses.js), or the neutral value.
+function focusModifierOf(world, actorId, modifierName, actionId, neutralValue) {
+    const actor = getActor(world, actorId);
+    const modifiers = actor && actor.focus ? actor.focus.modifiers[modifierName] : null;
+    return modifiers && modifiers[actionId] !== undefined ? modifiers[actionId] : neutralValue;
 }
 
 export function doctrineCostFactor(world, actorId, actionId) {
     const doctrine = doctrineOf(world, actorId);
-    return doctrine && doctrine.costFactors && doctrine.costFactors[actionId] ? doctrine.costFactors[actionId] : 1;
+    return (doctrine && doctrine.costFactors && doctrine.costFactors[actionId] ? doctrine.costFactors[actionId] : 1) * focusModifierOf(world, actorId, 'costFactors', actionId, 1);
 }
 
 export function doctrineEffectFactor(world, actorId, actionId) {
     const doctrine = doctrineOf(world, actorId);
-    return doctrine && doctrine.effectFactors && doctrine.effectFactors[actionId] ? doctrine.effectFactors[actionId] : 1;
+    return (doctrine && doctrine.effectFactors && doctrine.effectFactors[actionId] ? doctrine.effectFactors[actionId] : 1) * focusModifierOf(world, actorId, 'effectFactors', actionId, 1);
 }
 
 export function doctrineChanceBonus(world, actorId, actionId) {
     const doctrine = doctrineOf(world, actorId);
-    return doctrine && doctrine.chanceBonuses && doctrine.chanceBonuses[actionId] ? doctrine.chanceBonuses[actionId] : 0;
+    return (doctrine && doctrine.chanceBonuses && doctrine.chanceBonuses[actionId] ? doctrine.chanceBonuses[actionId] : 0) + focusModifierOf(world, actorId, 'chanceBonuses', actionId, 0);
 }
 
 export function dependenceFactorOf(world, actorId) {
@@ -539,6 +547,7 @@ export function softPowerAppealOf(world, stateId) {
 
 export function canChangeDoctrine(world, actorId) {
     const actor = getActor(world, actorId);
+    if (actor.focus) return { allowed: false, cost: DOCTRINE_CHANGE_COST, reason: 'your course is set in the focus tree' };
     if (!actor.doctrine) return { allowed: true, cost: 0, reason: '' };
     const turnsSinceChoice = world.turn - (actor.doctrineChosenTurn || 0);
     if (turnsSinceChoice < turnsInYears(DOCTRINE_CHANGE_INTERVAL_YEARS)) {
@@ -582,7 +591,7 @@ export function dropUnfitDoctrine(world, actorId) {
 export function evaluateMilestones(world, actorId) {
     const actor = getActor(world, actorId);
     const doctrine = doctrineOf(world, actorId);
-    if (!doctrine) return [];
+    if (!doctrine || actor.focus) return [];
     return doctrine.milestones.map(function (milestone, index) {
         const reward = MILESTONE_REWARDS[index];
         const achieved = Boolean(actor.milestones && actor.milestones[doctrine.id + ':' + milestone.id]);
@@ -598,7 +607,7 @@ export function evaluateMilestones(world, actorId) {
 export function updateMilestones(world, actorId) {
     const actor = getActor(world, actorId);
     const doctrine = doctrineOf(world, actorId);
-    if (!doctrine) return [];
+    if (!doctrine || actor.focus) return [];
     actor.milestones = actor.milestones || {};
     const reached = [];
     doctrine.milestones.forEach(function (milestone, index) {

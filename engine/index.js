@@ -26,10 +26,15 @@ import {
 import { playTurnForActor, chooseResearch, estimateOptionValue } from './ai.js';
 import { computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES } from './values.js';
 import { availableTechsFor, researchCostForActor, researchOutputOf } from './research.js';
+import {
+    FOCUS_TREES, hasFocusTree, focusTreeOf, beginFocusTree, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
+    chooseFocusAutomatically, validateFocusTrees,
+} from './focuses.js';
 import { eventOutlookForCountry, terminalOutlook } from './eventSystem.js';
 import { revolutionProbability } from './politics.js';
 
-// Starts a new game. options: { playerId, seed, maxTurns, autoResearch }
+// Starts a new game. options: { playerId, seed, maxTurns, autoResearch, doctrineId, withFocusTree }
+// withFocusTree: the player walks the focus tree written for them (if there is one) instead of picking a doctrine.
 export function createGame(gameData, options) {
     const settings = options || {};
     const world = createWorld(gameData, settings);
@@ -39,7 +44,8 @@ export function createGame(gameData, options) {
         world.player.autoResearch = Boolean(settings.autoResearch);
     }
     initializeWorld(world, gameData);
-    if (world.player && settings.doctrineId) chooseDoctrine(world, world.player.id, settings.doctrineId);
+    if (world.player && settings.withFocusTree && hasFocusTree(world.player.id)) beginFocusTree(world, world.player.id);
+    else if (world.player && settings.doctrineId) chooseDoctrine(world, world.player.id, settings.doctrineId);
     return world;
 }
 
@@ -52,6 +58,8 @@ export function setResearch(world, actorId, techId) {
 }
 
 export {
+    FOCUS_TREES, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
+    chooseFocusAutomatically, validateFocusTrees,
     buildGameData, DATA_FILES, endTurn, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,
     availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,

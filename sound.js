@@ -212,7 +212,6 @@ const ROTATION_TRACKS = [
     { file: 'music/the-violas-patient-rise.mp3', title: 'The Viola\'s Patient Rise' },
     { file: 'music/turbine-takeoff.mp3', title: 'Turbine Takeoff' },
     { file: 'music/lux-in-silicio.mp3', title: 'Lux in Silicio' },
-    { file: 'music/the-state-dreams-wrong.mp3', title: 'The State Dreams Wrong' },
     { file: 'music/the-bells-last-toll.mp3', title: 'The Bell\'s Last Toll' },
     { file: 'music/no-transcript.mp3', title: 'No Transcript' },
     ENDING_TRACK,

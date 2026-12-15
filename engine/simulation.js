@@ -24,6 +24,7 @@ import { captureBaseline } from './values.js';
 import { shuffleInPlace } from './random.js';
 import { captureVictoryBaseline, checkVictory, evaluateObjective, clientStatesOf, capturedCountriesOf, CAPTURE_INFLUENCE } from './victory.js';
 import { softPowerAppealOf, updateMilestones } from './doctrines.js';
+import { advanceFocus } from './focuses.js';
 import { captureState, diffStates, changesAboutPlayer } from './feedback.js';
 import { updateInnerPolitics, updateArrangements, factionSkimOf, brainDrainOf, creedStatesOf } from './factions.js';
 
@@ -503,12 +504,14 @@ export function endTurn(world, gameData, options) {
     // What the season did to the player: changes, milestones, objective.
     if (playerId) {
         const milestones = world.status === 'running' ? updateMilestones(world, playerId) : [];
+        const completedFocus = world.status === 'running' ? advanceFocus(world, playerId) : null;
         const objectiveAfter = evaluateObjective(world, playerId);
         world.turnReport = {
             turn: resolvedTurn, season: resolvedSeason,
             changes: changesAboutPlayer(world, diffStates(world, stateBefore, captureState(world))),
             income: incomeOf(world, playerId),
             milestones: milestones,
+            completedFocusId: completedFocus ? completedFocus.id : null,
             objectiveProgressBefore: objectiveBefore ? objectiveBefore.progress : 0,
             objectiveProgressAfter: objectiveAfter ? objectiveAfter.progress : 0,
         };
