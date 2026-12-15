@@ -1,11 +1,14 @@
 // Plays every role and every doctrine with a goal-seeking bot and reports how often and how far each gets
 // toward its victory condition. The bot is crude: it tries each affordable action on a copy of the world and
 // keeps the one that advances the objective most per power point (falling back on the values-driven AI).
-// Usage: node tools/victorytest.mjs [--seeds 3] [--entities USA,CHN,google] [--years 25]
+// Usage: node tools/victorytest.mjs [--seeds 3] [--entities USA,CHN,google] [--years 25] [--focus]
+// --focus: the roles that have a focus tree walk it instead of starting with a doctrine. Each direction of the tree is
+// played in turn: the bot takes the shortest way to it, then the long goal, then whatever else is open.
 import { loadGameData } from './loadGameData.mjs';
 import {
     createGame, endTurn, listAvailableActions, performAction, evaluateObjective, judgeOutcome, doctrinesForActor,
     estimateOptionValue, getActor, evaluateMilestones, listDecisions, resolveDecision, electionForecastOf,
+    FOCUS_TREES, listFocuses, startFocus, currentFocusOf,
 } from '../engine/index.js';
 
 const argumentList = process.argv.slice(2);
@@ -17,6 +20,7 @@ const seedCount = Number(optionValue('seeds', 2));
 const yearCount = Number(optionValue('years', 25));
 const entityIds = optionValue('entities', 'USA,EU,UKR,CHN,RUS,PRK,SGP,google,openai,huawei,catholic,islamic,buddhist,opensoc,mars,green,wagner,alqaeda').split(',');
 const onlyDoctrine = optionValue('doctrine', null);
+const walksFocusTrees = argumentList.includes('--focus');
 const gameData = loadGameData();
 
 // Progress on the objective plus a little credit for milestones, so the bot also walks its doctrine.
@@ -109,11 +113,32 @@ function answerDecisions(world, actorId, answerCounts) {
     }
 }
 
-function playGame(entityId, doctrineId, seed) {
-    const world = createGame(gameData, { playerId: entityId, seed: seed, autoResearch: true, doctrineId: doctrineId, maxTurns: yearCount * 4 });
+// Starts the next focus on the way to one direction of the tree. Lower rank is taken first.
+function chooseFocus(world, actorId, directionFocus) {
+    if (currentFocusOf(world, actorId)) return;
+    const tree = FOCUS_TREES[actorId];
+    const actor = getActor(world, actorId);
+    const answerIds = directionFocus.requiresAny || [];
+    const problemIds = [];
+    for (const focus of tree.focuses) if (answerIds.includes(focus.id)) for (const problemId of focus.requires || []) problemIds.push(problemId);
+    function rankOf(focus) {
+        if (focus.id === directionFocus.id) return 0;
+        if (focus.row === 3) return 1;
+        if (answerIds.includes(focus.id)) return 2;
+        if (problemIds.includes(focus.id)) return 3;
+        return 4 + focus.row;
+    }
+    const open = listFocuses(world, actorId).filter(function (entry) { return entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints; });
+    open.sort(function (first, second) { return rankOf(first.focus) - rankOf(second.focus) || first.focus.column - second.focus.column; });
+    if (open.length) startFocus(world, actorId, open[0].focus.id);
+}
+
+function playGame(entityId, doctrineId, seed, directionFocus) {
+    const world = createGame(gameData, { playerId: entityId, seed: seed, autoResearch: true, doctrineId: doctrineId, withFocusTree: Boolean(directionFocus), maxTurns: yearCount * 4 });
     const actionCounts = {};
     const answerCounts = {};
     while (world.status === 'running') {
+        if (directionFocus) chooseFocus(world, entityId, directionFocus);
         answerDecisions(world, entityId, answerCounts);
         for (let step = 0; step < 6 && world.status === 'running'; step++) {
             const option = chooseAction(world, entityId);
@@ -133,9 +158,17 @@ for (const entityId of entityIds) {
     for (const doctrine of doctrinesForActor(probe, entityId)) {
         if (onlyDoctrine && doctrine.id !== onlyDoctrine) continue;
         const lines = [];
+        const directionFocus = walksFocusTrees && FOCUS_TREES[entityId] ? FOCUS_TREES[entityId].focuses.find(function (focus) { return focus.doctrine === doctrine.id; }) : null;
+        if (walksFocusTrees && !directionFocus) continue;
+        const verdictCounts = {};
+        let progressTotal = 0;
+        let focusTotal = 0;
         for (let seed = 1; seed <= seedCount; seed++) {
             const started = Date.now();
-            const game = playGame(entityId, doctrine.id, seed);
+            const game = playGame(entityId, doctrine.id, seed, directionFocus);
+            verdictCounts[game.verdict.verdict] = (verdictCounts[game.verdict.verdict] || 0) + 1;
+            progressTotal += game.verdict.evaluation.progress;
+            focusTotal += Object.keys((getActor(game.world, entityId).focus || { completed: {} }).completed).length;
             const evaluation = game.verdict.evaluation;
             const topActions = Object.entries(game.actionCounts).sort(function (first, second) { return second[1] - first[1]; }).slice(0, 6)
                 .map(function (entry) { return entry[0] + '×' + entry[1]; }).join(' ');
@@ -151,5 +184,7 @@ for (const entityId of entityIds) {
         }
         console.log(entityId + ' — ' + doctrine.name);
         for (const line of lines) console.log(line);
+        console.log('SUMMARY\t' + entityId + '\t' + doctrine.id + '\t' + (directionFocus ? 'tree' : 'classic') + '\t' + Math.round(100 * progressTotal / seedCount) + '\t'
+            + Object.keys(verdictCounts).sort().map(function (verdict) { return verdict + ' ' + verdictCounts[verdict]; }).join(', ') + '\t' + (focusTotal / seedCount).toFixed(1));
     }
 }

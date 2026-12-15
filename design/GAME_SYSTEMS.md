@@ -446,3 +446,12 @@ The texts of the trees are a reading of each country, not a forecast, and are me
 **Nuclear weapons and bots.** A state the player does not lead no longer chooses *Nuclear Strike* as a calculated
 action (rivals used it in the second season against a player at war). Their nuclear use follows the rule of
 desperation in `engine/conflict.js` only.
+
+**Icons.** Every focus has an icon (`icon` on the focus, drawn by `focusIconSvg` in `art.js`): orange for a problem,
+blue for an answer, gold for the long goal. A direction wears the icon of the doctrine it adopts.
+
+**Balance.** `node tools/victorytest.mjs --focus --entities RUS,UKR` plays each direction of a tree with the
+goal-seeking bot; without `--focus` the same roles play the classic doctrine, for comparison. First pass (three games
+each): a tree adds roughly 10–20 points of objective progress. Three answers were retuned after it: Russia's
+*War Economy* (was a sure win with the Nuclear Veto), Ukraine's *Land for Time* (cheap peace and growth; it now costs
+legitimacy enough to bring a government down), Singapore's *Smart Nation* (cheap automation ousted the government).

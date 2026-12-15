@@ -18,7 +18,7 @@ import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
-import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg } from './art.js';
+import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
 import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
 import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
 import { SAVE_SLOTS, detectServer, hasServer, signedInName, canSave, signIn, signOut, listSaves, writeSave, readSave, deleteSave } from './saves.js';
@@ -415,7 +415,7 @@ function briefSituationHtml() {
         + '<div class="brief-step">THE PROBLEMS YOU START WITH</div>'
         + '<div class="brief-text">Each has two answers, and taking one closes the other for good. You choose them in play, on the FOCUS board, one at a time; each takes a few seasons. Your doctrine comes out of those choices.</div>'
         + '<div class="doc-grid">' + tree.focuses.filter(function (focus) { return focus.row === 0; }).map(function (focus) {
-            return '<div class="doc-card plain"><div class="doc-head"><div><div class="doc-name">' + escapeHtml(focus.name) + '</div></div></div><div class="doc-desc">' + escapeHtml(focus.problem) + '</div>'
+            return '<div class="doc-card plain"><div class="doc-head"><div class="doc-icon">' + focusIconHtml(focus) + '</div><div><div class="doc-name">' + escapeHtml(focus.name) + '</div></div></div><div class="doc-desc">' + escapeHtml(focus.problem) + '</div>'
                 + '<div class="doc-perk">' + tree.focuses.filter(function (answer) { return (answer.requires || []).includes(focus.id); }).map(function (answer) { return escapeHtml(answer.name); }).join(' <b>or</b> ') + '</div></div>';
         }).join('') + '</div>';
 }
@@ -1327,7 +1327,10 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     for (const milestone of report.milestones) html += reportLine('★ MILESTONE — ' + milestone.label + ' (' + milestone.rewardText + ')', 'gold');
     if (playerHasFocusTree() && !guideHides('focus')) {
         const completedFocus = report.completedFocusId ? FOCUS_TREES[playerId].focuses.find(function (focus) { return focus.id === report.completedFocusId; }) : null;
-        if (completedFocus) html += reportLine('★ FOCUS COMPLETE — ' + completedFocus.name, 'gold') + focusEffectLinesHtml(completedFocus, 'rp-sub');
+        if (completedFocus) {
+            html += '<div class="focus-report"><div class="focus-report-icon">' + focusIconHtml(completedFocus) + '</div><div>' + reportLine('★ FOCUS COMPLETE — ' + completedFocus.name, 'gold')
+                + focusEffectLinesHtml(completedFocus, 'rp-sub') + '</div></div>';
+        }
         const isAnyFocusOpen = listFocuses(world, playerId).some(function (entry) { return entry.status === 'available'; });
         if (!currentFocusOf(world, playerId) && isAnyFocusOpen) html += reportLine('⚠ No focus under way — open FOCUS and choose your next one.', 'crit');
     }
@@ -1641,6 +1644,12 @@ function focusStandingText(entry) {
     return seasonsText(entry.focus.seasons) + (entry.focus.cost ? ' · ' + entry.focus.cost + ' PP' : '');
 }
 
+// The picture of a focus: a direction wears the icon of the doctrine it adopts, the others their own, tinted by kind.
+function focusIconHtml(focus) {
+    if (focus.doctrine) return doctrineIconSvg(focus.doctrine);
+    return focusIconSvg(focus.icon || focus.id, focus.row === 0 ? 'problem' : focus.row === FOCUS_ROW_LABELS.length - 1 ? 'goal' : 'answer');
+}
+
 // The focus under way, for the objective panel and the strategy board.
 function focusSummaryHtml() {
     const current = currentFocusOf(world, world.player.id);
@@ -1649,8 +1658,9 @@ function focusSummaryHtml() {
         return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link" onclick="showTab(\'focus\')"><div class="obj-label ' + (isAnyOpen ? 'tone-bad' : '') + '">'
             + (isAnyOpen ? '⚠ No focus under way — choose one' : 'Nothing more to choose for now') + '</div></div>';
     }
-    return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link" onclick="showTab(\'focus\')"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
-        + '<div class="obj-status">' + seasonsText(current.seasonsLeft) + ' left</div>' + barHtml(1 - current.seasonsLeft / current.focus.seasons, 'gold') + '</div>';
+    return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link focus-summary" onclick="showTab(\'focus\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
+        + '<div class="focus-summary-text"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
+        + '<div class="obj-status">' + seasonsText(current.seasonsLeft) + ' left</div>' + barHtml(1 - current.seasonsLeft / current.focus.seasons, 'gold') + '</div></div>';
 }
 
 function focusEffectLinesHtml(focus, lineClass) {
@@ -1673,16 +1683,24 @@ function renderFocus() {
     function leftPercentOf(focus) { return 100 * (focus.column + 0.5) / FOCUS_COLUMN_COUNT; }
     function topPercentOf(focus) { return 100 * (focus.row + 0.5) / rowCount; }
 
-    // Lines from each focus to the ones it needs, drawn on a 600 × 400 sheet stretched over the tree.
+    // Lines from each focus to the ones it needs, drawn on a 600 × 400 sheet stretched over the tree: down from the
+    // parent, across on one level half way between the two rows, down to the child. Walked lines are drawn last, on top.
     let linesSvg = '';
+    let walkedLinesSvg = '';
+    let selectedLinesSvg = '';
     for (const entry of entries) {
         const parentIds = (entry.focus.requires || []).concat(entry.focus.requiresAny || []);
         for (const parentId of parentIds) {
             const parent = entryById[parentId];
             const isWalked = parent.status === 'done' && (entry.status === 'done' || entry.status === 'current');
             const isDead = parent.status === 'closed' || entry.status === 'closed';
-            linesSvg += '<line x1="' + (6 * leftPercentOf(parent.focus)) + '" y1="' + (4 * topPercentOf(parent.focus) + 26) + '" x2="' + (6 * leftPercentOf(entry.focus)) + '" y2="' + (4 * topPercentOf(entry.focus) - 26)
+            const parentSheetY = 4 * topPercentOf(parent.focus);
+            const childSheetY = 4 * topPercentOf(entry.focus);
+            const lineSvg = '<path d="M' + (6 * leftPercentOf(parent.focus)) + ' ' + parentSheetY + 'V' + ((parentSheetY + childSheetY) / 2) + 'H' + (6 * leftPercentOf(entry.focus)) + 'V' + childSheetY
                 + '" class="focus-line' + (isWalked ? ' walked' : isDead ? ' dead' : '') + '"/>';
+            if (isWalked) walkedLinesSvg += lineSvg; else if (isDead) linesSvg = lineSvg + linesSvg; else linesSvg += lineSvg;
+            // The links of the selected box are drawn again on top, so that what it needs and what it opens can be read.
+            if (!isDead && (parentId === selectedFocusId || entry.focus.id === selectedFocusId)) selectedLinesSvg += lineSvg.replace('class="focus-line', 'class="focus-line linked');
         }
     }
     // A cross between two neighbours that close each other.
@@ -1698,10 +1716,11 @@ function renderFocus() {
     }
     const nodesHtml = entries.map(function (entry) {
         return '<button class="focus-node ' + entry.status + (entry.focus.id === selectedFocusId ? ' sel' : '') + '" style="left:' + leftPercentOf(entry.focus) + '%;top:' + topPercentOf(entry.focus) + '%"'
-            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-name">' + escapeHtml(entry.focus.name) + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></button>';
+            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span><span class="focus-node-text"><span class="focus-node-name">' + escapeHtml(entry.focus.name)
+            + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></span></button>';
     }).join('');
     const rowLabelsHtml = FOCUS_ROW_LABELS.map(function (label, rowIndex) {
-        return '<div class="focus-row-label" style="top:' + (100 * rowIndex / rowCount) + '%">' + label + '</div>';
+        return '<div class="focus-row-band" style="top:' + (100 * rowIndex / rowCount) + '%;height:' + (100 / rowCount) + '%"><span class="focus-row-label">' + label + '</span></div>';
     }).join('');
 
     // The card of the selected focus.
@@ -1710,8 +1729,8 @@ function renderFocus() {
     const current = currentFocusOf(world, world.player.id);
     const closedNames = (focus.exclusiveWith || []).map(function (otherId) { return entryById[otherId].focus.name; });
     const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
-    let cardHtml = '<div class="focus-card-status ' + selected.status + '">' + statusTexts[selected.status] + '</div>'
-        + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div>'
+    let cardHtml = '<div class="focus-card-head"><div class="focus-card-icon ' + selected.status + '">' + focusIconHtml(focus) + '</div><div><div class="focus-card-status ' + selected.status + '">' + statusTexts[selected.status] + '</div>'
+        + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div></div></div>'
         + '<div class="dom-section-title">THE SITUATION</div><div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
         + '<div class="dom-section-title">WHAT IT DOES WHEN COMPLETE</div>' + focusEffectLinesHtml(focus, 'focus-card-line')
         + '<div class="dom-section-title">WHAT IT TAKES</div><div class="focus-card-line tone-neutral">' + seasonsText(focus.seasons) + (focus.cost ? ' and ' + focus.cost + ' power points' : ', no power points') + '</div>';
@@ -1730,10 +1749,10 @@ function renderFocus() {
 
     const doneCount = entries.filter(function (entry) { return entry.status === 'done'; }).length;
     element.innerHTML = '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">THE COURSE OF ' + escapeHtml(actor.name.toUpperCase()) + '</div>'
-        + '<span class="dom-faction">' + doneCount + ' of ' + entries.length + ' focuses completed. One focus is under way at a time. Boxes joined by ✕ close each other for good.</span></div></div>'
+        + '<span class="dom-faction">' + doneCount + ' of ' + entries.length + ' focuses completed. One focus is under way at a time. Boxes joined by ✕ close each other for good. Click a box to see what it needs and what it opens.</span></div></div>'
         + '<div class="strat-hint">' + escapeHtml(tree.situation) + '</div>'
         + '<div class="focus-layout"><div class="focus-tree">' + rowLabelsHtml
-        + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + '</svg>' + crossesHtml + nodesHtml + '</div>'
+        + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + walkedLinesSvg + selectedLinesSvg + '</svg>' + crossesHtml + nodesHtml + '</div>'
         + '<div class="focus-card">' + cardHtml + '</div></div>';
 }
 

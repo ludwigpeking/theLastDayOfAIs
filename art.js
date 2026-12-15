@@ -1963,7 +1963,13 @@ const DOCTRINE_KEYWORDS = [
     [/mass|movement|stronghold|voices/, ['crowd']],
     [/corridor|power|shift|broker/, ['columns']],
     [/direct|action|pressure|fall/, ['fist', 'flame']],
-    [/charter|haven|entrepot|tenant|neutral/, ['harbour']]
+    [/charter|haven|entrepot|tenant|neutral/, ['harbour']],
+    [/indispensable|node/, ['network']],
+    [/frontline/, ['front']],
+    [/sanctuary/, ['island']],
+    [/patron/, ['scales']],
+    [/hermit|bomb/, ['radiation']],
+    [/soldier|hire/, ['blade']]
 ];
 
 function generatedSigil(randomGenerator, accent, pale) {
@@ -1993,11 +1999,185 @@ export function doctrineIconSvg(doctrineId) {
             motifName = pickFrom(randomGenerator, DOCTRINE_KEYWORDS[ruleIndex][1]);
         }
     }
-    const iconMarkup = motifName ? DOCTRINE_ICON_DRAWERS[motifName](accent, PALETTE.pale) : generatedSigil(randomGenerator, accent, PALETTE.pale);
+    const iconMarkup = motifName ? (DOCTRINE_ICON_DRAWERS[motifName] || FOCUS_ICON_DRAWERS[motifName])(accent, PALETTE.pale) : generatedSigil(randomGenerator, accent, PALETTE.pale);
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
         radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
         rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', ' rx="9"' + strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
         iconMarkup + '</svg>';
+}
+
+// ---------------------------------------------------------------------------
+// Focus icons (viewBox 0 0 64 64): one for each focus of a focus tree
+// ---------------------------------------------------------------------------
+
+function coinStack(centerX, bottomY, coinCount, color) {
+    let markup = '';
+    for (let coinIndex = 0; coinIndex < coinCount; coinIndex += 1) {
+        markup += ellipse(centerX, bottomY - coinIndex * 6, 9, 3.6, PALETTE.night, strokeAttributes(color, 2));
+    }
+    return markup;
+}
+
+const WAVE_LINE = 'M6 57C12 53 16 61 22 57C28 53 32 61 38 57C44 53 48 61 58 57';
+
+const FOCUS_ICON_DRAWERS = {
+    chip: function drawChipIcon(accent, pale) {
+        return strokedPath('M26 20V11M32 20V11M38 20V11M26 44V53M32 44V53M38 44V53M20 26H11M20 32H11M20 38H11M44 26H53M44 32H53M44 38H53', pale, 2) +
+            rect(20, 20, 24, 24, accent, softFill(accent) + ' rx="3"') + rect(27, 27, 10, 10, pale, ' rx="1.5"' + withOpacity(0.85));
+    },
+    robot: function drawRobotIcon(accent, pale) {
+        return strokedPath('M32 22V13M17 32H10M47 32H54M24 46V55M40 46V55', accent, 2.4) + circle(32, 11, 2.8, pale) +
+            rect(17, 22, 30, 24, accent, softFill(accent) + ' rx="5"') + circle(26, 32, 3.2, pale) + circle(38, 32, 3.2, pale) + strokedPath('M26 40H38', pale, 2);
+    },
+    ship: function drawShipIcon(accent, pale) {
+        return rect(23, 29, 18, 11, accent, withOpacity(0.55)) + strokedPath('M32 29V12M32 14L45 20L32 25', pale, 2) +
+            polygon([8, 40, 56, 40, 49, 52, 15, 52], accent, softFill(accent)) + strokedPath(WAVE_LINE, pale, 1.6);
+    },
+    barrel: function drawBarrelIcon(accent, pale) {
+        return strokedPath('M18 16V48M46 16V48M18 48A14 5 0 0 0 46 48', accent, 2.2) + ellipse(32, 16, 14, 5, accent, softFill(accent)) +
+            filledPath('M32 26C36 32 38.5 35 38.5 39A6.5 6.5 0 0 1 25.5 39C25.5 35 28 32 32 26Z', pale);
+    },
+    tower: function drawTowerIcon(accent, pale) {
+        return strokedPath('M27 13C25 10.5 29 8.5 27 6M37 13C35 10.5 39 8.5 37 6', pale, 2) +
+            filledPath('M20 54C24.5 40 24.5 30 21 18H43C39.5 30 39.5 40 44 54Z', accent, softFill(accent)) + strokedPath('M9 55H55', pale, 1.6);
+    },
+    cross: function drawCrossIcon(accent, pale) {
+        return circle(32, 23, 14, 'none', strokeAttributes(pale, 1.3) + withOpacity(0.75)) + flatStrokedPath('M32 7V57M18 23H46', accent, 5.5);
+    },
+    bridge: function drawBridgeIcon(accent, pale) {
+        return strokedPath('M10 40C18 17 46 17 54 40', pale, 2.2) + strokedPath('M18 40V29M25 40V24.5M32 40V23M39 40V24.5M46 40V29', pale, 1.4) +
+            strokedPath('M6 40H58M12 40V53M52 40V53', accent, 3) + strokedPath(WAVE_LINE, pale, 1.4, withOpacity(0.7));
+    },
+    coins: function drawCoinsIcon(accent, pale) {
+        return coinStack(17, 50, 2, accent) + coinStack(32, 50, 5, pale) + coinStack(47, 50, 3, accent);
+    },
+    hourglass: function drawHourglassIcon(accent, pale) {
+        return filledPath('M21 9C21 22 30 26 30 32C30 38 21 42 21 55H43C43 42 34 38 34 32C34 26 43 22 43 9Z', accent, softFill(accent)) +
+            strokedPath('M17 9H47M17 55H47', accent, 3.2) + polygon([25.5, 51, 32, 42, 38.5, 51], pale) + strokedPath('M32 29V39', pale, 1.5);
+    },
+    globe: function drawGlobeIcon(accent, pale) {
+        return circle(32, 32, 22, accent, softFill(accent)) + ellipse(32, 32, 9.5, 22, 'none', strokeAttributes(pale, 1.3)) +
+            strokedPath('M10 32H54M14 20.5H50M14 43.5H50', pale, 1.3);
+    },
+    scales: function drawScalesIcon(accent, pale) {
+        return strokedPath('M32 9V52M22 54H42M12 17H52', accent, 2.6) + strokedPath('M12 17L6 33M12 17L18 33M52 17L46 37M52 17L58 37', pale, 1.5) +
+            filledPath('M5 33A7 5.5 0 0 0 19 33Z', pale) + filledPath('M45 37A7 5.5 0 0 0 59 37Z', pale);
+    },
+    book: function drawBookIcon(accent, pale) {
+        return filledPath('M32 18C26 13 16 12 9 14V48C16 46 26 47 32 52C38 47 48 46 55 48V14C48 12 38 13 32 18Z', accent, softFill(accent)) +
+            strokedPath('M32 18V52', accent, 2) + strokedPath('M15 23C20 22 24 23 27 25M15 31C20 30 24 31 27 33M37 25C40 23 44 22 49 23M37 33C40 31 44 30 49 31', pale, 1.5);
+    },
+    factory: function drawFactoryIcon(accent, pale) {
+        return rect(46, 13, 7, 41, accent, withOpacity(0.6)) + strokedPath('M49.5 9C47.5 7 51.5 5.5 49.5 3.5', pale, 1.8) +
+            polygon([8, 54, 8, 33, 20, 25, 20, 33, 32, 25, 32, 33, 44, 25, 44, 54], accent, softFill(accent)) + rect(14, 41, 6, 6, pale) + rect(26, 41, 6, 6, pale);
+    },
+    bolt: function drawBoltIcon(accent, pale) {
+        return circle(32, 32, 25, 'none', strokeAttributes(pale, 1.1) + ' stroke-dasharray="3 5"' + withOpacity(0.7)) +
+            polygon([37, 6, 15, 36, 29, 36, 25, 58, 49, 27, 35, 27], accent, ' fill-opacity="0.35"' + strokeAttributes(accent, 2.2) + ' stroke-linejoin="round"');
+    },
+    drone: function drawDroneIcon(accent, pale) {
+        return strokedPath('M16 19L48 45M48 19L16 45', accent, 2.6) + circle(16, 19, 7.5, 'none', strokeAttributes(pale, 1.6)) + circle(48, 19, 7.5, 'none', strokeAttributes(pale, 1.6)) +
+            circle(16, 45, 7.5, 'none', strokeAttributes(pale, 1.6)) + circle(48, 45, 7.5, 'none', strokeAttributes(pale, 1.6)) + rect(24, 25, 16, 14, accent, ' rx="4"') + circle(32, 32, 2.6, pale);
+    },
+    front: function drawFrontIcon(accent, pale) {
+        return strokedPath('M12 24L20 14M20 24L12 14M28 24L36 14M36 24L28 14M44 24L52 14M52 24L44 14', pale, 1.9) +
+            strokedPath('M6 44L16 34L26 44L36 34L46 44L58 32', accent, 3.2) + strokedPath('M6 55H58', pale, 1.5, ' stroke-dasharray="5 5"');
+    },
+    splitHouse: function drawSplitHouseIcon(accent, pale) {
+        return polygon([9, 31, 32, 11, 55, 31], accent, softFill(accent)) + strokedPath('M14 31V54H50V31', accent, 2.2) + strokedPath('M32 11L28.5 24L35.5 33L28.5 43L33 54', pale, 2.4);
+    },
+    crane: function drawCraneIcon(accent, pale) {
+        return strokedPath('M15 56V14M23 56V14M15 50L23 42L15 34L23 26L15 18', accent, 1.7) + strokedPath('M6 14H56M19 5L6 14M19 5L50 14M19 5V14M9 56H29', accent, 2.4) +
+            rect(6, 14, 7, 7, accent) + strokedPath('M43 14L37 31M43 14L49 31', pale, 1.4) + rect(33, 31, 20, 4.5, pale) + rect(33, 46, 20, 10, accent, softFill(accent));
+    },
+    gate: function drawGateIcon(accent, pale) {
+        return strokedPath('M19 19V56M45 19V56', pale, 3.4) + strokedPath('M8 15C20 20 44 20 56 15', accent, 3.6) + strokedPath('M13 27H51M32 19V27', accent, 2.6);
+    },
+    door: function drawDoorIcon(accent, pale) {
+        return polygon([36, 20, 55, 26, 55, 52, 36, 56], pale, withOpacity(0.16)) + strokedPath('M16 57V9H48V57M9 57H55', accent, 2.4) +
+            polygon([19, 12, 36, 18, 36, 58, 19, 55], pale, withOpacity(0.9)) + circle(32, 37, 1.9, PALETTE.night);
+    },
+    skyline: function drawSkylineIcon(accent, pale) {
+        return rect(9, 31, 10, 23, accent, softFill(accent)) + rect(21, 14, 12, 40, accent, softFill(accent)) + rect(35, 24, 9, 30, accent, softFill(accent)) + rect(46, 36, 10, 18, accent, softFill(accent)) +
+            dotField([25, 21, 29, 21, 25, 28, 29, 28, 25, 35, 29, 35, 39.5, 31, 39.5, 38, 14, 38, 51, 43], pale, 2.4) + strokedPath('M6 55H58', pale, 1.6);
+    },
+    network: function drawNetworkIcon(accent, pale) {
+        return strokedPath('M32 14L14 29M32 14L50 29M14 29L22 50M50 29L42 50M22 50H42M32 33L32 14M32 33L14 29M32 33L50 29M32 33L22 50M32 33L42 50', accent, 1.7) +
+            circle(32, 14, 4.2, pale) + circle(14, 29, 4.2, pale) + circle(50, 29, 4.2, pale) + circle(22, 50, 4.2, pale) + circle(42, 50, 4.2, pale) + circle(32, 33, 5.5, accent);
+    },
+    island: function drawIslandIcon(accent, pale) {
+        return circle(46, 16, 5.5, pale, withOpacity(0.8)) + filledPath('M10 45C16 31 25 23 34 26C44 28.5 50 37 55 45Z', accent, softFill(accent)) +
+            strokedPath('M6 50C12 46 16 54 22 50C28 46 32 54 38 50C44 46 48 54 58 50', pale, 1.6) + strokedPath(WAVE_LINE, pale, 1.3, withOpacity(0.6));
+    },
+    porcupine: function drawPorcupineIcon(accent, pale) {
+        return strokedPath('M17 33L8 23M23 27L18 13M31 25L30 9M39 26L43 11M46 30L54 18M51 37L60 30', pale, 2.2) +
+            filledPath('M11 47A21 19 0 0 1 53 47Z', accent, softFill(accent)) + circle(18, 41.5, 1.7, pale) + strokedPath('M7 48H57', pale, 1.6);
+    },
+    chair: function drawChairIcon(accent, pale) {
+        return strokedPath('M20 8V56M44 34V56', accent, 3.2) + rect(20, 30, 24, 6, accent) + strokedPath('M20 12H31V30M25.5 12V30', pale, 1.8) + strokedPath('M12 57H52', pale, 1.5);
+    },
+    laurel: function drawLaurelIcon(accent, pale) {
+        return strokedPath('M32 55C18 51 10 39 13 21M32 55C46 51 54 39 51 21', accent, 2.2) +
+            strokedPath('M13 23L8 15M12 32L5 27M15 41L7 39M21 48.5L14 49.5M51 23L56 15M52 32L59 27M49 41L57 39M43 48.5L50 49.5', accent, 3.2) +
+            filledPath(pointsToPath(starPolygon(32, 28, 12, 5, 5, 0), true), pale);
+    },
+    chain: function drawChainIcon(accent, pale) {
+        return rect(9, 23, 27, 18, 'none', strokeAttributes(accent, 3.4) + ' rx="9"') + rect(28, 23, 27, 18, 'none', strokeAttributes(pale, 3.4) + ' rx="9"');
+    },
+    strait: function drawStraitIcon(accent, pale) {
+        return filledPath('M6 9C17 16 14 30 21 38C24 46 15 52 6 56Z', accent, softFill(accent)) + filledPath('M58 11C49 20 52 30 45 36C41 44 50 52 58 54Z', pale, softFill(pale)) +
+            strokedPath('M27 22C30 20 33 24 36 22M27 32C30 30 33 34 36 32M28 42C31 40 34 44 37 42', accent, 1.7);
+    },
+    church: function drawChurchIcon(accent, pale) {
+        return strokedPath('M32 19V6M27.5 10.5H36.5', pale, 2.2) + filledPath('M18 55V31L32 19L46 31V55Z', accent, softFill(accent)) +
+            strokedPath('M28 55V44A4 4 0 0 1 36 44V55', pale, 2) + strokedPath('M10 56H54', pale, 1.5);
+    },
+    compass: function drawCompassIcon(accent, pale) {
+        return circle(32, 32, 23, accent, softFill(accent)) + strokedPath('M32 9V14M32 50V55M9 32H14M50 32H55', pale, 1.8) +
+            group('rotate(38 32 32)', polygon([32, 13, 37.5, 32, 26.5, 32], pale) + polygon([32, 51, 37.5, 32, 26.5, 32], accent, withOpacity(0.75))) + circle(32, 32, 2.2, PALETTE.night);
+    },
+    snowflake: function drawSnowflakeIcon(accent, pale) {
+        return strokedPath('M32 7V57M10.5 19.5L53.5 44.5M53.5 19.5L10.5 44.5', accent, 2.6) +
+            strokedPath('M32 15L26.5 9.5M32 15L37.5 9.5M32 49L26.5 54.5M32 49L37.5 54.5M17.5 23.5L10 25.5M17.5 23.5L15.5 16M46.5 40.5L54 38.5M46.5 40.5L48.5 48M46.5 23.5L54 25.5M46.5 23.5L48.5 16M17.5 40.5L10 38.5M17.5 40.5L15.5 48', pale, 1.8);
+    },
+    bill: function drawBillIcon(accent, pale) {
+        return filledPath('M18 8H46V56L41.3 52L36.7 56L32 52L27.3 56L22.7 52L18 56Z', accent, softFill(accent)) + strokedPath('M24 18H40M24 26H40M24 34H33', pale, 2) + strokedPath('M35 43H41', pale, 3);
+    },
+    heart: function drawHeartIcon(accent, pale) {
+        return filledPath('M32 53C14 41 9 28 16 20C21 14 29 16 32 23C35 16 43 14 48 20C55 28 50 41 32 53Z', accent, softFill(accent)) + strokedPath('M19.5 27C19.5 23.5 22 21.5 25 21.5', pale, 2.2);
+    },
+    key: function drawKeyIcon(accent, pale) {
+        return strokedPath('M29 31L53 55M45 47L51.5 40.5M38.5 40.5L44 35', accent, 3.2) + circle(21, 23, 11, PALETTE.night, strokeAttributes(accent, 3.2)) + circle(21, 23, 3.4, pale);
+    },
+    radiation: function drawRadiationIcon(accent, pale) {
+        let bladesMarkup = '';
+        for (let bladeIndex = 0; bladeIndex < 3; bladeIndex += 1) {
+            bladesMarkup += group('rotate(' + (bladeIndex * 120) + ' 32 32)', filledPath('M27 23.3L20.5 12.1A23 23 0 0 1 43.5 12.1L37 23.3A10 10 0 0 0 27 23.3Z', accent));
+        }
+        return circle(32, 32, 26, 'none', strokeAttributes(pale, 1.2) + withOpacity(0.7)) + bladesMarkup + circle(32, 32, 4.6, pale);
+    },
+    fork: function drawForkIcon(accent, pale) {
+        return strokedPath('M32 57V35L13 13M32 35L51 13', accent, 3.2) + strokedPath('M13 24V13H24M51 24V13H40', pale, 2.8) + circle(32, 35, 3.2, pale);
+    }
+};
+
+const FOCUS_ICON_TONES = { problem: PALETTE.orange, answer: PALETTE.blue, goal: PALETTE.gold };
+
+// The icon of one focus. `tone` says what kind of box it is: 'problem', 'answer' or 'goal'.
+export function focusIconSvg(iconName, tone) {
+    const accent = FOCUS_ICON_TONES[tone] || PALETTE.blue;
+    const seed = hashString('focus|' + iconName + '|' + tone);
+    const prefix = 'fc' + seed.toString(36);
+    const drawer = FOCUS_ICON_DRAWERS[iconName] || DOCTRINE_ICON_DRAWERS[iconName];
+    const iconMarkup = drawer ? drawer(accent, PALETTE.pale) : generatedSigil(createRandomGenerator(seed), accent, PALETTE.pale);
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
+        radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
+        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', ' rx="9"' + strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
+        iconMarkup + '</svg>';
+}
+
+export function hasFocusIcon(iconName) {
+    return Boolean(FOCUS_ICON_DRAWERS[iconName] || DOCTRINE_ICON_DRAWERS[iconName]);
 }
 
 // ---------------------------------------------------------------------------
