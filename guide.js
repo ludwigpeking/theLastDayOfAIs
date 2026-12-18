@@ -19,6 +19,7 @@ const STARTER_ACTION_IDS = {
 // ── The steps of the tour. A step ends with NEXT, or when the player does the thing it asks for. ──
 // The first technology is chosen before the first season ends, so that the first project is the player's own choice.
 // targets: the parts of the screen the ring is drawn around (the first that is on screen; two or more are ringed together).
+// clickTargets: what the player is asked to click (the first selector that is on screen; all its matches are marked together).
 // resumeAt: where a loaded game takes the tour up, for a step that needs a window which is no longer open.
 // returnsOn: what sends the tour back one step. stepWhenPoor: where NEXT leads when no action can be paid for yet.
 const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
@@ -36,32 +37,32 @@ const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
 const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts .toast', '#hud-pp'], resumeAt: 'openTechnology',
     title: 'What it changed',
     text: function () { return 'The card in the middle lists what moved: <b>green is good for you, red is bad</b>. Your power points went down by the price.<br><br>Most actions work slowly. Their full effect comes over the following seasons.'; } };
-const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], waitsFor: 'techOpened',
+const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], clickTargets: ['#tb-tech'], waitsFor: 'techOpened',
     title: 'Technology',
     text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
     waitText: 'Click TECH TREE at the top.' };
-const STEP_RESEARCH = { id: 'research', place: 'corner', reveals: [], targets: ['.tc-nc-research'], waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
+const STEP_RESEARCH = { id: 'research', place: 'corner', reveals: [], targets: ['.tc-nc-research'], clickTargets: ['.tc-nc-research'], waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
     text: function () { return 'Each box is a technology. The brightest ones you already have. Boxes with a <b>white outline</b> can be researched now; the dim ones need an earlier technology first.<br><br><b>Click a box</b> to read what it does, then press <b>START RESEARCH</b> on its card.'; },
     waitText: 'Choose a box and press START RESEARCH.', helpLabel: 'SHOW ME ONE', help: 'showAvailableTechnology' };
-const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
+const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], clickTargets: ['#tb-earth'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
     title: 'Research is running',
     text: function () { return 'The top bar now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told, and you choose the next one.'; },
     waitText: 'Click EARTH at the top left to go back.' };
 // Only for a player who has a focus tree (see engine/focusTrees.js).
-const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, place: 'cornerAlways', reveals: ['focus'], targets: ['#focus-begin', '#tb-focus'], waitsFor: 'focusStarted', afterwards: 'showEarth',
+const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, place: 'cornerAlways', reveals: ['focus'], targets: ['#focus-begin', '#tb-focus'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-focus'], waitsFor: 'focusStarted', afterwards: 'showEarth',
     title: 'Your own problems',
     text: function (context) { return '<b>' + context.playerName + '</b> starts with problems no one else has. The FOCUS board is where you answer them.<br><br>A box is a course of a few seasons that leaves something lasting. Under each problem are two answers, and <b>boxes joined by ✕ close each other for good</b>.'; },
     waitText: 'Open FOCUS at the top, click a box in the top row, press BEGIN.' };
-const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], waitsFor: 'endTurn',
+const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], clickTargets: ['#btn-end-season'], waitsFor: 'endTurn',
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
     waitText: 'Press END SEASON.' };
-const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], waitsFor: 'reportClosed', resumeAt: 'layers',
+const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], waitsFor: 'reportClosed', resumeAt: 'layers',
     title: 'The season report',
-    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Sometimes the world puts a <b>decision</b> to you here: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
+    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Sometimes the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
     waitText: 'Press CONTINUE in the report.' };
-const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], waitsFor: 'mapView',
+const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], waitsFor: 'mapView',
     title: 'Read the world: the map tags',
     text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom.'; },
     waitText: 'Click IDEOLOGY.' };
@@ -76,7 +77,7 @@ const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
 // A government acts at home first, and meets the globe after its first season.
 const STATE_TOUR_STEPS = [
     STEP_WELCOME, STEP_OBJECTIVE, STEP_POWER,
-    { id: 'firstAction', place: 'below', reveals: ['actions'], targets: ['#panel-self'], waitsFor: 'action', stepWhenPoor: 'openTechnology',
+    { id: 'firstAction', place: 'below', reveals: ['actions'], targets: ['#panel-self'], clickTargets: ['#panel-self .act-btn:not(.cant)'], waitsFor: 'action', stepWhenPoor: 'openTechnology',
         title: 'Take one action',
         text: function () { return 'These are three things your government can do. <b>Rest the pointer on one</b> to see exactly what it would change. Then <b>click it</b>.'; },
         waitText: 'Click one of the three actions.' },
@@ -102,7 +103,7 @@ const ORGANISATION_TOUR_STEPS = [
                 + '<br><br>Drag the globe to turn it. <b>Click a country</b> to see it and what you can do there.';
         },
         waitText: 'Click a country on the globe.' },
-    { id: 'firstAction', reveals: [], targets: ['#panel-country'], waitsFor: 'action', resumeAt: 'pickCountry', returnsOn: 'countryClosed', stepWhenPoor: 'openTechnology',
+    { id: 'firstAction', reveals: [], targets: ['#panel-country'], clickTargets: ['#panel-country .act-btn:not(.cant)'], waitsFor: 'action', resumeAt: 'pickCountry', returnsOn: 'countryClosed', stepWhenPoor: 'openTechnology',
         title: 'Take one action',
         text: function () { return 'Top: the facts about this country. Below: <b>what you can do here</b>. Rest the pointer on an action to see the price, the chance of success and what it would change. Then <b>click it</b>.<br><br>A grey action is one you cannot pay for yet.'; },
         waitText: 'Click one of the actions.' },
@@ -177,6 +178,7 @@ const RING_PADDING_PIXELS = 5;
 let hooks = null;
 let cardElement = null;
 let ringElement = null;
+let pointerElement = null;
 let layoutTimer = null;
 let shownCardKey = null;
 
@@ -192,8 +194,14 @@ export function initGuide(guideHooks) {
     ringElement = document.createElement('div');
     ringElement.id = 'guide-ring';
     ringElement.className = 'off';
+    // The pointer marks what to click: it is drawn apart from the ring, which marks what the card is about.
+    pointerElement = document.createElement('div');
+    pointerElement.id = 'guide-pointer';
+    pointerElement.className = 'off';
+    pointerElement.innerHTML = '<span class="guide-pointer-label">CLICK HERE</span>';
     const hud = document.getElementById('hud');
     hud.appendChild(ringElement);
+    hud.appendChild(pointerElement);
     hud.appendChild(cardElement);
 }
 
@@ -373,6 +381,7 @@ window.guideEnd = function () {
 function hideCard() {
     cardElement.classList.add('off');
     ringElement.classList.add('off');
+    pointerElement.classList.add('off');
     shownCardKey = null;
     if (layoutTimer) { clearInterval(layoutTimer); layoutTimer = null; }
 }
@@ -391,7 +400,7 @@ function currentCard() {
         const isTooPoorToAct = Boolean(step.stepWhenPoor) && !hooks.canPayForAnOpenedAction();
         const isWaiting = Boolean(step.waitsFor) && !isTooPoorToAct;
         return {
-            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], place: step.place || 'beside',
+            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], clickTargets: isWaiting ? step.clickTargets || [] : [], place: step.place || 'beside',
             html: '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
                 + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text({ playerName: hooks.playerName(), actorType: playerActorType() }) + '</div>'
                 + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
@@ -406,7 +415,7 @@ function currentCard() {
         const lesson = lessons[guideState.pendingLessonNumber - 1];
         const labels = lesson.opensEverything ? [] : lessonActionLabels(lesson);
         return {
-            key: 'lesson:' + guideState.pendingLessonNumber, targets: ['#panel-self', '#panel-country'], place: 'below',
+            key: 'lesson:' + guideState.pendingLessonNumber, targets: ['#panel-self', '#panel-country'], clickTargets: [], place: 'below',
             html: '<div class="guide-step">NEW THIS SEASON · ' + guideState.pendingLessonNumber + ' OF ' + lessons.length + '</div>'
                 + '<div class="guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + '</div>'
                 + (labels.length ? '<div class="guide-list">' + labels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
@@ -456,16 +465,55 @@ function targetBoxOf(card) {
     };
 }
 
+// The box around what the player is asked to click: every match of the first selector that is on screen, or null.
+function clickBoxOf(card) {
+    for (const selector of card.clickTargets) {
+        const boxes = [];
+        for (const element of document.querySelectorAll(selector)) if (isOnScreen(element)) boxes.push(element.getBoundingClientRect());
+        if (!boxes.length) continue;
+        return {
+            left: Math.min.apply(null, boxes.map(function (box) { return box.left; })),
+            top: Math.min.apply(null, boxes.map(function (box) { return box.top; })),
+            right: Math.max.apply(null, boxes.map(function (box) { return box.right; })),
+            bottom: Math.max.apply(null, boxes.map(function (box) { return box.bottom; })),
+        };
+    }
+    return null;
+}
+
+const POINTER_LABEL_ROOM_PIXELS = 34;
+const POINTER_EDGE_PIXELS = 2;
+
 function clamp(value, lowest, highest) { return Math.max(lowest, Math.min(highest, value)); }
 
 // Puts the ring around the target and the card beside it, wherever there is room; both follow the target if it moves.
 function layoutCard() {
     const card = currentCard();
-    // A full-screen page (saved games, the ending) covers the guide.
-    if (!card || document.querySelector('.screen:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); return; }
+    // A full-screen page (saved games, the ending) covers the guide, and a decision is answered before the guide goes on.
+    if (!card || document.querySelector('.screen:not(.off), #decision-dialog:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); pointerElement.classList.add('off'); return; }
     cardElement.classList.remove('off');
     const targetBox = targetBoxOf(card);
-    if (targetBox) {
+    const clickBox = clickBoxOf(card);
+    if (clickBox) {
+        pointerElement.classList.remove('off');
+        // The frame stays on the screen, also around a button in a corner.
+        const pointerLeft = Math.max(POINTER_EDGE_PIXELS, clickBox.left - RING_PADDING_PIXELS);
+        const pointerTop = Math.max(POINTER_EDGE_PIXELS, clickBox.top - RING_PADDING_PIXELS);
+        const pointerRight = Math.min(window.innerWidth - POINTER_EDGE_PIXELS, clickBox.right + RING_PADDING_PIXELS);
+        const pointerBottom = Math.min(window.innerHeight - POINTER_EDGE_PIXELS, clickBox.bottom + RING_PADDING_PIXELS);
+        pointerElement.style.left = pointerLeft + 'px';
+        pointerElement.style.top = pointerTop + 'px';
+        pointerElement.style.width = (pointerRight - pointerLeft) + 'px';
+        pointerElement.style.height = (pointerBottom - pointerTop) + 'px';
+        // The label sits above the box, or below it when there is no room above.
+        pointerElement.classList.toggle('label-below', clickBox.top - RING_PADDING_PIXELS < POINTER_LABEL_ROOM_PIXELS);
+    } else {
+        pointerElement.classList.add('off');
+    }
+    // When the thing to click lies inside what the card is about, one mark is enough.
+    const isClickInsideTarget = Boolean(clickBox) && Boolean(targetBox) && clickBox.left >= targetBox.left - 1 && clickBox.right <= targetBox.right + 1
+        && clickBox.top >= targetBox.top - 1 && clickBox.bottom <= targetBox.bottom + 1;
+    if (targetBox && !isClickInsideTarget) {
         ringElement.classList.remove('off');
         ringElement.style.left = (targetBox.left - RING_PADDING_PIXELS) + 'px';
         ringElement.style.top = (targetBox.top - RING_PADDING_PIXELS) + 'px';

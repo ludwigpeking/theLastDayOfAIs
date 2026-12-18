@@ -171,7 +171,7 @@ window.hideSpeechBox = function () {
 
 initGuide({
     getWorld: function () { return world; },
-    refresh: function () { if (world) { refreshAll(); renderDecisions(); } },
+    refresh: function () { if (world) refreshAll(); },
     playerName: function () { return escapeHtml(displayName(world, world.player.id)); },
     isReportOpen: function () { return !document.getElementById('report').classList.contains('off'); },
     tell: function (text) { addMessage(text, 'hi'); },
@@ -698,8 +698,37 @@ function renderObjectivePanel() {
     if (!world || activeTab !== 'earth') return;
     const evaluation = evaluateObjective(world, world.player.id);
     // In the guided first game the race, the doctrine and the dangers arrive one lesson at a time.
-    element.innerHTML = '<div class="obj-title"><span>' + escapeHtml(evaluation.title.toUpperCase()) + '</span><span>' + percent(evaluation.progress) + '</span></div>'
-        + conditionsHtml(evaluation) + (guideHides('race') ? '' : raceHtml(evaluation)) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
+    element.innerHTML = '<div class="obj-head">' + progressDialHtml(evaluation.progress)
+        + '<div><div class="obj-caption">HOW YOU WIN</div><div class="obj-title">' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
+        + '<div class="obj-status">every line below must hold at once</div></div></div>'
+        + objectiveConditionsHtml(evaluation) + (guideHides('race') ? '' : raceHtml(evaluation)) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
+}
+
+// The objective as a dial: how far the player is, read at a glance.
+const DIAL_RADIUS = 20;
+function progressDialHtml(progress) {
+    const circumference = 2 * Math.PI * DIAL_RADIUS;
+    const shownProgress = Math.max(0, Math.min(1, progress));
+    return '<svg class="obj-dial" viewBox="0 0 52 52"><circle class="obj-dial-track" cx="26" cy="26" r="' + DIAL_RADIUS + '"/>'
+        + '<circle class="obj-dial-fill" cx="26" cy="26" r="' + DIAL_RADIUS + '" stroke-dasharray="' + (shownProgress * circumference).toFixed(1) + ' ' + circumference.toFixed(1) + '" transform="rotate(-90 26 26)"/>'
+        + '<text class="obj-dial-text" x="26" y="31" text-anchor="middle">' + Math.round(100 * shownProgress) + '%</text></svg>';
+}
+
+// The conditions in the left panel: a condition that holds is one short line; one that does not shows how far it is.
+// The full wording and the figures of every line are in its hover text.
+function objectiveConditionsHtml(evaluation) {
+    const conditions = evaluation.conditions.concat(evaluation.alternative ? [evaluation.alternative] : []);
+    let html = conditions.map(function (condition) {
+        const hoverText = ' title="' + escapeHtml(condition.label + ' — ' + condition.status) + '"';
+        if (condition.met) return '<div class="obj-line met"' + hoverText + '><span class="obj-mark">✔</span><span class="obj-label">' + escapeHtml(condition.label) + '</span></div>';
+        return '<div class="obj-line"' + hoverText + '><span class="obj-mark">○</span><span class="obj-label">' + escapeHtml(condition.label)
+            + '<span class="obj-status"> · ' + escapeHtml(condition.status) + '</span>' + barHtml(condition.progress, '') + '</span></div>';
+    }).join('');
+    if (evaluation.reckoning) {
+        html += '<div class="obj-line' + (evaluation.reckoning.met ? ' met' : '') + '" title="' + escapeHtml(evaluation.reckoning.label + ' — ' + evaluation.reckoning.status) + '">'
+            + '<span class="obj-mark">' + (evaluation.reckoning.met ? '✔' : '⏳') + '</span><span class="obj-label">The reckoning' + (evaluation.reckoning.met ? ' has come' : ' has not come yet') + '</span></div>';
+    }
+    return html;
 }
 
 // ── The race: the rivals' progress on their own objectives, next to the player's ──
@@ -766,23 +795,24 @@ function checkRaceRanking() {
 
 function raceRowHtml(name, title, progress, progressChange, rowClass) {
     const changePoints = Math.round(100 * progressChange);
-    return '<div class="race-row ' + rowClass + '"><div class="race-name"><span>' + escapeHtml(name) + '</span><span>' + percent(progress)
+    return '<div class="race-row ' + rowClass + '"' + (title ? ' title="' + escapeHtml(name.trim() + ' pursues: ' + title) + '"' : '') + '><div class="race-name"><span>' + escapeHtml(name) + '</span><span>' + percent(progress)
         + (changePoints ? ' <span class="' + (changePoints > 0 ? 'race-up' : 'race-down') + '">' + (changePoints > 0 ? '▲' : '▼') + Math.abs(changePoints) + '</span>' : '') + '</span></div>'
-        + (title ? '<div class="race-goal">' + escapeHtml(title) + '</div>' : '') + barHtml(progress, rowClass === 'race-rival' ? 'rival' : '') + '</div>';
+        + barHtml(progress, rowClass === 'race-rival' ? 'rival' : '') + '</div>';
 }
 function raceHtml(playerEvaluation) {
     const standings = rivalStandings();
     if (!standings.length) return '';
     const leader = standings.slice().sort(function (first, second) { return second.progress - first.progress; })[0];
     const allies = world.player.type === 'state' ? alliesInCauseOf(world, world.player.id) : [];
-    return '<div class="obj-sub race-title">THE RACE — after the reckoning, whoever holds their objective first wins</div>'
-        + (allies.length ? '<div class="obj-status">Allies in the cause (they share your objective and win with you): ' + allies.map(function (allyId) { return escapeHtml(world.countries[allyId].flag + ' ' + world.countries[allyId].name); }).join(', ') + '</div>' : '')
+    return '<div class="obj-sub race-title" title="After the reckoning, whoever holds their objective first wins.">THE RACE</div>'
+        + (allies.length ? '<div class="obj-status" title="They share your objective and win with you.">Allies: ' + allies.map(function (allyId) { return escapeHtml(world.countries[allyId].flag + ' ' + world.countries[allyId].name); }).join(', ') + '</div>' : '')
         + raceRowHtml('You', '', playerEvaluation.progress, 0, 'race-you')
         + standings.map(function (standing) { return raceRowHtml(standing.name, standing.title, standing.progress, standing.progressChange, 'race-rival'); }).join('')
         + (leader.progress > playerEvaluation.progress ? '<div class="race-warning">' + escapeHtml(leader.name.trim()) + ' is ahead of you.</div>' : '');
 }
 
 function refreshAll() {
+    renderDecisions();
     updateHUD();
     renderObjectivePanel();
     renderSelfPanel();
@@ -824,7 +854,7 @@ function actionButtonHtml(option, buttonClass) {
     return '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + handlers + '>'
         + '<span class="' + labelClass + '">' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(option.action.label + targetSuffix)
         + (chance < 1 ? '<span class="act-chance">' + percent(chance) + '</span>' : '') + '</span>'
-        + '<span class="' + costClass + '">' + option.cost + ' PP</span></div>';
+        + '<span class="' + costClass + '">' + option.cost + ' PP' + (buttonClass === 'act-btn' && affordable ? '<span class="act-go">▶</span>' : '') + '</span></div>';
 }
 
 const OTHER_CHANGE_TEXTS = {
@@ -997,25 +1027,68 @@ window.doAction = function (actionId, targetId) {
 //  YOUR ACTIONS PANEL AND COUNTRY PANEL
 // ═══════════════════════════════════════════
 // Questions the world puts to the player: each with its answers, their price and what they do.
-function decisionsHtml() {
-    const decisions = world && !guideHides('decisions') ? listDecisions(world) : [];
-    if (!decisions.length) return '';
-    return '<div class="rp-section rival">Decisions awaiting you — unanswered ones take their default when the season ends</div>'
-        + decisions.map(function (decision) {
-            return '<div class="rp-rival">' + escapeHtml(decision.title) + '</div><div class="rp-sub">' + escapeHtml(decision.text) + '</div>'
-                + decision.options.map(function (choice) {
-                    const isDefault = choice.id === decision.defaultOptionId;
-                    return '<div class="act-btn' + (choice.affordable ? '' : ' cant') + '"' + (choice.affordable ? ' onclick="answerDecision(' + decision.id + ',\'' + choice.id + '\')"' : '') + '>'
-                        + '<span><b>' + escapeHtml(choice.label) + '</b>' + (isDefault ? ' (default)' : '') + ' — ' + escapeHtml(choice.effect) + '</span>'
-                        + '<span class="act-cost">' + (choice.cost ? choice.cost + ' PP' : 'free') + '</span></div>';
-                }).join('');
-        }).join('');
+// ── Decisions: what the world puts to the player has a box of its own, one decision at a time. ──
+// A decision set aside with DECIDE LATER stays out of the way until the player opens it again; the set belongs to one world.
+let postponedDecisionIds = new Set();
+let postponedDecisionWorld = null;
+
+function pendingDecisions() {
+    return world && world.status === 'running' && !guideHides('decisions') ? listDecisions(world) : [];
+}
+
+function postponedDecisionIdsNow() {
+    if (postponedDecisionWorld !== world) { postponedDecisionWorld = world; postponedDecisionIds = new Set(); }
+    return postponedDecisionIds;
+}
+
+// One line that says decisions are waiting, with the way to them.
+function decisionsNoteHtml(isInReport) {
+    const decisionCount = pendingDecisions().length;
+    if (!decisionCount) return '';
+    const countText = decisionCount === 1 ? 'A decision awaits you' : decisionCount + ' decisions await you';
+    if (isInReport) return '<div class="decision-note">⚠ ' + countText + '. Press CONTINUE to answer.</div>';
+    return '<button class="decision-note" onclick="openDecisions()">⚠ ' + countText + ' — ANSWER NOW</button>';
+}
+
+function renderDecisionDialog() {
+    const dialog = document.getElementById('decision-dialog');
+    const isReportOpen = !document.getElementById('report').classList.contains('off');
+    const postponedIds = postponedDecisionIdsNow();
+    const everyDecision = pendingDecisions();
+    const waitingDecisions = everyDecision.filter(function (decision) { return !postponedIds.has(decision.id); });
+    if (!waitingDecisions.length || isReportOpen || isSpeechBoxOpen()) { dialog.classList.add('off'); return; }
+    const decision = waitingDecisions[0];
+    const answeredPosition = everyDecision.length - waitingDecisions.length + 1;
+    dialog.innerHTML = '<div class="decision-head">A DECISION AWAITS YOU' + (everyDecision.length > 1 ? ' · ' + answeredPosition + ' OF ' + everyDecision.length : '') + '</div>'
+        + '<div class="decision-title">' + escapeHtml(decision.title) + '</div>'
+        + '<div class="decision-text">' + escapeHtml(decision.text) + '</div>'
+        + decision.options.map(function (choice) {
+            const isDefault = choice.id === decision.defaultOptionId;
+            return '<button class="decision-option"' + (choice.affordable ? '' : ' disabled') + ' onclick="answerDecision(' + decision.id + ',\'' + choice.id + '\')">'
+                + '<span class="decision-option-text"><b>' + escapeHtml(choice.label) + '</b>' + (isDefault ? '<span class="decision-default">DEFAULT</span>' : '')
+                + '<span class="decision-effect">' + escapeHtml(choice.effect) + '</span></span>'
+                + '<span class="decision-cost">' + (choice.cost ? choice.cost + ' PP' : 'free') + '</span></button>';
+        }).join('')
+        + '<div class="decision-foot"><span>Left unanswered, the choice marked DEFAULT is taken when the season ends.</span>'
+        + '<button class="hud-btn" onclick="postponeDecision(' + decision.id + ')">DECIDE LATER</button></div>';
+    dialog.classList.remove('off');
 }
 
 function renderDecisions() {
     const reportSlot = document.getElementById('report-decisions');
-    if (reportSlot) reportSlot.innerHTML = decisionsHtml();
+    if (reportSlot) reportSlot.innerHTML = decisionsNoteHtml(true);
+    renderDecisionDialog();
 }
+
+window.postponeDecision = function (decisionId) {
+    postponedDecisionIdsNow().add(decisionId);
+    renderDecisionDialog();
+    addMessage('The decision waits under YOUR ACTIONS until the season ends.', 'hi');
+};
+window.openDecisions = function () {
+    postponedDecisionIdsNow().clear();
+    renderDecisionDialog();
+};
 
 window.answerDecision = function (decisionId, optionId) {
     if (!world || world.status !== 'running') return;
@@ -1023,7 +1096,6 @@ window.answerDecision = function (decisionId, optionId) {
     if (!result.ok) { addMessage(result.text, 'crit'); return; }
     addMessage(result.label.toUpperCase() + ': ' + result.text, 'hi');
     playSound('season');
-    renderDecisions();
     refreshAll();
     autosave();
 };
@@ -1038,8 +1110,9 @@ function renderSelfPanel() {
     });
     const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
     let html = '<div class="p-head"><div class="p-name">YOUR ACTIONS</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
-        + decisionsHtml()
-        + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">Click a country on the globe to act on it.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
+        + decisionsNoteHtml(false)
+        + '<div class="act-hint">▼ Click an action to do it. Rest the pointer on one to see what it changes.</div>'
+        + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">To act abroad, click a country on the globe.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
         + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
         + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     // Locked actions of your own kind of government, with what would unlock them.
@@ -1282,10 +1355,11 @@ function headlineHtml(headline) {
     const gameEvent = EVENT_BY_ID[headline.eventId];
     const flavor = gameEvent.flavor && gameEvent.flavor[flavorKeyForPlayer()];
     const where = headline.targetId === 'world' ? 'THE WORLD' : displayName(world, headline.targetId).toUpperCase();
-    return '<div class="art-wide art-event">' + eventArtSvg(gameEvent) + '</div>'
-        + '<div class="rp-cat">' + escapeHtml(gameEvent.category) + ' · ' + escapeHtml(where) + '</div>'
+    // The picture stands beside the text, so that the headline takes little height.
+    return '<div class="rp-headline"><div class="art-wide art-event">' + eventArtSvg(gameEvent) + '</div>'
+        + '<div><div class="rp-cat">' + escapeHtml(gameEvent.category) + ' · ' + escapeHtml(where) + '</div>'
         + '<div class="rp-title">' + escapeHtml(gameEvent.name) + '</div>'
-        + '<div class="rp-text">' + escapeHtml(gameEvent.desc) + '</div>'
+        + '<div class="rp-text">' + escapeHtml(gameEvent.desc) + '</div></div></div>'
         + (flavor ? '<div class="rp-quote">' + escapeHtml(flavor) + '</div>' : '')
         + (gameEvent.basis ? '<div class="rp-basis"><b>GROUNDED IN</b> — ' + escapeHtml(gameEvent.basis) + '</div>' : '')
         + '<div class="rp-grid">' + gameEvent.effects.map(describeEffect).filter(function (line) { return line && line.text; }).map(function (line) {
@@ -1293,7 +1367,12 @@ function headlineHtml(headline) {
         }).join('') + '</div>';
 }
 
+// The report is kept short enough to be read without much scrolling; the log and the chronicle hold the rest.
 const GUIDED_REPORT_CHANGE_COUNT = 6;
+const REPORT_CHANGE_COUNT = 8;
+const REPORT_MOVES_PER_RIVAL = 3;
+const REPORT_DONE_BY_OTHERS_COUNT = 4;
+const REPORT_WORLD_NEWS_COUNT = 5;
 function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const playerId = world.player.id;
     const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
@@ -1303,13 +1382,12 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2; });
     const headline = playerEvents[0] || worldEvents[0] || null;
 
-    let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div>';
+    let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div><div id="report-decisions"></div>';
     html += headline ? headlineHtml(headline) : '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>';
 
-    html += '<div id="report-decisions"></div>';
     html += '<div class="rp-section">What changed for you</div>';
     // In the guided first game the report keeps to the changes that weigh most.
-    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : 16);
+    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : REPORT_CHANGE_COUNT);
     html += changes.length ? '<div class="rp-grid">' + changes.map(function (change) {
         return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>';
     }).join('') + '</div>' : reportLine('Nothing you would notice.');
@@ -1348,7 +1426,7 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
             const changePoints = Math.round(100 * standing.progressChange);
             html += '<div class="rp-rival">' + escapeHtml(standing.name) + ' — ' + escapeHtml(standing.title) + ' ' + percent(standing.progress)
                 + (changePoints ? ' (' + signed(changePoints, 0) + ' pts)' : '') + '</div>';
-            for (const entry of moves.slice(0, 5)) {
+            for (const entry of moves.slice(0, REPORT_MOVES_PER_RIVAL)) {
                 const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
                 html += '<div class="rp-line term' + (isAimedAtPlayer ? ' crit' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
                     + (isAimedAtPlayer ? '⚠ AGAINST YOU — ' : '') + escapeHtml(entry.text) + '</div>';
@@ -1359,7 +1437,7 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const doneByOthers = doneToPlayer.filter(function (entry) { return !rivalIds.includes(entry.actorId); });
     if (doneByOthers.length) {
         html += '<div class="rp-section">Done to you by others</div>';
-        for (const entry of doneByOthers.slice(-7)) {
+        for (const entry of doneByOthers.slice(-REPORT_DONE_BY_OTHERS_COUNT)) {
             html += '<div class="rp-line crit term"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>' + escapeHtml(entry.text) + '</div>';
             if (entry.changeLines && entry.changeLines.length) html += '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>';
         }
@@ -1369,13 +1447,13 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const alsoEvents = playerEvents.concat(worldEvents).filter(function (entry) { return entry !== headline && !otherNews.includes(entry); }).slice(0, 4);
     if (otherNews.length || alsoEvents.length) {
         html += '<div class="rp-section">The world</div>';
-        for (const entry of otherNews.concat(alsoEvents).slice(0, 10)) html += reportLine(entry.text, entry.importance >= 3 ? 'crit' : '') + eventExplanationHtml(entry);
+        for (const entry of otherNews.concat(alsoEvents).slice(0, REPORT_WORLD_NEWS_COUNT)) html += reportLine(entry.text, entry.importance >= 3 ? 'crit' : '') + eventExplanationHtml(entry);
     }
 
     const progressChange = Math.round(1000 * (report.objectiveProgressAfter - report.objectiveProgressBefore)) / 10;
     const evaluation = evaluateObjective(world, playerId);
     html += '<div class="rp-section">Objective — ' + escapeHtml(evaluation.title) + ' · ' + percent(evaluation.progress)
-        + (Math.abs(progressChange) >= 0.1 ? ' (' + signed(progressChange, 1) + ' pts this season)' : '') + '</div>' + conditionsHtml(evaluation);
+        + (Math.abs(progressChange) >= 0.1 ? ' (' + signed(progressChange, 1) + ' pts this season)' : '') + '</div>';
     return html;
 }
 
@@ -1426,15 +1504,17 @@ window.endTurn = function () {
 window.reopenReport = function () {
     if (!lastReportHtml) return;
     document.getElementById('report-body').innerHTML = lastReportHtml;
-    renderDecisions();
     document.getElementById('report-body').scrollTop = 0;
     document.getElementById('report-foot').textContent = world ? 'NOW: ' + seasonLabel(world).toUpperCase() : '';
     document.getElementById('report').classList.remove('off');
+    // After the report is on screen: the decision box waits until the report is closed.
+    renderDecisions();
 };
 window.closeReport = function () {
     const wasOpen = !document.getElementById('report').classList.contains('off');
     document.getElementById('report').classList.add('off');
     if (wasOpen && world) guideEvent('reportClosed');
+    if (world) renderDecisionDialog();
 };
 
 function scoreRating(score) {
@@ -1655,8 +1735,8 @@ function focusSummaryHtml() {
     const current = currentFocusOf(world, world.player.id);
     if (!current) {
         const isAnyOpen = listFocuses(world, world.player.id).some(function (entry) { return entry.status === 'available'; });
-        return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link" onclick="showTab(\'focus\')"><div class="obj-label ' + (isAnyOpen ? 'tone-bad' : '') + '">'
-            + (isAnyOpen ? '⚠ No focus under way — choose one' : 'Nothing more to choose for now') + '</div></div>';
+        return '<div class="obj-sub">FOCUS</div>' + (isAnyOpen ? '<button class="hud-btn focus-open-btn" onclick="showTab(\'focus\')">⚠ CHOOSE A FOCUS →</button>'
+            : '<div class="obj-status">Nothing more to choose for now</div>');
     }
     return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link focus-summary" onclick="showTab(\'focus\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
         + '<div class="focus-summary-text"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
@@ -2260,7 +2340,7 @@ function syncMapView() {
     const legendHtml = mapLegendHtml();
     container.innerHTML = (legendHtml ? '<div id="map-legend">' + legendHtml + '</div>' : '')
         + '<div id="map-view-buttons">' + MAP_VIEWS.map(function (view) {
-            return '<button class="hud-btn map-view-btn' + (view.id === activeMapView ? ' on' : '') + '" onclick="setMapView(\'' + view.id + '\')">' + view.label + '</button>';
+            return '<button class="hud-btn map-view-btn' + (view.id === activeMapView ? ' on' : '') + '" id="map-view-' + view.id + '" onclick="setMapView(\'' + view.id + '\')">' + view.label + '</button>';
         }).join('') + '</div>';
 }
 window.setMapView = function (viewId) { activeMapView = viewId; playSound('select'); syncMapView(); guideEvent('mapView', viewId); };
