@@ -458,3 +458,15 @@ goal-seeking bot; without `--focus` the same roles play the classic doctrine, fo
 each): a tree adds roughly 10–20 points of objective progress. Three answers were retuned after it: Russia's
 *War Economy* (was a sure win with the Nuclear Veto), Ukraine's *Land for Time* (cheap peace and growth; it now costs
 legitimacy enough to bring a government down), Singapore's *Smart Nation* (cheap automation ousted the government).
+
+## 18. What the numbers mean
+
+Every number the player sees has one definition, in `engine/terms.js`: what it stands for, its scale, what raises it,
+what lowers it, and what the simulation does with it. The texts are written from the code of the simulation, so a rule
+that changes there has to be followed in that file.
+
+The interface reads the same table: the hover text on a number (top line, DOMESTIC board, column titles of the LEDGER)
+and the page WHAT THE NUMBERS MEAN in the ledger. The ledger ranks by any column on a click on its title.
+
+Defined so far: world AI risk, world tension, AGI progress, tradition, legitimacy, unrest, AI policy, surveillance,
+AI adoption, unemployment, GDP, power points, footprint, followers.

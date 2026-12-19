@@ -78,6 +78,12 @@ const TC_MAX_COL =Math.max(...TECHS.map(n=>n.col));
 const TC_NT=TC_MAX_TIER+1, TC_NC=TC_MAX_COL+1;
 const TC_BW=114,TC_BH=62,TC_EW=380,TC_EH=434,TC_GX=12,TC_GY=16,TC_PAD=40;
 const TC_DPR=window.devicePixelRatio||1;
+// The colour that means "you can research this now", in the tree and in the status line above it.
+const TC_READY_COLOR='#00e69a';
+// Height of the strip at the foot of a box that says what can be done with it.
+const TC_STRIP_HEIGHT=16;
+// How many technologies the status line names before it says "and more".
+const TC_STATUS_CHIP_COUNT=8;
 
 let speakUtter=null;
 let tcCV=null,tcCtx=null,tcWrap=null,tcCardLayer=null;
@@ -129,22 +135,71 @@ function tcDraw(){
     const isDone=research.isResearched(node.id);
     const isResearching=tcIsResearching(node.id);
     const canDo=node.pre.every(research.isResearched);
-    const isReady=canDo&&!isDone&&!isResearching;
+    const isReady=canDo&&!isDone&&!isResearching&&!isNo;
     const dom=TC_DOM_META[node.domain];
     let bgF,bC,bW,tC;
     if(iS){bgF='rgba(10,10,10,0.95)';bC=dom.bg;bW=2;tC=dom.bg;}
     else if(isNo){bgF='rgba(30,30,30,0.65)';bC='rgba(80,80,80,0.5)';bW=0.75;tC='rgba(90,90,90,0.9)';}
     else if(isDm){bgF='rgba(20,20,20,0.5)';bC='rgba(60,60,60,0.4)';bW=0.5;tC='rgba(70,70,70,0.9)';}
-    else if(isDone){bgF=dom.bg;bC=isA||isD?dom.textDark:dom.textDark+'aa';bW=isA||isD?2:1.5;tC='#000';}
-    else if(isResearching){bgF=dom.bg+'88';bC='#4a9eff';bW=2.5;tC='#fff';}
-    else if(isReady){bgF=dom.bg+'cc';bC='rgba(255,255,255,0.95)';bW=2;tC='#000';}
-    else{bgF=dom.bg+'99';bC=isA||isD?dom.textDark:'rgba(180,180,180,0.55)';bW=isA||isD?1.5:0.8;tC='#222';}
-    tcRr(x,y,w,h,5);tcCtx.fillStyle=bgF;tcCtx.fill();if(bW>0){tcCtx.strokeStyle=bC;tcCtx.lineWidth=bW;tcCtx.stroke();}
+    else if(isDone){bgF=dom.bg+'55';bC=isA||isD?dom.bg:dom.bg+'88';bW=isA||isD?2:1;tC='#e8eef4';}
+    else if(isResearching){bgF='rgba(14,30,58,0.96)';bC='#4a9eff';bW=3;tC='#fff';}
+    else if(isReady){bgF=dom.bg;bC=TC_READY_COLOR;bW=3;tC='#000';}
+    else{bgF='rgba(22,26,34,0.92)';bC=isA||isD?dom.bg+'cc':dom.bg+'44';bW=isA||isD?1.5:0.8;tC=dom.bg+'99';}
+    const showsReady=isReady&&!iS&&!isDm,showsProject=isResearching&&!iS;
+    tcRr(x,y,w,h,5);tcCtx.fillStyle=bgF;tcCtx.fill();
+    if(bW>0){if(showsReady){tcCtx.shadowColor=TC_READY_COLOR;tcCtx.shadowBlur=16;}tcCtx.strokeStyle=bC;tcCtx.lineWidth=bW;tcCtx.stroke();tcCtx.shadowBlur=0;}
+    let stripText='';
+    if(showsReady){stripText='\u25B6 RESEARCH';tcCtx.fillStyle='#00603f';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,w-4,TC_STRIP_HEIGHT);}
+    else if(showsProject){
+      const project=tcGetResearch(node.id),projectCost=research.costFor(node.id)||node.cost;
+      const doneShare=projectCost>0?Math.min(1,project.progress/projectCost):1;
+      stripText='RESEARCHING '+Math.round(100*doneShare)+'%';
+      tcCtx.fillStyle='rgba(74,158,255,0.25)';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,w-4,TC_STRIP_HEIGHT);
+      tcCtx.fillStyle='#2f7fe0';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,(w-4)*doneShare,TC_STRIP_HEIGHT);
+    }
+    if(stripText){tcCtx.textAlign='center';tcCtx.font='700 11px "Space Mono",monospace';tcCtx.fillStyle='#fff';tcCtx.fillText(stripText,x+w/2,y+h-TC_STRIP_HEIGHT/2+2);}
+    if(isDone&&!iS&&!isDm){tcCtx.textAlign='right';tcCtx.font='700 12px "Space Mono",monospace';tcCtx.fillStyle=dom.bg;tcCtx.fillText('\u2713',x+w-5,y+13);}
     if(!iS){tcCtx.textAlign='center';tcCtx.font='400 11px "Space Mono",monospace';tcCtx.fillStyle=tC;
       const lmw=w-12,raw=[node.name],wr=[];
       raw.forEach(r=>{if(tcCtx.measureText(r).width<=lmw){wr.push(r);}else{const words=r.split(' ');let cur='';words.forEach(ww=>{const t2=cur?cur+' '+ww:ww;if(tcCtx.measureText(t2).width<=lmw)cur=t2;else{if(cur)wr.push(cur);cur=ww;}});if(cur)wr.push(cur);}});
-      const lh=14,th2=(wr.length-1)*lh,sy=y+h/2-th2/2+4;wr.forEach((ln,i)=>tcCtx.fillText(ln,x+w/2,sy+i*lh));}
+      const lh=14,th2=(wr.length-1)*lh,sy=y+(h-(stripText?TC_STRIP_HEIGHT:0))/2-th2/2+4;wr.forEach((ln,i)=>tcCtx.fillText(ln,x+w/2,sy+i*lh));}
   });
+  tcUpdateStatus();
+}
+// The technologies that can be started now: every prerequisite held, open to the polity, not yet researched, not in progress.
+function tcReadyTechs(){
+  return TECHS.filter(function(node){
+    return node.access[tcCP]!==false&&!research.isResearched(node.id)&&!tcIsResearching(node.id)&&node.pre.every(research.isResearched);
+  }).sort(function(first,second){return (research.costFor(first.id)||first.cost)-(research.costFor(second.id)||second.cost);});
+}
+// The line above the tree: what is being researched, and what could be. Each name is a button that opens that technology.
+function tcUpdateStatus(){
+  const status=document.getElementById('tc-status');if(!status)return;
+  status.innerHTML='';
+  const project=research.currentProject(),readyTechs=tcReadyTechs();
+  const lead=tcEl('span',project?'tc-status-now':'tc-status-warn');
+  if(project){
+    const projectCost=research.costFor(project.techId)||project.cost||1;
+    lead.textContent='RESEARCHING: '+TC_NM[project.techId].name+' \u2014 '+Math.min(100,Math.round(100*project.progress/projectCost))+'%';
+    lead.dataset.tech=project.techId;lead.classList.add('tc-status-link');
+  }else lead.textContent=readyTechs.length?'\u26A0 NOTHING IN RESEARCH \u2014 PICK ONE:':'NOTHING LEFT TO RESEARCH';
+  status.appendChild(lead);
+  if(project&&readyTechs.length){const next=tcEl('span','tc-status-label');next.textContent='COULD RESEARCH INSTEAD:';status.appendChild(next);}
+  readyTechs.slice(0,TC_STATUS_CHIP_COUNT).forEach(function(node){
+    const chip=tcEl('button','tc-chip'+(project?'':' urgent'));
+    chip.textContent='\u25B6 '+node.name+' \u00B7 '+(research.costFor(node.id)||node.cost);
+    chip.dataset.tech=node.id;status.appendChild(chip);
+  });
+  if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','tc-status-label');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more, glowing green in the tree';status.appendChild(more);}
+}
+// Brings one technology to the middle of the view (its top to the top, when its opened box is taller than the view).
+function tcCenterOn(techId){
+  const node=TC_NM[techId];if(!node||!tcWrap)return;
+  const box=tcR(node,tcLayout()),viewWidth=tcWrap.clientWidth,viewHeight=tcWrap.clientHeight,TC_VIEW_MARGIN=16;
+  tcT.x=viewWidth/2-(box.x+box.w/2)*tcT.s;
+  const centredTop=viewHeight/2-box.h*tcT.s/2;
+  tcT.y=(centredTop<TC_VIEW_MARGIN?TC_VIEW_MARGIN:centredTop)-box.y*tcT.s;
+  tcApplyT();
 }
 function tcApplyT(){if(!tcCV)return;const tf=`translate(${tcT.x}px,${tcT.y}px) scale(${tcT.s})`;tcCV.style.transform=tf;tcCV.style.transformOrigin='0 0';tcCardLayer.style.transform=tf;tcCardLayer.style.transformOrigin='0 0';}
 
@@ -309,6 +364,12 @@ function tcInit(){
   tcCV=document.getElementById('tc-canvas');tcCtx=tcCV.getContext('2d');
   tcWrap=document.getElementById('tc-wrap');tcCardLayer=document.getElementById('tc-card-layer');
   tcInitLegend();
+  const statusLine=document.getElementById('tc-status');
+  if(statusLine)statusLine.addEventListener('click',function(clickEvent){
+    const techId=clickEvent.target.dataset?clickEvent.target.dataset.tech:null;
+    if(!techId)return;
+    tcSelectTech(techId);tcCenterOn(techId);
+  });
   tcWrap.addEventListener('mousedown',e=>{if(e.button!==0)return;tcDrag=true;tcDS={x:e.clientX,y:e.clientY};tcTS={x:tcT.x,y:tcT.y};tcWrap.classList.add('grabbing');});
   window.addEventListener('mousemove',e=>{if(!tcDrag)return;tcT.x=tcTS.x+(e.clientX-tcDS.x);tcT.y=tcTS.y+(e.clientY-tcDS.y);tcApplyT();});
   window.addEventListener('mouseup',()=>{tcDrag=false;tcWrap.classList.remove('grabbing');});

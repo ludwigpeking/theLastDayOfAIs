@@ -58,7 +58,7 @@ const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#b
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
     waitText: 'Press END SEASON.' };
-const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], waitsFor: 'reportClosed', resumeAt: 'layers',
+const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], appearsWith: '#report', waitsFor: 'reportClosed', resumeAt: 'layers',
     title: 'The season report',
     text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Sometimes the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
     waitText: 'Press CONTINUE in the report.' };
@@ -400,7 +400,7 @@ function currentCard() {
         const isTooPoorToAct = Boolean(step.stepWhenPoor) && !hooks.canPayForAnOpenedAction();
         const isWaiting = Boolean(step.waitsFor) && !isTooPoorToAct;
         return {
-            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], clickTargets: isWaiting ? step.clickTargets || [] : [], place: step.place || 'beside',
+            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], clickTargets: isWaiting ? step.clickTargets || [] : [], place: step.place || 'beside', appearsWith: step.appearsWith || null,
             html: '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
                 + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text({ playerName: hooks.playerName(), actorType: playerActorType() }) + '</div>'
                 + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
@@ -490,7 +490,9 @@ function clamp(value, lowest, highest) { return Math.max(lowest, Math.min(highes
 function layoutCard() {
     const card = currentCard();
     // A full-screen page (saved games, the ending) covers the guide, and a decision is answered before the guide goes on.
-    if (!card || document.querySelector('.screen:not(.off), #decision-dialog:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); pointerElement.classList.add('off'); return; }
+    // A card about something that is not on the screen yet (the season report, behind a newly acquired technology) waits for it.
+    const isWaitingForItsSubject = Boolean(card && card.appearsWith) && !isOnScreen(document.querySelector(card.appearsWith));
+    if (!card || isWaitingForItsSubject || document.querySelector('.screen:not(.off), #decision-dialog:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); pointerElement.classList.add('off'); return; }
     cardElement.classList.remove('off');
     const targetBox = targetBoxOf(card);
     const clickBox = clickBoxOf(card);

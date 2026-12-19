@@ -995,3 +995,35 @@ button.decision-note:hover { background: rgba(255,209,102,0.24); }
 .focus-node.current .focus-node-state { color: #ffd166; font-weight: 600; }
 .focus-node.current.sel { outline-color: #ffd166; background: #3a2f0a; }
 @keyframes kfocuscurrent { 0%, 100% { box-shadow: 0 0 10px rgba(255,209,102,0.4); } 50% { box-shadow: 0 0 26px rgba(255,209,102,0.85); } }
+
+/* ── The ledger ranks by any column: its titles are buttons, the active one is lit. ── */
+.ldg-table th { font-size: 11px; }
+.ldg-table th.ldg-num { text-align: right; }
+.ldg-sort { cursor: pointer; user-select: none; white-space: nowrap; color: #7aaac8 !important; }
+.ldg-sort:hover { color: #ffffff !important; background: rgba(74,158,255,0.1); }
+.ldg-sort.active { color: #ffd166 !important; border-bottom-color: #ffd166 !important; }
+.ldg-arrow { font-size: 11px; opacity: 0.6; }
+.ldg-sort.active .ldg-arrow { opacity: 1; }
+.ldg-note { font-size: 12px; color: #7aaac8; margin: 0 0 10px; }
+.ldg-terms td { vertical-align: top; line-height: 1.5; font-size: 12px; color: #a8c0d4; }
+.ldg-terms .ldg-dim { color: #6f8a9c; }
+.ldg-term-name { color: #ffd166 !important; font-weight: 700; white-space: nowrap; }
+#hud-phase { font-size: 11px; color: #6f95ad; }
+#hud-phase span[title] { border-bottom: 1px dotted #6f95ad; cursor: help; }
+
+/* ── The tech tree says what can be researched: a line of buttons above it, a strong START button in the box. ── */
+#tc-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 7px 16px; background: rgba(6,12,20,0.96); border-bottom: 1px solid #1d3a4a; font-family: 'Space Mono', monospace; font-size: 12px; flex-shrink: 0; }
+.tc-status-now { color: #7fc0ff; font-weight: 700; }
+.tc-status-link { cursor: pointer; border-bottom: 1px dotted #7fc0ff; }
+.tc-status-warn { color: #ffd166; font-weight: 700; animation: tc-pulse 1.4s infinite; }
+.tc-status-label { color: #6f95ad; font-size: 11px; letter-spacing: 0.06em; }
+.tc-chip { font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 3px; border: 1px solid #00e69a; background: rgba(0,230,154,0.1); color: #7ff5cf; cursor: pointer; }
+.tc-chip:hover { background: #00e69a; color: #00140c; }
+.tc-chip.urgent { background: #00a870; color: #ffffff; box-shadow: 0 0 12px rgba(0,230,154,0.5); }
+.tc-nc-research.can { background: #00a870; border-color: #00e69a; color: #ffffff; font-size: 13px; padding: 10px 0; box-shadow: 0 3px 0 #004d33, 0 0 16px rgba(0,230,154,0.45); border-radius: 4px; }
+.tc-nc-research.can:hover { background: #00c886; }
+
+/* The ledger uses the whole width of the window, and its columns sit closer, so it scrolls sideways only on a narrow screen. */
+#ledger-body { max-width: none; padding: 20px 24px; }
+#ldg-content .ldg-table th, #ldg-content .ldg-table td { padding: 7px 8px; }
+#ldg-content .regime-pill { white-space: nowrap; }
