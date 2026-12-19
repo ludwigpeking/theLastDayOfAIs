@@ -416,8 +416,11 @@ size of the economy; large states shed it faster.
 
 Doctrines were the same three choices for every state of a kind. A **focus tree** is written for one player — its
 own problems in 2027, its own answers — and replaces the choice of a doctrine at the start (`engine/focuses.js`,
-trees in `engine/focusTrees.js`). First batch: the United States, China, Russia, Ukraine, Taiwan, Japan, Singapore,
-OpenAI and the Catholic Church. Every other role still picks a doctrine as before.
+trees in `engine/focusTrees.js`). Every one of the 60 roles has a tree. The first nine (the United States, China,
+Russia, Ukraine, Taiwan, Japan, Singapore, OpenAI and the Catholic Church) are written out in full in `focusTrees.js`;
+the other 51 use the short form of `engine/focusTreeParts.js` (three problems, two answers each, three directions, one
+long goal) and live in `focusTreesStates.js`, `focusTreesCorporations.js` and `focusTreesMovements.js`. Only the first
+nine have been through a balance pass. Bots still play by doctrine.
 
 | Row | What it holds | Time |
 |---|---|---|

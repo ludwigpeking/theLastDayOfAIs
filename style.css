@@ -976,3 +976,22 @@ button.decision-note:hover { background: rgba(255,209,102,0.24); }
 .act-cost { color: #7ff0d4; }
 .act-go { display: inline-block; margin-left: 9px; font-size: 0.7rem; color: #ffffff; }
 .act-btn:hover .act-go { color: #ffd166; }
+
+/* ── The address of the game as a QR code, above END SEASON: there, and not asking for attention. ── */
+#site-qr { position: absolute; right: 16px; bottom: 64px; width: 62px; height: 62px; z-index: 31; opacity: 0.5; transition: opacity 0.2s; }
+#site-qr:hover { opacity: 1; }
+#panel-self, #panel-country { max-height: calc(100vh - 100px - 68px - 72px); }
+#hud.in-board #site-qr { display: none; }
+@media (max-width: 900px) { #site-qr { display: none; } }
+
+/* The buttons of a guide card stay inside it: a long label takes a row of its own. */
+.guide-foot { flex-wrap: wrap; row-gap: 8px; }
+.guide-foot .btn { padding: 0 14px; letter-spacing: 0.1em; max-width: 100%; }
+
+/* The box that is selected, and the focus that is under way, stand out from the rest of the board. */
+.focus-node.sel { outline: 3px solid #ffffff; outline-offset: 3px; box-shadow: 0 0 22px rgba(255,255,255,0.55); background: #0e2038; color: #ffffff; z-index: 3; transform: translate(-50%, -50%) scale(1.06); }
+.focus-node.sel .focus-node-state { color: #dfeaf5; }
+.focus-node.current { border: 2px solid #ffd166; background: #2a2208; color: #fff0c0; box-shadow: 0 0 20px rgba(255,209,102,0.6); animation: kfocuscurrent 1.8s ease-in-out infinite; z-index: 2; }
+.focus-node.current .focus-node-state { color: #ffd166; font-weight: 600; }
+.focus-node.current.sel { outline-color: #ffd166; background: #3a2f0a; }
+@keyframes kfocuscurrent { 0%, 100% { box-shadow: 0 0 10px rgba(255,209,102,0.4); } 50% { box-shadow: 0 0 26px rgba(255,209,102,0.85); } }

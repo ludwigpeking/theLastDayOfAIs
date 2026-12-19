@@ -13,23 +13,15 @@
 // problem: the situation the focus answers, in the player's own terms. Everything else is applied by focuses.js
 // exactly as written here, and the player is shown the same numbers.
 
-const PROBLEM_SEASONS = 2;
-const ANSWER_SEASONS = 3;
-const DIRECTION_SEASONS = 3;
-const GOAL_SEASONS = 4;
-const DIRECTION_COST = 20;
-const GOAL_COST = 30;
-const GOAL_OBJECTIVE_PROGRESS = 0.5;
+import { PROBLEM_SEASONS, ANSWER_SEASONS, DIRECTION_SEASONS, DIRECTION_COST, longGoal as buildLongGoal } from './focusTreeParts.js';
+import { STATE_FOCUS_TREES } from './focusTreesStates.js';
+import { CORPORATION_FOCUS_TREES } from './focusTreesCorporations.js';
+import { MOVEMENT_FOCUS_TREES } from './focusTreesMovements.js';
 
-// The long goal is the same kind of thing in every tree: a reward for being half way, down whichever course was taken.
-const GOAL_ICONS = {'twn_cannot_be_lost':'island','rus_second_chair':'chair','ukr_victors_table':'chair','oai_dominion':'globe'};
-function longGoal(id, name, problem, directionIds) {
-    return {
-        id: id, icon: GOAL_ICONS[id] || 'laurel', name: name, row: 3, column: 2.5, seasons: GOAL_SEASONS, cost: GOAL_COST, problem: problem,
-        requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS,
-        now: { powerPoints: 80 }, incomeBonus: 0.10,
-    };
-}
+// The first nine trees are written out in full below. The others (focusTreesStates.js, focusTreesCorporations.js,
+// focusTreesMovements.js) use the short form of focusTreeParts.js and are added at the end of this file.
+const GOAL_ICONS = { twn_cannot_be_lost: 'island', rus_second_chair: 'chair', ukr_victors_table: 'chair', oai_dominion: 'globe' };
+function longGoal(id, name, problem, directionIds) { return buildLongGoal(id, name, problem, directionIds, GOAL_ICONS[id]); }
 
 export const FOCUS_TREES = {
     // ═════════════════════════════════════════════════════════════════════════
@@ -572,3 +564,5 @@ export const FOCUS_TREES = {
         ],
     },
 };
+
+Object.assign(FOCUS_TREES, STATE_FOCUS_TREES, CORPORATION_FOCUS_TREES, MOVEMENT_FOCUS_TREES);
