@@ -222,3 +222,87 @@ Capability moves between actors, and each way of moving it is an action with a d
 
 This is what makes roles differ: a leader races or restrains, a follower steals or buys, a small state chooses whose
 machines to run, a corporation sells capability and collects dependence, a movement leaks or forbids.
+
+## 10. The road of refusal
+
+A country that refuses AI is the "slow down" branch of fork 3 carried to its end. It is a real road with a price paid
+early and a reward paid late.
+
+### The course
+
+| Stage | When | What happens | Cause |
+|---|---|---|---|
+| **1. Losing the markets** | first 5 years | Its exports are undersold by automated producers. Export income falls, so it cannot pay for imports. | Its capability present falls behind that of its trade partners |
+| **2. The closed economy** | years 3 to 15 | It has to make everything itself: a full-spectrum economy. Each industry is built small and late, so the whole is inefficient. GDP falls well below its old path. | Imports unaffordable; the choice of self-sufficiency |
+| **3. Standing on its own** | after 10 to 15 years | The home industries mature. Growth returns, slower than the AI economies but steady and its own. No displacement: people still work. | The inefficiency of self-sufficiency wears off with time |
+| **4. The human remainder** | the Reckoning | Its people are not alienated: they work, decide and keep their ways. Its own machines cannot take it. It can only be conquered or starved from outside. | Low capability present, low delegation, low alienation |
+
+### What it needs in the simulation
+
+- **Trade, in one number.** Each country has an export income that depends on how its capability present compares with
+  the world's. A falling export income lowers what it can import, and with it GDP, in proportion to how much the
+  country lives on trade. Trading countries (Singapore, South Korea, Germany inside the EU) are hit hardest; continental
+  ones least.
+- **Self-sufficiency as a policy.** A country can close its economy. It stops depending on export income and pays an
+  efficiency loss that is large at first and fades over 10 to 15 years. The loss is smaller for a large, varied
+  country and for one with its own energy; a small country alone can hardly do it.
+- **A bloc of refusers.** Countries that refuse together trade with each other, so each needs less than a full
+  spectrum. This gives movements and traditional states something to build.
+- **Alienation.** One number per country for what the AI economy does to people: no work that matters, no decisions
+  left to take, no ways handed down. It rises with delegation, with displacement that welfare pays off but does not
+  heal, and with lost tradition. It is what makes people accept machine rule (the "accept" branch of fork 7) and what
+  a refuser avoids. Tradition, which does little in the simulation today, becomes its opposite pole or is merged into it.
+
+### What decides whether refusal survives
+
+1. **Size and variety:** a continental country can close; a city-state cannot.
+2. **Something to live on:** its own energy and food.
+3. **Protection:** a human army is obsolete against autonomous weapons, so a refuser needs a patron, a deterrent
+   (nuclear weapons), or neighbours with no reason to attack.
+4. **Its people staying:** the young and the skilled leave for the rich AI economies unless something holds them
+   (faith, nation, a closed border).
+5. **Company:** other refusers to trade with.
+
+### Where it ends
+
+- With company and protection: the human part of **The Divided World**, or vindicated in **The Accord**.
+- If the world ends in **The Last Day**, the refusers are the last human states.
+- Without protection: a client of an AI power, or conquered during the Breach.
+
+## 11. War
+
+### What stays
+
+The war itself stays as it is: two sides, a morale bar each, strength from armies, technology and helpers, the
+defender's advantage, and the present frequency and outcomes of wars (measured over eight worlds without a player:
+China attacks Taiwan in 7 of 8, between 2038 and 2054).
+
+### Three ways to act on a war in progress
+
+The same three for every role that is not one of the two warring states. The player picks a war and a side.
+
+| Option | What it does | Its price |
+|---|---|---|
+| **1. Embargo** (against a side) | Cuts that side off from trade, chips and credit: its economy and morale fall each season | The actor loses that trade; tension rises |
+| **2. Lend-lease** (for a side) | Arms, money and supplies: that side's strength and morale rise each season | Power points every season; the receiver comes to depend on the lender; the other side sees it |
+| **3. Direct support** (for a side) | The actor enters the war and fights it | Its own army, legitimacy and morale are at stake; it shares the outcome |
+
+The steps are an escalation: embargo is the least commitment, direct support the most. The means follow from the
+role: a corporation embargoes by refusing to sell and lends its products and credit; a movement embargoes by boycott
+and supports with volunteers. The two movement actions of today (volunteers, mercenaries) become its direct support.
+
+The two warring states keep what they have: sue for peace, and for a nuclear power the strike.
+
+### Three ways a war ends
+
+| Ending | When | What follows |
+|---|---|---|
+| **1. Unconditional capitulation** | The loser's morale reaches 0 | Reparations to the victors, and the victor changes the loser's regime |
+| **2. Peace with reparations** | A side at the breaking edge (morale below 30) sues for peace and the other accepts | Reparations; the regime stays but loses legitimacy |
+| **3. Ceasefire** | Both sides worn down, neither breaking | No reparations, no change of regime; the quarrel rests and can open again |
+
+- **Reparations** are a share of the loser's economy paid over some years to the victor and to those who gave direct
+  support; lenders are repaid first.
+- A side at the breaking edge therefore has a real choice: pay now and keep the regime, or fight on and risk
+  everything. The winner has one too: accept the payment, or hold out for capitulation.
+- Morale below 30 is shown as **the breaking edge** in the war report.

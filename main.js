@@ -233,6 +233,8 @@ window.enterFullScreen = function () {
 window.showScreen = function (name) {
     document.querySelectorAll('.screen').forEach(function (screen) { screen.classList.add('off'); });
     if (name) document.getElementById('screen-' + name).classList.remove('off');
+    // The music begins with the choice of a role. The click that opens this page is what lets the browser play it.
+    if (name === 'role') startAmbient();
 };
 
 const storyElement = document.getElementById('story-text');
