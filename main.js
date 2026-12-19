@@ -850,7 +850,7 @@ const OTHER_CHANGE_TEXTS = {
     programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
     conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
 };
-const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'Global tension', agiProgress: 'AGI progress' };
+const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'Global tension', agiProgress: 'Leading AI' };
 
 // One line of an action's expected changes, in the player's words.
 function describeExpectedChange(change) {
