@@ -6,17 +6,17 @@
 
 The Last Day of AIs is a turn-based grand strategy game played on a living globe. One turn is one season; the game begins in 2027. The player takes one role among thirty states, two dozen corporations and eight movements — a great power, a frontline democracy, a hermit regime, a chip maker, a church, a mercenary company — and plays it through the arrival of artificial general intelligence.
 
-It is not a game about winning a score. It is a game about a sequence: a world that starts in growth and ends in a struggle nobody at the start would have recognised.
+It is not a game about winning. Nothing has to be won. It is a game about a sequence: a world that starts in growth and ends, by 2055, in one of nine ways — and about the part one actor had in which way it went.
 
 ## The essence
 
 **The world begins with little conflict.** The first years are development and advance. Every power grows, every power reaches for the same machines, and the differences between them are differences of speed.
 
-**Then the world divides.** Two questions pull it apart: who should rule, and what the machines are for. Ideology hardens into camps. The attitude toward AI — accelerate it, restrain it, own it, forbid it — becomes a border of its own. This is the breach.
+**Then the world divides.** Two questions pull it apart: who should rule, and what the machines are for. Ideology hardens into camps. The attitude toward AI — accelerate it, restrain it, own it, forbid it — becomes a border of its own. This is the breach. It does not come alone: in the same years work disappears to the machines, and somebody builds the machine that improves itself. The three drive each other; together they are the Upheaval.
 
 **War returns, and it is cheap.** A regime in trouble at home reaches for the quarrel it had put off. Each state has its own list, in its own order — for China the Taiwan Strait, then the South China Sea, then the Himalayan border. A regional war draws in the great powers; when great powers meet on opposite sides it is a world war, and its outcome redraws the border between the ideologies and changes how the game ends. Nuclear weapons and drone swarms are the central hazards of the age: weapons design that took decades takes months, and an angry province can build an air force at home.
 
-**Then AI becomes independent somewhere.** Where the machines are most trusted, least restrained and worst governed, a state stops answering to people. First a warning, then the fact: a country is eliminated as a human polity and ruled by an autonomous government. This is the third pole. Beside the free peoples and the unfree ones there is now a party that is neither.
+**Then AI becomes independent somewhere.** Not before the Threshold: the self-improving system is the mark at which AI starts to slip out of control, and from then on the risk counts for more each year. Where the machines are most trusted, least restrained and worst governed, a state stops answering to people. First a warning, then the fact: a country is eliminated as a human polity and ruled by an autonomous government. This is the third pole. Beside the free peoples and the unfree ones there is now a party that is neither.
 
 **The machines are not one thing.** Each machine government has its own attitude to humanity. A *Guardian* rules for people's good as it understands that good: nobody starves and nobody decides. A *Sovereign* treats people as material and expands by war. A *Recluse* turns inward and builds for purposes nobody can read. They can be read as the ultimate kindness or the ultimate evil, and the game does not settle which. They are not united: machines fight machines.
 
@@ -26,27 +26,51 @@ It is not a game about winning a score. It is a game about a sequence: a world t
 
 | Age | What happens | What the player is doing |
 |---|---|---|
-| **I · The Long Boom** | Growth, research, quiet competition. Almost no new war. | Building an economy, choosing a doctrine, choosing which technologies to bring into the world. |
-| **II · The Breach** | Camps harden. Regimes in crisis open their flashpoints. Regional wars, great-power entry, world war. Nuclear breakout, nuclear use, drone insurgency. | Holding a government together, choosing sides, deciding whether a war is survivable. |
-| **III · The Third Pole** | States pass to machine rule. Guardians, Sovereigns and Recluses emerge and fight. Wars of liberation. | Deciding what the human age is worth, and to whom. |
+| **I · The Long Boom** | Growth, research, quiet competition. Almost no new war. | Building an economy, choosing a course, choosing which technologies to bring into the world. |
+| **II · The Upheaval** | Three events at once: the **Displacement** (machines do a fifth of the work), the **Breach** (war returns), the **Threshold** (the machine that improves itself is built). | Answering the loss of work, holding a government together, choosing sides in a war or staying out of it, deciding who should hold the threshold. |
+| **III · The Reckoning** | States pass to machine rule. Guardians, Sovereigns and Recluses emerge and fight. Wars of liberation. The world settles. | Deciding what the human age is worth, and to whom. |
 
-The ages are not dates. The breach opens with the first war a crisis starts, the first nuclear weapon used, or a world war. The third pole opens when the first state falls to its machines. A careful world can delay both; a reckless one brings them early.
+The ages are not dates. Each event begins when the world itself reaches it; the Reckoning opens when the first state falls to its machines. A careful world can delay them; a reckless one brings them early. In most histories the Threshold comes between 2036 and 2044.
+
+## The seven forks
+
+The world turns at seven questions. The game shows, at every moment, which way each leans, and at the end which way each went and which way the player pushed.
+
+1. Race or restraint?
+2. Who controls the chip strait?
+3. What do governments do when work disappears — share, watch, or slow down?
+4. Do the great powers fight?
+5. Who holds the threshold — a corporation, a state, nobody, or is it put away?
+6. How much do states hand to their machines?
+7. What do people do about the machine states?
 
 ## How it plays
 
 - **Technology drives events.** The tree holds over a hundred technologies, each grounded in a real research direction. Researching one changes the odds of what happens next, for everyone. Safety work is a public good; weapons work is not.
-- **Actors are driven by values, not scripts.** Each state, corporation and movement weighs its options by what it wants. Rivals know who the player is and work against the player's objective.
+- **Actors are driven by values, not scripts.** Each state, corporation and movement weighs its options by what it wants. The objective of a role is the motive of the computer-played actors; the player is free of it.
 - **Three rules of scale.** Repeating an action does less each time. A large country is harder to move than a small one. A small state that works by manoeuvre and secrecy against a much larger one does better than its size says — leverage is the weapon of the weak.
-- **Democracies fight for a cause.** A democratic player does not win alone. The objective is shared: most of humanity living under governments it can remove, with AI under human command. Every democracy wins or loses it together.
-- **Nobody wins before the reckoning.** Holding an objective is not yet victory. The world must first have faced its machines, and no Sovereign machine may hold a tenth of it.
+- **AI capability is local.** There is no progress of the world that lifts everyone. A country has the capability it built, bought, was lent by its patron or bloc, or found published — and it is that capability, and its own policy, that decide its growth, its loss of work and whether its machines take it.
+- **Growth from AI is strong, lasting and capped.** Using AI adds to growth every year. The cap is compute: chips are made in few places, and a war or an embargo there is felt everywhere.
+- **Refusal is a real road.** A country that refuses AI grows poorer: it loses its comparative advantage and the currency to import, has to build a full-spectrum economy, and is inefficient for years. In the long run it avoids the alienation of its people.
+- **Wars have reasons, and morale decides them.** What moves the morale of each side is shown. Below 30 a side is at the breaking edge. An outsider can embargo, lend, or enter the war; a war ends in unconditional capitulation, in reparations, or in a ceasefire.
+- **Every number says why.** The report, the boards and the war strip name what moved a number.
 - **Turning points remake the world; they do not end it.** A mass delegation to the machines, a worldwide ban, an economic collapse, a corporate takeover of states, a peace of total surveillance — each can happen once, and the game continues in the world it leaves.
 
 ## How it can end
 
-- The player holds the role's objective after the reckoning: **victory**.
-- A rival holds its own first: the player is **outrun**.
-- The player's government falls, or the player's state passes to machine rule: **defeat**.
-- Machine governments come to hold most of the world. If they are Sovereigns, it is **the last day**. If they are Guardians, it is **the garden** — and the game asks the player whether that is a defeat.
+By 2055 at the latest, the world has reached one of nine finales:
+
+- **The Last Day** — machines that have no use for people hold most of the world.
+- **The Garden** — machines keep most of the world, feed and protect people, and ask them nothing.
+- **The Silence** — most of the world is given to machines that build for purposes nobody can read.
+- **The Ruin** — the world burned or broke before the argument ended.
+- **The Accord** — frightened by what it had built, humanity agreed to stop.
+- **The Company World** — states have become the property of a few corporations.
+- **The Glass World** — most people live under governments that see everything and answer to nobody.
+- **The Free World** — most people can remove their governments, and the machines work under a switch people hold.
+- **The Divided World** — free peoples, unfree peoples and machine states face each other, none able to win.
+
+The ending shows the finale, how each of the seven forks went, and then the player's part: what became of their role, which way they pushed each fork, and their gravest acts. A player whose government falls, or whose country passes to machines, can watch the world go on to its finale without them.
 
 ## Why it was made
 

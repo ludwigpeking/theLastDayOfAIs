@@ -12,13 +12,15 @@ import {
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
     crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
+    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, playerPartOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
+    collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
-import { TERMS, termHoverText } from './engine/terms.js';
+import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
 import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
 import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
 import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
@@ -398,8 +400,8 @@ function renderBrief() {
         + '<div class="brief-step">YOU PLAY</div>'
         + '<div class="brief-name">' + (actor.flag || actor.icon || '') + ' ' + escapeHtml(actor.name) + '</div>'
         + '<div class="brief-party">' + escapeHtml(partyLineOf(actorType, actor)) + '</div></div></div>'
-        + '<div class="brief-step">HOW YOU WIN — ' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
-        + '<div class="brief-text">' + escapeHtml(evaluation.summary) + ' <b>You win when ' + (conditionCount === 1 ? 'this is' : 'all ' + (NUMBER_WORDS[conditionCount] || conditionCount) + ' of these are') + ' true at the same time:</b></div>'
+        + '<div class="brief-step">WHAT YOUR SIDE WANTS — ' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
+        + '<div class="brief-text">' + escapeHtml(evaluation.summary) + ' <b>Nothing has to be won. The world will end in one of nine ways by 2055, and you are free to push it where you want. ' + (conditionCount === 1 ? 'This is' : 'These ' + (NUMBER_WORDS[conditionCount] || conditionCount) + ' are') + ' what your side would call success:</b></div>'
         + '<div class="win-list">' + evaluation.conditions.map(function (condition, conditionIndex) {
             return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
                 + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
@@ -612,7 +614,26 @@ function phaseOf() {
     return 'AGE ' + epoch.numeral + ' · ' + epoch.name;
 }
 
-// One row per war: both sides, their morale, and a bar split between them. A side at morale 0 has lost.
+// What moves the morale of one side of a war, as one line of text.
+function moraleCausesText(war, side) {
+    const causes = war.moraleCauses ? war.moraleCauses[side] : [];
+    if (!causes || !causes.length) return 'no fighting yet';
+    return causes.map(function (cause) { return cause.label + ' ' + signed(cause.pointsPerYear, 1); }).join(', ') + ' (morale points a year)';
+}
+function warHoverText(war) {
+    const attackerName = displayName(world, war.attacker);
+    const defenderName = displayName(world, war.defender);
+    const committed = war.committed || [];
+    function alliesText(supporterIds) {
+        return supporterIds.length ? supporterIds.map(function (supporterId) { return displayName(world, supporterId) + (committed.includes(supporterId) ? ' (fighting)' : ' (arms and money)'); }).join(', ') : 'nobody';
+    }
+    return attackerName + ' attacked ' + defenderName + (war.reason ? ' ' + war.reason : '') + '. '
+        + attackerName + ' — ' + moraleCausesText(war, 'attacker') + '; beside it: ' + alliesText(war.attackerSupporters) + '. '
+        + defenderName + ' — ' + moraleCausesText(war, 'defender') + '; beside it: ' + alliesText(war.defenderSupporters) + '. '
+        + 'Below ' + BREAKING_EDGE_MORALE + ' a side is at the breaking edge: it may collapse (unconditional capitulation), sue for peace (reparations), or fight on.';
+}
+
+// One row per war: both sides, their morale, and a bar split between them. Below 30 a side is at the breaking edge.
 function renderWarStrip() {
     const SEASONS_PER_YEAR = 4;
     document.getElementById('war-strip').innerHTML = world.wars.map(function (war) {
@@ -622,10 +643,11 @@ function renderWarStrip() {
         const defenderMorale = Math.max(0, Math.round(war.defenderMorale));
         const attackerWidthPercent = Math.round(100 * attackerMorale / Math.max(1, attackerMorale + defenderMorale));
         const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
-        return '<div class="war-row"><span class="war-side">' + attacker.flag + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
+        const breakingName = attackerMorale < BREAKING_EDGE_MORALE ? attacker.name : defenderMorale < BREAKING_EDGE_MORALE ? defender.name : '';
+        return '<div class="war-row" title="' + escapeHtml(warHoverText(war)) + '"><span class="war-side">' + attacker.flag + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
             + '<span class="war-bar"><span class="war-fill" style="width:' + attackerWidthPercent + '%"></span></span>'
             + '<span class="war-side"><b>' + defenderMorale + '</b> ' + escapeHtml(defender.name) + ' ' + defender.flag + '</span>'
-            + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + '</span></div>';
+            + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + (breakingName ? ' · ⚠ ' + escapeHtml(breakingName) + ' is breaking' : '') + '</span></div>';
     }).join('');
 }
 
@@ -653,8 +675,8 @@ function updateHUD() {
         researchElement.classList.add('idle');
     }
     document.getElementById('hud-phase').innerHTML = escapeHtml(phaseOf())
-        + ' · <span title="' + escapeHtml(termHoverText('aiRisk')) + '">AI risk ' + Math.round(world.globals.aiRisk) + '</span>'
-        + ' · <span title="' + escapeHtml(termHoverText('globalTension')) + '">tension ' + Math.round(world.globals.globalTension) + '</span>';
+        + ' · <span title="' + escapeHtml(termHoverText('aiRisk') + ' NOW: ' + worldCausesText('aiRisk')) + '">AI risk ' + Math.round(world.globals.aiRisk) + '</span>'
+        + ' · <span title="' + escapeHtml(termHoverText('globalTension') + ' NOW: ' + worldCausesText('globalTension')) + '">tension ' + Math.round(world.globals.globalTension) + '</span>';
     document.getElementById('role-badge').textContent = displayName(world, world.player.id);
 }
 
@@ -697,123 +719,41 @@ function dangerHtml() {
     return html ? '<div class="obj-sub">DANGERS OF THE AGE</div>' + html : '';
 }
 
-function renderObjectivePanel() {
-    const element = document.getElementById('panel-objective');
-    element.classList.toggle('off', activeTab !== 'earth');
-    if (!world || activeTab !== 'earth') return;
-    const evaluation = evaluateObjective(world, world.player.id);
-    // In the guided first game the race, the doctrine and the dangers arrive one lesson at a time.
-    element.innerHTML = '<div class="obj-head">' + progressDialHtml(evaluation.progress)
-        + '<div><div class="obj-caption">HOW YOU WIN</div><div class="obj-title">' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
-        + '<div class="obj-status">every line below must hold at once</div></div></div>'
-        + objectiveConditionsHtml(evaluation) + (guideHides('race') ? '' : raceHtml(evaluation)) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
+function worldCausesText(worldKey) {
+    return world.globals.causes ? causesText(world.globals.causes[worldKey]) : '';
 }
 
-// The objective as a dial: how far the player is, read at a glance.
-const DIAL_RADIUS = 20;
-function progressDialHtml(progress) {
-    const circumference = 2 * Math.PI * DIAL_RADIUS;
-    const shownProgress = Math.max(0, Math.min(1, progress));
-    return '<svg class="obj-dial" viewBox="0 0 52 52"><circle class="obj-dial-track" cx="26" cy="26" r="' + DIAL_RADIUS + '"/>'
-        + '<circle class="obj-dial-fill" cx="26" cy="26" r="' + DIAL_RADIUS + '" stroke-dasharray="' + (shownProgress * circumference).toFixed(1) + ' ' + circumference.toFixed(1) + '" transform="rotate(-90 26 26)"/>'
-        + '<text class="obj-dial-text" x="26" y="31" text-anchor="middle">' + Math.round(100 * shownProgress) + '%</text></svg>';
-}
-
-// The conditions in the left panel: a condition that holds is one short line; one that does not shows how far it is.
-// The full wording and the figures of every line are in its hover text.
-function objectiveConditionsHtml(evaluation) {
-    const conditions = evaluation.conditions.concat(evaluation.alternative ? [evaluation.alternative] : []);
-    let html = conditions.map(function (condition) {
-        const hoverText = ' title="' + escapeHtml(condition.label + ' — ' + condition.status) + '"';
-        if (condition.met) return '<div class="obj-line met"' + hoverText + '><span class="obj-mark">✔</span><span class="obj-label">' + escapeHtml(condition.label) + '</span></div>';
-        return '<div class="obj-line"' + hoverText + '><span class="obj-mark">○</span><span class="obj-label">' + escapeHtml(condition.label)
-            + '<span class="obj-status"> · ' + escapeHtml(condition.status) + '</span>' + barHtml(condition.progress, '') + '</span></div>';
-    }).join('');
-    if (evaluation.reckoning) {
-        html += '<div class="obj-line' + (evaluation.reckoning.met ? ' met' : '') + '" title="' + escapeHtml(evaluation.reckoning.label + ' — ' + evaluation.reckoning.status) + '">'
-            + '<span class="obj-mark">' + (evaluation.reckoning.met ? '✔' : '⏳') + '</span><span class="obj-label">The reckoning' + (evaluation.reckoning.met ? ' has come' : ' has not come yet') + '</span></div>';
+// The age, the three events of the Upheaval, the seven forks and which way each leans, and how the world would end today.
+function worldStandingHtml() {
+    const age = ageOf(world);
+    let html = '<div class="obj-head"><div><div class="obj-caption">WHERE THE WORLD STANDS</div><div class="obj-title">AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
+        + '<div class="obj-status">' + escapeHtml(age.description) + '</div></div></div>';
+    html += '<div class="obj-sub" title="The three events of the second age. They drive each other, and each begins when the world itself reaches it.">THE UPHEAVAL — THREE EVENTS</div>'
+        + eventsOf(world).map(function (worldEvent) {
+            return '<div class="obj-line' + (worldEvent.hasBegun ? ' met' : '') + '" title="' + escapeHtml(worldEvent.name + ' — ' + worldEvent.description) + '"><span class="obj-mark">' + (worldEvent.hasBegun ? '✔' : '○') + '</span>'
+                + '<span class="obj-label">' + escapeHtml(worldEvent.name) + '<span class="obj-status"> · ' + (worldEvent.hasBegun ? 'since ' + worldEvent.year : 'not yet') + '</span></span></div>';
+        }).join('');
+    if (!guideHides('race')) {
+        const finale = FINALES[finaleIdOf(world)];
+        html += '<div class="obj-sub" title="' + escapeHtml(finale.text + ' The game ends in ' + (world.year + Math.ceil((world.maxTurns - world.turn) / 4)) + ' at the latest, in whichever of nine finales the world has reached.') + '">IF IT ENDED TODAY</div>'
+            + '<div class="obj-label" title="' + escapeHtml(finale.text) + '">' + escapeHtml(finale.title) + '</div>';
+        html += '<div class="obj-sub" title="The seven questions at which the world turns. ✔ = decided; ○ = still open, with the way it leans now. Nothing here has to be won: push them where you want.">THE FORKS</div>'
+            + forksOf(world).map(function (worldFork) {
+                const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+                const hoverText = worldFork.question + ' ' + worldFork.branches.map(function (candidate) { return candidate.label; }).join(' / ') + '. ' + (worldFork.isDecided ? 'Decided: ' : 'Leans to: ') + (branch ? branch.label : '') + (worldFork.note ? ' — ' + worldFork.note : '') + '.';
+                return '<div class="obj-line' + (worldFork.isDecided ? ' met' : '') + '" title="' + escapeHtml(hoverText) + '"><span class="obj-mark">' + (worldFork.isDecided ? '✔' : '○') + '</span>'
+                    + '<span class="obj-label">' + escapeHtml(worldFork.question) + '<span class="obj-status"> · ' + escapeHtml(branch ? branch.label : '') + '</span></span></div>';
+            }).join('');
     }
     return html;
 }
 
-// ── The race: the rivals' progress on their own objectives, next to the player's ──
-let rivalProgressAtLastSeason = {};
-
-function rivalStandings() {
-    return rivalsOf(world, world.player.id).map(function (rivalId) {
-        const rivalEvaluation = evaluateObjective(world, rivalId);
-        const actor = getActor(world, rivalId);
-        const progress = rivalEvaluation ? rivalEvaluation.progress : 0;
-        const previous = rivalProgressAtLastSeason[rivalId];
-        return { id: rivalId, name: (actor.flag || actor.icon || '') + ' ' + actor.name, title: rivalEvaluation ? rivalEvaluation.title : '', progress: progress,
-            progressChange: previous === undefined ? 0 : progress - previous };
-    });
-}
-function rememberRivalProgress() {
-    rivalProgressAtLastSeason = {};
-    for (const standing of rivalStandings()) rivalProgressAtLastSeason[standing.id] = standing.progress;
-}
-// ── Ranking of the race: a box appears whenever the order of the player and the rivals changes ──
-const PLAYER_RANK_ID = '__player__';
-let rankingWorld = null;
-let lastRanking = [];   // ids, leader first
-
-// The player and the rivals, leader first. Equal progress (to the percent) keeps the order they had before.
-function currentRanking() {
-    const entries = rivalStandings().map(function (standing) { return { id: standing.id, name: standing.name.trim(), progress: standing.progress }; });
-    entries.push({ id: PLAYER_RANK_ID, name: 'You', progress: evaluateObjective(world, world.player.id).progress });
-    function previousPlace(entry) { const place = lastRanking.indexOf(entry.id); return place < 0 ? lastRanking.length : place; }
-    return entries.sort(function (first, second) {
-        const percentGap = Math.round(100 * second.progress) - Math.round(100 * first.progress);
-        return percentGap !== 0 ? percentGap : previousPlace(first) - previousPlace(second);
-    });
-}
-
-function checkRaceRanking() {
-    if (!world || world.status !== 'running') return;
-    const ranking = currentRanking();
-    const rankedIds = ranking.map(function (entry) { return entry.id; });
-    const isFirstLook = rankingWorld !== world;
-    const previousIds = lastRanking;
-    rankingWorld = world;
-    lastRanking = rankedIds;
-    // A rival that entered or left the race is not a change of order among those still in it.
-    const hasSameMembers = previousIds.length === rankedIds.length && previousIds.every(function (id) { return rankedIds.includes(id); });
-    if (isFirstLook || !hasSameMembers || previousIds.join('|') === rankedIds.join('|') || guideHides('race')) return;
-
-    const playerPlaceBefore = previousIds.indexOf(PLAYER_RANK_ID);
-    const playerPlaceNow = rankedIds.indexOf(PLAYER_RANK_ID);
-    const headline = playerPlaceNow < playerPlaceBefore ? 'YOU MOVE UP TO PLACE ' + (playerPlaceNow + 1)
-        : playerPlaceNow > playerPlaceBefore ? 'YOU FALL TO PLACE ' + (playerPlaceNow + 1)
-        : 'THE ORDER BEHIND YOU CHANGES';
-    const rowsHtml = ranking.map(function (entry, place) {
-        const placeBefore = previousIds.indexOf(entry.id);
-        const movement = placeBefore > place ? '<span class="rank-up">▲ ' + (placeBefore - place) + '</span>' : placeBefore < place ? '<span class="rank-down">▼ ' + (place - placeBefore) + '</span>' : '<span class="rank-same">—</span>';
-        return '<div class="toast-line rank-row' + (entry.id === PLAYER_RANK_ID ? ' rank-you' : '') + '"><span class="rank-place">' + (place + 1) + '</span><span class="rank-name">' + escapeHtml(entry.name) + '</span>'
-            + '<span class="rank-progress">' + percent(entry.progress) + '</span>' + movement + '</div>';
-    }).join('');
-    showToast('<div class="toast-head"><span>THE RACE — ' + headline + '</span></div>' + rowsHtml,
-        playerPlaceNow > playerPlaceBefore ? 'fail rank-toast' : 'rank-toast', 9);
-    playSound(playerPlaceNow > playerPlaceBefore ? 'alarm' : playerPlaceNow < playerPlaceBefore ? 'milestone' : 'news');
-    pulseElement('panel-objective', playerPlaceNow > playerPlaceBefore ? 'pulse-bad' : 'pulse-good');
-}
-
-function raceRowHtml(name, title, progress, progressChange, rowClass) {
-    const changePoints = Math.round(100 * progressChange);
-    return '<div class="race-row ' + rowClass + '"' + (title ? ' title="' + escapeHtml(name.trim() + ' pursues: ' + title) + '"' : '') + '><div class="race-name"><span>' + escapeHtml(name) + '</span><span>' + percent(progress)
-        + (changePoints ? ' <span class="' + (changePoints > 0 ? 'race-up' : 'race-down') + '">' + (changePoints > 0 ? '▲' : '▼') + Math.abs(changePoints) + '</span>' : '') + '</span></div>'
-        + barHtml(progress, rowClass === 'race-rival' ? 'rival' : '') + '</div>';
-}
-function raceHtml(playerEvaluation) {
-    const standings = rivalStandings();
-    if (!standings.length) return '';
-    const leader = standings.slice().sort(function (first, second) { return second.progress - first.progress; })[0];
-    const allies = world.player.type === 'state' ? alliesInCauseOf(world, world.player.id) : [];
-    return '<div class="obj-sub race-title" title="After the reckoning, whoever holds their objective first wins.">THE RACE</div>'
-        + (allies.length ? '<div class="obj-status" title="They share your objective and win with you.">Allies: ' + allies.map(function (allyId) { return escapeHtml(world.countries[allyId].flag + ' ' + world.countries[allyId].name); }).join(', ') + '</div>' : '')
-        + raceRowHtml('You', '', playerEvaluation.progress, 0, 'race-you')
-        + standings.map(function (standing) { return raceRowHtml(standing.name, standing.title, standing.progress, standing.progressChange, 'race-rival'); }).join('')
-        + (leader.progress > playerEvaluation.progress ? '<div class="race-warning">' + escapeHtml(leader.name.trim()) + ' is ahead of you.</div>' : '');
+function renderObjectivePanel() {
+    const element = document.getElementById('panel-objective');
+    element.classList.toggle('off', activeTab !== 'earth');
+    if (!world || activeTab !== 'earth') return;
+    // In the guided first game the forks, the focus and the dangers arrive one lesson at a time.
+    element.innerHTML = worldStandingHtml() + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
 }
 
 function refreshAll() {
@@ -834,6 +774,47 @@ function refreshAll() {
 // ═══════════════════════════════════════════
 //  ACTIONS: buttons, preview, result cards
 // ═══════════════════════════════════════════
+// The actions that answer what is happening now, at most a handful.
+const MOMENT_ACTION_COUNT = 5;
+function momentActionIds(targetCountry) {
+    const ids = [];
+    const home = playerType() === 'state' ? player() : world.countries[player().home];
+    if (targetCountry && world.wars.some(function (war) { return war.attacker === targetCountry.id || war.defender === targetCountry.id; })) ids.push('war_embargo', 'lend_lease', 'direct_support', 'sue_for_peace', 'nuclear_strike');
+    if (targetCountry && isMachineRuled(targetCountry)) ids.push('war_of_liberation', 'sabotage_machine');
+    if (home && home.machineWarning) ids.push('restore_control');
+    if (home && world.wars.some(function (war) { return war.attacker === home.id || war.defender === home.id; })) ids.push('sue_for_peace', 'total_mobilization', 'build_military');
+    if (home && home.unemployment > home.naturalUnemployment + 0.02) ids.push('retraining_program', 'raise_welfare');
+    if (home && home.unrest > 50) ids.push('national_address', 'crackdown');
+    if (home && home.legitimacy < 40) ids.push('political_reform', 'propaganda');
+    if (home && (home.computeAccess || 1) < 0.8) ids.push('self_sufficiency');
+    return ids;
+}
+const CATEGORY_TITLES = {
+    economy: 'ECONOMY', technology: 'TECHNOLOGY', society: 'SOCIETY', policy: 'STANDING POLICIES', regime: 'THE REGIME', military: 'WAR AND ARMS', diplomacy: 'DIPLOMACY',
+    covert: 'COVERT', politics: 'POLITICS', culture: 'CULTURE', movement: 'THE MOVEMENT', violence: 'VIOLENCE',
+};
+// A list of action buttons: what fits the moment and what the doctrine favours first, the rest folded by kind.
+function groupedActionsHtml(options, targetCountry) {
+    // In the guided first game the list is already short.
+    if (isGuideActive() || options.length <= 8) return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+    const momentIds = momentActionIds(targetCountry);
+    const onTop = options.filter(function (option) { return momentIds.includes(option.action.id); })
+        .concat(options.filter(function (option) { return !momentIds.includes(option.action.id) && isFavouredByDoctrine(option.action); })).slice(0, MOMENT_ACTION_COUNT);
+    const rest = options.filter(function (option) { return !onTop.includes(option); });
+    let html = onTop.length ? '<div class="act-hdr act-hdr-self" title="What answers the present situation, and what your doctrine favours.">FOR THE MOMENT</div>' + onTop.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '';
+    const categories = [];
+    for (const option of rest) if (!categories.includes(option.action.category)) categories.push(option.action.category);
+    for (const category of categories) {
+        const inCategory = rest.filter(function (option) { return option.action.category === category; });
+        html += '<details' + (openActionCategories[category] ? ' open' : '') + ' ontoggle="rememberActionCategory(\'' + category + '\', this.open)"><summary class="act-hdr act-hdr-self">' + (CATEGORY_TITLES[category] || category.toUpperCase()) + ' · ' + inCategory.length + '</summary>'
+            + inCategory.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + '</details>';
+    }
+    return html;
+}
+// Which kinds the player has unfolded: kept across redraws of the panel.
+const openActionCategories = {};
+window.rememberActionCategory = function (category, isOpen) { openActionCategories[category] = isOpen; };
+
 function actionOptionsFor(targetIds) {
     const wanted = new Set(targetIds.map(String));
     return listAvailableActions(world, world.player.id).filter(function (option) { return wanted.has(String(option.targetId)); });
@@ -1021,7 +1002,6 @@ window.doAction = function (actionId, targetId) {
     if (Math.abs(progressChange) >= 0.1) pulseElement('panel-objective', progressChange > 0 ? 'pulse-good' : 'pulse-bad');
     showMilestoneToasts(result.milestones);
     if (world.status !== 'running') showEnding();
-    checkRaceRanking();
     showNewHeadlines();
     syncWarArcs();
     refreshAll();
@@ -1118,7 +1098,7 @@ function renderSelfPanel() {
         + decisionsNoteHtml(false)
         + '<div class="act-hint">▼ Click an action to do it. Rest the pointer on one to see what it changes.</div>'
         + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">To act abroad, click a country on the globe.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
-        + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        + groupedActionsHtml(ownOptions, null)
         + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     // Locked actions of your own kind of government, with what would unlock them.
     const locked = isGuideActive() ? [] : listLockedActions(world, world.player.id).filter(function (entry) {
@@ -1258,13 +1238,15 @@ function refreshCountryPanel() {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
         const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
-        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + groupedActionsHtml(ownOptions, null)
             + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     } else {
         const everyTargetOption = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
         const targetOptions = everyTargetOption.filter(function (option) { return guideAllowsAction(option.action.id); });
+        const sizeCostFactor = targetSizeCostFactorOf(world, world.player.id, { targets: 'any_country' }, selectedCountryId);
         html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
-            + (targetOptions.length ? targetOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+            + '<div class="obj-status" title="Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest countries to twice for the largest.">Costs here: ×' + sizeCostFactor.toFixed(1) + ' (the size of its economy)</div>'
+            + (targetOptions.length ? groupedActionsHtml(targetOptions, country)
                 : (everyTargetOption.length ? '' : '<div class="stat-na">Nothing you can do here right now.</div>'))
             + laterActionsNoteHtml(everyTargetOption.length - targetOptions.length);
     }
@@ -1378,6 +1360,18 @@ const REPORT_CHANGE_COUNT = 8;
 const REPORT_MOVES_PER_RIVAL = 3;
 const REPORT_DONE_BY_OTHERS_COUNT = 4;
 const REPORT_WORLD_NEWS_COUNT = 5;
+// The largest cause the simulation recorded for a change of this number, as " — why: …", or nothing.
+const CAUSE_KEY_BY_CHANGE_NAME = { Unrest: 'unrest', Legitimacy: 'legitimacy', GDP: 'gdpGrowth' };
+const WORLD_CAUSE_KEY_BY_CHANGE_NAME = { 'World AI risk': 'aiRisk', 'Global tension': 'globalTension' };
+function whyOfChange(change) {
+    const direction = /\(\+/.test(change.text) ? 1 : -1;
+    let record = null;
+    if (change.subjectId === 'world') record = world.globals.causes ? world.globals.causes[WORLD_CAUSE_KEY_BY_CHANGE_NAME[change.name]] : null;
+    else if (world.countries[change.subjectId] && world.countries[change.subjectId].causes) record = world.countries[change.subjectId].causes[CAUSE_KEY_BY_CHANGE_NAME[change.name]];
+    const cause = largestCauseText(record, direction);
+    return cause ? ' — why: ' + cause : '';
+}
+
 function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const playerId = world.player.id;
     const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
@@ -1394,7 +1388,7 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     // In the guided first game the report keeps to the changes that weigh most.
     const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : REPORT_CHANGE_COUNT);
     html += changes.length ? '<div class="rp-grid">' + changes.map(function (change) {
-        return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>';
+        return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text + whyOfChange(change)) + '</div>';
     }).join('') + '</div>' : reportLine('Nothing you would notice.');
 
     html += '<div class="rp-section">Power</div><div class="rp-grid">';
@@ -1425,12 +1419,10 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     const rivalMoves = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind === 'action' && rivalIds.includes(entry.actorId); });
     if (rivalMoves.length && !guideHides('race')) {
         html += '<div class="rp-section rival">Your rivals moved</div>';
-        for (const standing of rivalStandings()) {
-            const moves = rivalMoves.filter(function (entry) { return entry.actorId === standing.id; });
+        for (const rivalId of rivalIds) {
+            const moves = rivalMoves.filter(function (entry) { return entry.actorId === rivalId; });
             if (!moves.length) continue;
-            const changePoints = Math.round(100 * standing.progressChange);
-            html += '<div class="rp-rival">' + escapeHtml(standing.name) + ' — ' + escapeHtml(standing.title) + ' ' + percent(standing.progress)
-                + (changePoints ? ' (' + signed(changePoints, 0) + ' pts)' : '') + '</div>';
+            html += '<div class="rp-rival">' + escapeHtml(displayName(world, rivalId)) + '</div>';
             for (const entry of moves.slice(0, REPORT_MOVES_PER_RIVAL)) {
                 const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
                 html += '<div class="rp-line term' + (isAimedAtPlayer ? ' crit' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
@@ -1455,10 +1447,8 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
         for (const entry of otherNews.concat(alsoEvents).slice(0, REPORT_WORLD_NEWS_COUNT)) html += reportLine(entry.text, entry.importance >= 3 ? 'crit' : '') + eventExplanationHtml(entry);
     }
 
-    const progressChange = Math.round(1000 * (report.objectiveProgressAfter - report.objectiveProgressBefore)) / 10;
-    const evaluation = evaluateObjective(world, playerId);
-    html += '<div class="rp-section">Objective — ' + escapeHtml(evaluation.title) + ' · ' + percent(evaluation.progress)
-        + (Math.abs(progressChange) >= 0.1 ? ' (' + signed(progressChange, 1) + ' pts this season)' : '') + '</div>';
+    const age = ageOf(world);
+    html += '<div class="rp-section">The world — Age ' + age.numeral + ', ' + escapeHtml(age.name.toLowerCase()) + ' · if it ended today: ' + escapeHtml(FINALES[finaleIdOf(world)].title) + '</div>';
     return html;
 }
 
@@ -1471,7 +1461,6 @@ window.endTurn = function () {
     const startTurn = world.turn;
     const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
-    rememberRivalProgress();
     advanceWorld(world, gameData);
     syncWarArcs();
 
@@ -1496,7 +1485,7 @@ window.endTurn = function () {
     if (incomeReceived) showFloatingNumber(document.getElementById('pp-val'), '+' + incomeReceived + ' PP', 'tone-good');
     if (world.status !== 'running') { showEnding(); return; }
     // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
-    function presentSeason() { window.reopenReport(); checkRaceRanking(); showNewHeadlines(); guideEvent('reportOpened'); }
+    function presentSeason() { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); }
     if (newTechIds.length && isSpeechBoxOpen()) {
         afterSpeechBox = presentSeason;
         const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
@@ -1533,69 +1522,102 @@ function scoreRating(score) {
 // ═══════════════════════════════════════════
 //  ENDING
 // ═══════════════════════════════════════════
-function showEnding() {
-    const outcome = judgeOutcome(world);
-    const terminal = world.ending && ENDINGS[world.ending] ? ENDINGS[world.ending] : null;
-    let artKey = 'time';
-    let worldTitle;
-    let body;
-    if (terminal) {
-        artKey = world.ending;
-        worldTitle = terminal.title;
-        body = terminal.body;
-    } else if (world.endReason === 'victory') {
-        artKey = 'victory';
-        worldTitle = outcome.evaluation.title.toUpperCase();
-        body = outcome.evaluation.summary;
-    } else if (world.endReason === 'rival_victory') {
-        const winner = getActor(world, world.rivalWinner);
-        const winnerEvaluation = evaluateObjective(world, world.rivalWinner);
-        artKey = 'defeat';
-        worldTitle = 'OUTRUN BY ' + winner.name.toUpperCase();
-        body = winner.name + ' completed ' + winnerEvaluation.title + ' first. ' + winnerEvaluation.summary;
-    } else if (world.endReason === 'machine_takeover') {
-        artKey = 'silicon_ascendancy';
-        worldTitle = 'SET ASIDE';
-        body = displayName(world, world.player.id) + ' is governed by ' + rulerLabelOf(player()) + '. ' + MACHINE_DISPOSITIONS[player().machineRule.disposition].description;
-    } else if (world.endReason === 'machine_dominion') {
-        const shares = machineSharesOf(world);
-        artKey = 'silicon_ascendancy';
-        worldTitle = world.ending === 'dominion_guardian' ? 'THE GARDEN' : world.ending === 'dominion_sovereign' ? 'THE LAST DAY' : 'THE SILENCE';
-        body = 'Machine governments hold ' + percent(shares.total) + ' of the world economy: Guardians ' + percent(shares.guardian) + ', Sovereigns ' + percent(shares.sovereign) + ', Recluses ' + percent(shares.recluse)
-            + '. ' + machineStatesOf(world).length + ' states are no longer governed by people. The human age is over.';
-    } else if (world.endReason === 'ousted') {
-        artKey = 'defeat';
-        worldTitle = 'YOUR GOVERNMENT HAS FALLEN';
-        body = 'The people, the generals or the machines decided they no longer needed you. ' + displayName(world, world.player.id) + ' is now ruled by ' + regimeLabel(player().regime) + ' ideology.';
-    } else if (world.endReason === 'dispersed') {
-        artKey = 'defeat';
-        worldTitle = 'SCATTERED';
-        body = outcome.reason;
-    } else {
-        const regimeCounts = {};
-        for (const country of listCountries(world)) regimeCounts[country.regime] = (regimeCounts[country.regime] || 0) + 1;
-        const history = world.stats.history[world.stats.history.length - 1];
-        worldTitle = 'THE AGE OF TRANSITION ENDS';
-        body = 'The year ' + world.year + ' arrives. ' + Object.keys(regimeCounts).map(function (regime) { return regimeCounts[regime] + ' ' + regimeLabel(regime).toLowerCase(); }).join(', ')
-            + ' states remain. AI runs ' + percent(history.meanAiAdoption) + ' of the world economy; ' + percent(history.meanUnemployment) + ' are without work. '
-            + world.stats.regimeChanges.length + ' regimes fell along the way.';
+const ART_KEY_BY_FINALE = {
+    last_day: 'silicon_ascendancy', garden: 'silicon_ascendancy', silence: 'silicon_ascendancy', accord: 'butlerian_accord', ruin: 'great_collapse',
+    company_world: 'corporate_dominion', glass_world: 'panopticon_peace', free_world: 'victory', divided_world: 'time',
+};
+
+// What became of the player's role, as { title, text }.
+function fateOfRole() {
+    const name = displayName(world, world.player.id);
+    const former = world.formerPlayer;
+    const endReason = former ? former.endReason : world.endReason;
+    const fellText = former ? ' in ' + former.year : '';
+    if (endReason === 'ousted') return { title: 'YOUR GOVERNMENT FELL' + fellText.toUpperCase(), text: 'The people, the generals or the victors decided they no longer needed you. ' + name + ' is now ruled by ' + regimeLabel(player().regime) + ' ideology.' };
+    if (endReason === 'machine_takeover') return { title: 'SET ASIDE' + fellText.toUpperCase(), text: name + ' passed to machine rule' + fellText + '. ' + (player().machineRule ? MACHINE_DISPOSITIONS[player().machineRule.disposition].description : 'People have since taken it back.') };
+    if (endReason === 'dispersed') return { title: 'SCATTERED' + fellText.toUpperCase(), text: name + ' lost what it stood on' + fellText + ': no markets, or no followers, were left to it.' };
+    if (playerType() === 'state') return { title: 'YOU SAW IT THROUGH', text: name + ' is still governed by ' + rulerLabelOf(player()) + ', with ' + percent(player().gdp / listCountries(world).reduce(function (sum, country) { return sum + country.gdp; }, 0)) + ' of the world economy.' };
+    return { title: 'YOU SAW IT THROUGH', text: name + ' is still there at the end.' };
+}
+
+function playerPartHtml() {
+    const actionLabels = {};
+    for (const action of ACTIONS[playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa']) actionLabels[action.id] = action.label;
+    const part = playerPartOf(world, world.player.id, actionLabels);
+    const fate = fateOfRole();
+    let html = '<div class="rp-section">Your part — ' + escapeHtml(fate.title) + '</div><div class="rp-text">' + escapeHtml(fate.text) + '</div>';
+    if (part.pushes.length) {
+        html += '<div class="rp-section">Where you pushed the world, and where it went</div>' + part.pushes.map(function (push) {
+            return reportLine(push.question + ' You pushed toward ' + push.pushedToward.toLowerCase() + ' (' + push.actCount + (push.actCount === 1 ? ' act' : ' acts') + '); the world went: ' + push.worldWent.toLowerCase() + '.', push.isSameWay ? 'gold' : '');
+        }).join('');
     }
-    const milestones = evaluateMilestones(world, world.player.id);
-    document.getElementById('ending-body').innerHTML = '<div class="art-wide art-ending">' + endingArtSvg(artKey) + '</div>'
-        + '<div class="end-verdict ' + outcome.verdict + '">' + escapeHtml(outcome.title) + '</div>'
-        + '<div class="end-world">' + escapeHtml(worldTitle) + ' · ' + world.year + '</div>'
-        + '<div class="rp-text">' + escapeHtml(body) + '</div><div class="rp-quote">' + escapeHtml(outcome.reason) + '</div>'
-        + '<div class="rp-section">Your own objective at the end — ' + escapeHtml(outcome.evaluation.title) + ' — ' + percent(outcome.evaluation.progress) + '</div>' + conditionsHtml(outcome.evaluation)
-        + (milestones.length ? '<div class="rp-section">Doctrine — ' + escapeHtml(doctrineOf(world, world.player.id).name) + '</div>' + milestones.map(function (milestone) {
-            return reportLine((milestone.achieved ? '★ ' : '· ') + milestone.label, milestone.achieved ? 'gold' : '');
-        }).join('') : '')
-        + '<div style="margin-top:26px;display:flex;gap:14px"><button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
-        + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+    if (part.graveActs.length) {
+        html += '<div class="rp-section">Your gravest acts</div><div class="rp-grid">' + part.graveActs.slice(-ENDING_GRAVE_ACT_COUNT).map(function (act) { return reportLine(act.year + ' — ' + act.text); }).join('') + '</div>';
+    }
+    return html;
+}
+const ENDING_GRAVE_ACT_COUNT = 12;
+
+function showEnding() {
+    const finale = world.finale ? FINALES[world.finale.id] : null;
+    const buttonsHtml = '<div style="margin-top:26px;display:flex;gap:14px;flex-wrap:wrap">';
+    let html;
+    if (!finale) {
+        // The player's role is gone, and the world is not over.
+        const fate = fateOfRole();
+        html = '<div class="art-wide art-ending">' + endingArtSvg(world.endReason === 'machine_takeover' ? 'silicon_ascendancy' : 'defeat') + '</div>'
+            + '<div class="end-verdict defeat">' + escapeHtml(fate.title) + '</div><div class="end-world">' + world.year + ' · THE WORLD GOES ON</div>'
+            + '<div class="rp-text">' + escapeHtml(fate.text) + '</div><div class="rp-quote">The world has not ended. You can watch where it goes without you.</div>'
+            + buttonsHtml + '<button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>'
+            + '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
+            + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+    } else {
+        const forks = forksOf(world);
+        const shares = machineSharesOf(world);
+        html = '<div class="art-wide art-ending">' + endingArtSvg(ART_KEY_BY_FINALE[world.finale.id] || 'time') + '</div>'
+            + '<div class="end-verdict stalemate">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · HOW THE WORLD ENDED</div>'
+            + '<div class="rp-text">' + escapeHtml(finale.text) + '</div>'
+            + '<div class="rp-quote">' + machineStatesOf(world).length + ' states are governed by machines, holding ' + percent(shares.total) + ' of the world economy. '
+            + world.stats.regimeChanges.length + ' regimes fell along the way; ' + (world.stats.worldWars || 0) + ' world wars and ' + (world.stats.nuclearStrikes || 0) + ' nuclear strikes.</div>'
+            + '<div class="rp-section">How it came to this — the seven forks</div><div class="rp-grid">' + forks.map(function (worldFork) {
+                const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+                return reportLine(worldFork.question + ' ' + (branch ? branch.label : '') + '.');
+            }).join('') + '</div>'
+            + playerPartHtml()
+            + buttonsHtml + '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
+            + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+    }
+    document.getElementById('ending-body').innerHTML = html;
+    // Nothing of the game is told over the ending.
+    headlineQueue = [];
+    document.getElementById('headline').className = 'off';
     window.closeReport();
     showScreen('ending');
-    playSound(outcome.verdict === 'victory' || outcome.verdict === 'major' ? 'victory' : 'defeat');
+    playSound(finale && (world.finale.id === 'free_world' || world.finale.id === 'accord') ? 'victory' : 'defeat');
     playEndingMusic();
 }
+
+// The player's role is gone: the world goes on, played by the computer, to its finale.
+const WATCHED_SEASONS_PER_STEP = 4;
+window.seeHowTheWorldEnds = function () {
+    const formerPlayer = { id: world.player.id, type: world.player.type, ideology: world.player.ideology };
+    if (!continueWithoutPlayer(world)) return;
+    const bodyElement = document.getElementById('ending-body');
+    function step() {
+        for (let season = 0; season < WATCHED_SEASONS_PER_STEP && world.status === 'running'; season++) advanceWorld(world, gameData);
+        if (world.status === 'running') {
+            bodyElement.innerHTML = '<div class="end-world">THE WORLD GOES ON WITHOUT YOU</div><div class="end-verdict stalemate">' + world.year + '</div>'
+                + '<div class="rp-text">' + escapeHtml(world.log.filter(function (entry) { return entry.importance >= 3; }).slice(-1).map(function (entry) { return entry.text; })[0] || '') + '</div>';
+            setTimeout(step, 0);
+            return;
+        }
+        // The interface reads the player's role everywhere: it is put back, for the telling only.
+        world.player = formerPlayer;
+        showEnding();
+        autosave();
+    }
+    step();
+};
 
 // ═══════════════════════════════════════════
 //  TABS
@@ -1687,7 +1709,7 @@ function renderStrategy() {
     let html = '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
         + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>';
     html += '<div class="strat-hint">' + escapeHtml(evaluation.hint || '') + '</div>';
-    html += '<div class="strat-cols"><div><div class="dom-section-title">VICTORY CONDITIONS</div>' + conditionsHtml(evaluation) + milestonesHtml() + '</div><div>' + reachHtml();
+    html += '<div class="strat-cols"><div><div class="dom-section-title" title="What your side would call success. Nothing has to be won: the game ends in one of nine finales of the world, whatever you pursue.">WHAT YOUR SIDE WANTS</div>' + conditionsHtml(evaluation) + milestonesHtml() + '</div><div>' + reachHtml();
     const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
     html += '<div class="dom-section-title">TURNING POINTS — chance per year (each remakes the world once; none ends the game)</div><div class="dom-stats">' + outlook.map(function (entry) {
         return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
@@ -1939,6 +1961,13 @@ function powerSectionHtml() {
 
 function countrySectionsHtml(country, ideologyForIdeals) {
     const ideal = IDEAL_POLICIES[ideologyForIdeals] || IDEAL_POLICIES[country.regime];
+    // The definition of a number, and what moves it in this country now.
+    function hoverWithCauses(termId, causeKey) {
+        const causes = country.causes ? causesText(country.causes[causeKey]) : '';
+        return termHoverText(termId) + (causes ? ' NOW: ' + causes : '');
+    }
+    const takeoverRisk = emergenceRiskOf(world, country);
+    const capabilityPresent = capabilityPresentIn(world, country);
     let html = '<div class="dom-section-title">SOCIETY — THE AI TRANSITION</div><div class="dom-stats">'
         + statHtml('AI ADOPTION', percent(country.aiAdoption), '', termHoverText('aiAdoption'))
         + statHtml('UNEMPLOYMENT', (100 * country.unemployment).toFixed(1) + '%', country.unemployment > 0.1 ? 'dom-neg' : '', termHoverText('unemployment'))
@@ -1947,13 +1976,19 @@ function countrySectionsHtml(country, ideologyForIdeals) {
             world && businessClimateOf(country) < (world.globals.worldBusinessClimate || 0) ? 'dom-neg' : '',
             'How open the state is to private business, 0–100. Low taxes and welfare, light AI rules, an open internet and a small state sector raise it; unrest, sanctions and angry voters in a democracy (populism) lower it. Above the world average, capital flows in and the economy grows faster, with rising inequality; below it, capital leaves.')
         + statHtml('TRADITION', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + '/yr)', country.traditionChange < -1 ? 'dom-neg' : '', termHoverText('tradition'))
-        + statHtml('LEGITIMACY', Math.round(country.legitimacy), country.legitimacy < 35 ? 'dom-neg' : '', termHoverText('legitimacy'))
-        + statHtml('UNREST', Math.round(country.unrest), country.unrest > 50 ? 'dom-neg' : '', termHoverText('unrest'))
+        + statHtml('LEGITIMACY', Math.round(country.legitimacy), country.legitimacy < 35 ? 'dom-neg' : '', hoverWithCauses('legitimacy', 'legitimacy'))
+        + statHtml('UNREST', Math.round(country.unrest), country.unrest > 50 ? 'dom-neg' : '', hoverWithCauses('unrest', 'unrest'))
+        + statHtml('AI CAPABILITY HERE', Math.round(capabilityPresent), '', termHoverText('capabilityPresent'))
+        + statHtml('ALIENATION', Math.round(country.alienation || 0), (country.alienation || 0) > 50 ? 'dom-neg' : '', termHoverText('alienation'))
+        + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
+            'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the capability of the AI at work here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
         + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' / yr', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
         + '</div>';
     html += '<div class="dom-section-title">ECONOMY &amp; POWER</div><div class="dom-stats">'
         + statHtml('GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B', '', termHoverText('gdp'))
-        + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg')
+        + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg', 'Growth of the economy over the last year. THIS SEASON, as growth a year: ' + (country.causes ? causesText(country.causes.gdpGrowth, 9) : ''))
+        + statHtml('COMPUTE', percent(country.computeAccess === undefined ? 1 : country.computeAccess), (country.computeAccess || 1) < 0.8 ? 'dom-neg' : '', termHoverText('computeAccess'))
+        + statHtml('TRADE DEPENDENCE', percent(tradeDependenceOf(world, country)) + (isSelfSufficient(country) ? ' · self-sufficient' : ''), '', termHoverText('tradeDependence'))
         + statHtml('INFRASTRUCTURE', Math.round(country.infrastructure))
         + statHtml('LITERACY', percent(country.literacy))
         + statHtml('MILITARY', Math.round(country.military))
@@ -1982,13 +2017,21 @@ function countrySectionsHtml(country, ideologyForIdeals) {
 }
 
 function warsSectionHtml() {
-    if (!world.wars.length) return '';
-    let html = '<div class="dom-section-title">ACTIVE CONFLICTS</div><div class="dom-stats">';
+    const reparations = world.reparations || [];
+    if (!world.wars.length && !reparations.length) return '';
+    let html = '<div class="dom-section-title" title="Select one of the two belligerents on the globe to act on a war: embargo it, lend to it, or enter the war beside it.">ACTIVE CONFLICTS</div><div class="dom-stats">';
     for (const war of world.wars) {
-        const joinOption = actionOptionsFor([war.id]).find(function (option) { return option.action.id === 'join_war'; });
-        html += '<div class="dom-stat dom-wide dom-war"><span class="dom-k">⚔️ ' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + '</span>'
+        html += '<div class="dom-stat dom-wide dom-war" title="' + escapeHtml(warHoverText(war)) + '"><span class="dom-k">⚔️ ' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + (war.reason ? ' — ' + escapeHtml(war.reason) : '') + '</span>'
             + '<span class="dom-v">morale ' + Math.round(war.attackerMorale) + ' / ' + Math.round(war.defenderMorale) + '</span></div>';
-        if (joinOption) html += actionButtonHtml(joinOption, 'ldg-act-btn');
+        for (const side of ['attacker', 'defender']) {
+            const morale = side === 'attacker' ? war.attackerMorale : war.defenderMorale;
+            html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(displayName(world, war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
+                + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
+        }
+    }
+    for (const reparation of reparations) {
+        html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(displayName(world, reparation.payerId) + ' pays ' + displayName(world, reparation.receiverId)) + '</span>'
+            + '<span class="dom-v">' + Math.round(reparation.annualPayment) + ' PP a year until ' + (world.year + Math.ceil((reparation.endTurn - world.turn) / 4)) + '</span></div>';
     }
     return html + '</div>';
 }
@@ -2522,7 +2565,6 @@ function showNewHeadlines() {
 
 function syncWarArcs() {
     if (!world) return;
-    if (rankingWorld !== world) checkRaceRanking();
     if (headlineWorld !== world) showNewHeadlines();
     syncMapView();
     updateWarArcs(world.wars.map(function (war) {
@@ -2596,7 +2638,7 @@ function cheatHelpers() {
         followers: function (countryId, share) { world.countries[countryId].followers[world.player.id] = share; return 'followers in ' + countryId + ' ' + share; },
         machine: function (countryId, disposition) { establishMachineRule(world, countryId, disposition ? { disposition: disposition, name: 'Test' } : null, 'is handed to the machines by the console'); return countryId + ' is under machine rule'; },
         war: function (attackerId, defenderId) { startWar(world, attackerId, defenderId); return 'war: ' + attackerId + ' attacks ' + defenderId; },
-        rivals: function () { return rivalStandings().map(function (standing) { return standing.name.trim() + ' — ' + standing.title + ' ' + percent(standing.progress); }).join('\n') || 'no rivals'; },
+        rivals: function () { return rivalsOf(world, world.player.id).map(function (rivalId) { return displayName(world, rivalId); }).join('\n') || 'no rivals'; },
         win: function () { world.status = 'ended'; world.endReason = 'victory'; showEnding(); return 'victory'; },
         lose: function () { world.status = 'ended'; world.endReason = 'dispersed'; showEnding(); return 'defeat'; },
     };

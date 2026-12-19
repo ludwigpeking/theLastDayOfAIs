@@ -4,11 +4,11 @@ import {
     listCountries, listActors, presentTechsOf, isAtWar, computeProductivity, corporationFootprint, followerEconomy,
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
-    influenceDecayPerYearIn, businessClimateOf,
+    influenceDecayPerYearIn, businessClimateOf, getActor,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
 import { updateCapability, capabilityPresentIn } from './capability.js';
-import { updateEconomyOf, updateWorldAiUse, computeAccessOf } from './economy.js';
+import { updateEconomyOf, updateWorldAiUse, computeAccessOf, ORDINARY_GROWTH_PER_YEAR } from './economy.js';
 import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
 import { updateRegimes, updateWars, effectiveSurveillance } from './politics.js';
@@ -146,6 +146,29 @@ function updateGlobals(world) {
     // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.
     const warRisk = 2.5 * world.wars.length + (world.worldWar ? 8 : 0);
     const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 400)) + warRisk, 0, 100);
+    const thresholdFactor = world.thresholdTurn ? 1 + 0.1 * Math.min(5, yearsSinceThreshold) : RISK_SHARE_BEFORE_THRESHOLD;
+    world.globals.causes = {
+        aiRisk: {
+            unit: 'points', tendsTo: riskTarget,
+            causes: [
+                { label: 'risky systems in the hands of the ten most reckless actors', value: riskTarget - warRisk },
+                { label: world.wars.length + (world.wars.length === 1 ? ' war' : ' wars') + (world.worldWar ? ', one of them a world war' : ''), value: warRisk },
+            ],
+            notes: [
+                world.thresholdTurn ? 'Since the Threshold the systems count ' + thresholdFactor.toFixed(1) + ' times' : 'Before the Threshold the systems count for half',
+                'AI policy of the economies of the world: ×' + policyFactor.toFixed(2),
+                'Treaties: ×' + (1 - world.globals.treatyLevel).toFixed(2),
+            ],
+        },
+        globalTension: {
+            unit: 'points', tendsTo: 25 + 10 * world.wars.length + (world.worldWar ? 25 : 0),
+            causes: [
+                { label: 'ordinary rivalry', value: 25 },
+                { label: world.wars.length + (world.wars.length === 1 ? ' war' : ' wars'), value: 10 * world.wars.length },
+                { label: 'a world war', value: world.worldWar ? 25 : 0 },
+            ],
+        },
+    };
     world.globals.aiRisk = clamp(world.globals.aiRisk + seasonalChance(0.3) * (riskTarget - world.globals.aiRisk), 0, 100);
     const tensionTarget = 25 + 10 * world.wars.length + (world.worldWar ? 25 : 0);
     world.globals.globalTension = clamp(world.globals.globalTension + seasonalChance(0.25) * (tensionTarget - world.globals.globalTension), 0, 100);
@@ -223,6 +246,26 @@ function updateCountryEconomyAndSociety(world, country) {
     country.gdp = country.gdpBase * (country.population / country.populationBase) * (productivity / country.productivityBase)
         * (1 + 0.25 * gdpBuff) / (1 + 0.25 * country.gdpBuffBase) * country.economicShock * sanctionFactor * warFactor * country.capitalFactor
         * economy.cumulativeGrowthFactor * economy.tradeFactor * economy.selfSufficiencyFactor;
+    // What moved the economy this season, each as growth a year (kept for the interface: see causesOf).
+    const factorLogs = {
+        people: Math.log(country.population), productivity: Math.log(productivity), technologies: Math.log(1 + 0.25 * gdpBuff),
+        disruption: Math.log(country.economicShock * sanctionFactor * warFactor), capital: Math.log(country.capitalFactor),
+        trade: Math.log(economy.tradeFactor), selfSufficiency: Math.log(economy.selfSufficiencyFactor),
+    };
+    const previousFactorLogs = country.gdpFactorLogs || factorLogs;
+    function growthFrom(factorName) { return TURNS_PER_YEAR * (factorLogs[factorName] - previousFactorLogs[factorName]); }
+    country.gdpFactorLogs = factorLogs;
+    const growthCauses = [
+        { label: 'growth from AI', value: country.aiGrowthPerYear },
+        { label: 'ordinary progress', value: ORDINARY_GROWTH_PER_YEAR },
+        { label: 'more of the economy runs on AI; infrastructure, literacy, order', value: growthFrom('productivity') },
+        { label: 'technologies', value: growthFrom('technologies') },
+        { label: 'capital moving in or out', value: growthFrom('capital') },
+        { label: 'trade', value: growthFrom('trade') },
+        { label: 'self-sufficiency', value: growthFrom('selfSufficiency') },
+        { label: 'shocks, sanctions, war', value: growthFrom('disruption') },
+        { label: 'population', value: growthFrom('people') },
+    ];
     // Growth over the last four seasons (annualized from fewer at the start of the game).
     country.gdpOfRecentSeasons = (country.gdpOfRecentSeasons || []).concat([previousGdp]).slice(-TURNS_PER_YEAR);
     const gdpYearAgo = Math.max(0.1, country.gdpOfRecentSeasons[0]);
@@ -237,6 +280,17 @@ function updateCountryEconomyAndSociety(world, country) {
     // Crackdowns buy quiet now and resentment later.
     country.repressionDebt = (country.repressionDebt || 0) * seasonalFactor(0.88);
     const unrestTarget = clamp(pressure * (1 - effectiveSurveillance(country) / 200) - 12 * country.welfare, 0, 100);
+    const unrestCauses = [
+        { label: 'ordinary discontent', value: 10 },
+        { label: 'people out of work', value: 150 * Math.max(0, country.unemployment - 0.03) },
+        { label: 'inequality', value: 60 * Math.max(0, country.inequality - 0.25) },
+        { label: 'distrust of the government', value: 35 * (1 - country.legitimacy / 100) },
+        { label: 'tradition being lost', value: 3 * Math.max(0, -(country.traditionChangeAnnual || 0)) },
+        { label: 'war weariness', value: 25 * country.warExhaustion },
+        { label: 'resentment of past crackdowns', value: country.repressionDebt || 0 },
+        { label: 'surveillance holds it down', value: -pressure * effectiveSurveillance(country) / 200 },
+        { label: 'welfare', value: -12 * country.welfare },
+    ];
     country.unrest = clamp(country.unrest + seasonalChance(0.35) * (unrestTarget - country.unrest), 0, 100);
 
     // Legitimacy: performance, mismatch with the people's ideology, repression, propaganda.
@@ -255,6 +309,22 @@ function updateCountryEconomyAndSociety(world, country) {
         legitimacyTarget += clamp(250 * (country.gdpGrowth - 0.03), -12, 4);
     }
     country.legitimacyTarget = clamp(legitimacyTarget, 5, 95);
+    const isFreeRegime = country.regime === 'democracy' || country.regime === 'alib';
+    const legitimacyCauses = [
+        { label: 'the people\'s support for this kind of rule', value: 15 + 40 * Math.min(1, regimeSupport / 0.6) * mismatchWeight + 40 * (1 - mismatchWeight) },
+        { label: 'growth of the economy', value: clamp(150 * (country.gdpGrowth - 0.02), -15, 10) + (isFreeRegime ? 0 : clamp(250 * (country.gdpGrowth - 0.03), -12, 4)) },
+        { label: 'people out of work', value: -120 * { democracy: 1.0, alib: 0.7, authoritarian: 0.8, totalitarian: 0.6 }[country.regime] * Math.max(0, country.unemployment - 0.05) },
+        { label: 'inequality', value: -30 * Math.max(0, country.inequality - 0.4) },
+        { label: 'welfare', value: 12 * country.welfare * (country.unemployment > 0.06 ? 1 : 0.4) },
+        { label: 'unrest', value: -0.25 * Math.max(0, country.unrest - 30) },
+        isFreeRegime ? { label: 'surveillance is resented', value: -Math.max(0, (country.surveillance - 30) / 3) }
+            : { label: 'propaganda and surveillance', value: Math.min(10, sumMechanic(country.techs, 'mediaPower') / 3) + country.surveillance * 0.1 },
+    ];
+    country.causes = {
+        gdpGrowth: { unit: 'percentPerYear', causes: growthCauses },
+        unrest: { unit: 'points', tendsTo: unrestTarget, causes: unrestCauses },
+        legitimacy: { unit: 'points', tendsTo: country.legitimacyTarget, causes: legitimacyCauses },
+    };
     country.legitimacy = clamp(country.legitimacy + seasonalChance(0.2) * (country.legitimacyTarget - country.legitimacy), 0, 100);
 }
 
@@ -545,6 +615,20 @@ export function endTurn(world, gameData, options) {
     if (world.status === 'ended' && world.endReason === 'machine_dominion' && !world.finale) concludeWorld(world, 'machine_dominion');
     if (settings.onTurnEnd) settings.onTurnEnd(world);
     return world;
+}
+
+// The player's role is gone (its government fell, it was scattered, its country passed to machines) and the player
+// chooses to see how the world ends: the world goes on, every actor played by the computer.
+export function continueWithoutPlayer(world) {
+    if (!world.player || world.finale) return false;
+    world.formerPlayer = { id: world.player.id, type: world.player.type, ideology: world.player.ideology, endReason: world.endReason, year: world.year, turn: world.turn };
+    const actor = getActor(world, world.player.id);
+    if (actor && actor.ousted) actor.ousted = false;
+    world.player = null;
+    world.decisions = [];
+    world.status = 'running';
+    world.endReason = null;
+    return true;
 }
 
 export { POLITICAL_IDEOLOGIES };

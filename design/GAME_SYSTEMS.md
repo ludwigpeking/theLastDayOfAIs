@@ -210,6 +210,8 @@ Every actor has value weights over indicators measured relative to the start.
 ## 12. Playability remake: victory, doctrines, feedback, future history
 
 ### 12.1 Victory (`engine/victory.js`)
+> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
+
 Every role has an objective made of conditions; each condition reports progress 0..1, a status text and whether it is met.
 The game ends in VICTORY the moment all are met. Otherwise `judgeOutcome` grades the end (victory / major / minor /
 stalemate / defeat) from overall progress, from being ousted or dispersed, and from which terminal ending arrived.
@@ -310,6 +312,8 @@ treaties, hosting bases, doctrine actions, joining wars and sitting at the victo
 The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 
 ### 14.1 Ages (`engine/conflict.js`, `epochOf`)
+> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
+
 
 | Age | Begins when |
 |---|---|
@@ -318,6 +322,8 @@ The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 | III · The Third Pole | the first state passes to machine rule |
 
 ### 14.2 Wars (`engine/conflict.js`)
+> **How a war is fought and ended is now in section 19.3.** What starts a war is still as written here, with a reason recorded for each.
+
 
 - **Flashpoints.** Each state has an ordered list of quarrels (`FLASHPOINTS`): China → Taiwan, Philippines, India, Vietnam; Russia → Ukraine, EU; North Korea → South Korea; Iran → Israel, Saudi Arabia; Pakistan ↔ India; and so on.
 - **Internal crisis opens them.** `internalCrisisOf(country)` runs from 0 to 1 with low legitimacy (below 50) and high unrest (above 40). The yearly chance that a state opens its next quarrel is `era × (0.02 + 0.5 × crisis + 0.12 × tension/100)`. `era` is near zero for the first three years and reaches 1 by year eight.
@@ -339,6 +345,8 @@ The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 - **The player's own state** passing to machine rule ends the game in defeat.
 
 ### 14.4 Victory after the reckoning (`engine/victory.js`)
+> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
+
 
 - Holding every condition of the objective is `objectiveHeld`. Victory also needs the **reckoning**: machine states have existed for four years, or the year 2045 has come without one — and Sovereign machines hold less than 10% of the world economy. The same rule binds rivals.
 - **Democracies share one objective** (`freePopulationShareOf`): 70% of humanity under elected government (62% for the lesser democracies, which also need 60 contribution points and 30% growth), AI risk at or below 45. Democratic great powers are allies, never rivals.
@@ -468,5 +476,113 @@ that changes there has to be followed in that file.
 The interface reads the same table: the hover text on a number (top line, DOMESTIC board, column titles of the LEDGER)
 and the page WHAT THE NUMBERS MEAN in the ledger. The ledger ranks by any column on a click on its title.
 
-Defined so far: world AI risk, world tension, AGI progress, tradition, legitimacy, unrest, AI policy, surveillance,
+Defined so far: world AI risk, world tension, leading capability, AI capability present in a country, compute access,
+trade dependence, alienation, tradition, legitimacy, unrest, AI policy, surveillance,
 AI adoption, unemployment, GDP, power points, footprint, followers.
+
+## 19. The future-history revision
+
+The plan and its reasons are in `design/REVISION_PLAN.md`. This section is what the engine does now. Where it differs
+from an earlier section, this one holds. Checked by `node tools/historytest.mjs --seeds 20`.
+
+### 19.1 Nothing is won; the world ends in a finale (`engine/history.js`)
+
+- The game runs from 2027 to 2055 at the latest (112 seasons). It can end earlier in ruin or under machines.
+- **Three ages.** I The Long Boom; II The Upheaval; III The Reckoning. The Upheaval begins with the first of its three
+  events; the Reckoning begins when the first state passes to machine rule.
+- **Three events inside the Upheaval**, each begun by the state of the world, not by the calendar:
+  the *Displacement* (machines do a fifth of the work of the great economies, or their unemployment reaches 9%),
+  the *Breach* (the first war from a crisis, a nuclear weapon used, or a world war),
+  the *Threshold* (somebody builds a system that improves itself: capability 100).
+- **The Threshold is the mark at which AI starts to be uncontrollable.** No state is taken over before it. World AI risk
+  counts for half before it, and for more each year after it (up to +50% after five years).
+- **Seven forks** (`forksOf`): race or restraint; the chip strait; what governments do when work disappears; whether
+  the great powers fight; who holds the threshold; how much states hand to their machines; what people do about the
+  machine states. Each has a leaning while open and a branch once decided.
+- **Nine finales** (`finaleIdOf`, `concludeWorld`): The Last Day, The Garden, The Silence (machines hold most of the
+  world: Sovereigns, Guardians, Recluses), The Ruin, The Accord, The Company World, The Glass World, The Free World,
+  The Divided World. The world ends early in ruin (8 nuclear strikes, population under 75%, or the world economy under
+  55% of its peak) or when machine states have held 66% of the world economy for five years.
+- **Objectives are motives.** The objective of a role (`engine/victory.js`) drives the computer-played actors and is
+  shown to the player as "what your side wants". It does not end the game and is not scored. The player's game ends
+  only when the role is destroyed (government fallen, movement scattered, country taken by machines); the player can
+  then watch the world to its finale (`continueWithoutPlayer`).
+- **The player's part** (`playerPartOf`): at the end, for each fork, the way the player's own acts pushed most, set
+  beside the way the world went, and the player's gravest acts by year.
+
+### 19.2 Capability is local (`engine/capability.js`)
+
+- There is no world AGI progress that acts on everyone. Each actor has a capability 0–100 from its own technologies;
+  100 only with a self-improving system.
+- The capability **present in a country** is the best of: its own, that of corporations at work there, its patron's
+  (×0.8), its bloc's (×0.75), and what has been published.
+- Frontier research is slowed on the cost side: the cost of a frontier technology is divided by the frontier pace
+  (0.42 at rest, faster in an open race). Research actions and overflow obey the same cost.
+- A state is taken over by its machines (`engine/machines.js`) according to the capability at work **in it** (from 70),
+  how much of the state runs on AI, how hard AI is pushed, the weakness of its government, world AI risk, and
+  alienation; safety research protects. Each takeover makes the next less likely (lessons learned).
+
+### 19.3 War (`engine/politics.js`, `engine/conflict.js`, `engine/actions.js`)
+
+- **Every war has a reason**, recorded when it starts. Computer-played states declare war only where a quarrel exists.
+- **Morale decides.** Each side has morale 0–100. What moves it is named and kept on the war (`war.moraleCauses`,
+  points a year): the length of the war, how the fighting goes (strength compared), embargo, unrest at home, loans,
+  a people that no longer cares.
+- **Below 30 a side is at the breaking edge**: each year it may collapse, the more likely the lower its morale; it may
+  sue for peace; the player is asked (fight on / sue for peace / mobilise).
+- **Three ways for a third party to take part** (states, corporations and movements alike; the target is one of the two
+  belligerents): *embargo* (20 PP), *lend-lease* (40 PP; the lender is repaid first, 1.5-fold, from reparations),
+  *direct support* (60 PP; entering the war).
+- **Three endings**: *unconditional capitulation* (reparations of 30% of income for 8 years, and the regime is
+  changed); *reparations* (20% for 5 years, and the regime loses legitimacy); *ceasefire* (nothing is paid; only when
+  both sides are between 30 and 60 morale after three years, or by agreement).
+- At most two world wars in a history, twelve years apart. A maker of a tenth of the world's chips is a prize.
+
+### 19.4 Economy and society (`engine/economy.js`, `engine/simulation.js`)
+
+- **AI use** of a country = adoption × capability present / 100. It adds to **growth** every year (up to 9% a year at
+  full use, on 1.5% ordinary growth), so the effect is persistent and compounds.
+- **The cap is compute.** Chips are made in few places (Taiwan 55%, South Korea 17%, United States 12%, China 8%,
+  Japan 5%, Europe 3%). War, blockade or embargo on a maker cuts the supply of everyone it serves; adoption and growth
+  from AI are scaled by compute access.
+- **Trade.** A country that uses AI less than the world loses its comparative advantage: its income from trade falls
+  with the gap and with its dependence on trade.
+- **Refusal.** A country may make itself self-sufficient: it loses the trade it had, runs a full-spectrum economy at a
+  cost that fades over twelve years, and no longer depends on the chip makers. It grows more slowly for good.
+- **Alienation** grows where machines do the work and decide, and falls with tradition, shared income and restraint.
+  It makes people indifferent in war and makes a machine takeover easier. Refusal avoids it.
+- Capital is a level: it follows the business climate relative to where the country started, within 0.6–1.6.
+
+### 19.5 The cost of an action follows the size of its target (`engine/actions.js`)
+
+For an action on another country the listed cost is multiplied by `clamp(0.5 + 3 × sqrt(target GDP / world GDP), 0.5, 2)`:
+half for the smallest countries, twice for the largest. The country panel shows the factor.
+
+### 19.6 Why (`engine/simulation.js`, `engine/terms.js`)
+
+The simulation records what moved each number in the last season: for each country growth, unrest and legitimacy
+(`country.causes`), for the world AI risk and tension (`world.globals.causes`), for each war the morale of both sides.
+The interface shows them: "why:" on a change in the season report, the hover text of a number on the DOMESTIC board
+and of the top line, the war strip and ACTIVE CONFLICTS.
+
+### 19.7 Interface (`main.js`)
+
+- Left panel: WHERE THE WORLD STANDS — the age, the three events, how the world would end today, the seven forks.
+  The ranking of rivals by objective is gone.
+- Actions: what answers the present moment and what the doctrine favours on top (five at most), the rest folded by kind.
+- Ending: the finale and the seven forks first, then the player's part.
+
+### 19.8 Targets (`tools/historytest.mjs`, 20 worlds without a player)
+
+| Check | Needs | Last run |
+|---|---|---|
+| Threshold in 2036–2044 | 16 of 20 | 18 |
+| First machine state within 6 years of the Threshold | 14 of 20 | 16 |
+| Ends in a named finale by 2055 | 20 of 20 | 20 |
+| A strait war breaks out | 12 of 20 | 14 |
+| At most two world wars | 20 of 20 | 20 (mean 0.8) |
+| No war without a reason | 20 of 20 | 20 |
+| World economy under 12-fold | 20 of 20 | 20 (mean 3.5-fold) |
+| No finale in more than 40% of worlds | — | the most common in 7 |
+| At least 4 different finales | 4 | 6 |
+| World growth in the first five years | 4–9% a year | 4.4% |

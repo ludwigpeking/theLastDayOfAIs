@@ -29,8 +29,8 @@ const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
         return roleLine + ' One turn is one season of the year.<br><br>This guide shows one thing at a time. The rest of the screen appears as you learn it.<br><br>If you know the game, press <b>DISMISS THE GUIDE</b> and everything is on screen at once.';
     } };
 const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#panel-objective'],
-    title: 'How you win',
-    text: function () { return 'Each line is one condition, with a bar. You win when <b>all the bars are full at the same time</b>. The number at the top is how far you are.'; } };
+    title: 'Where the world stands',
+    text: function () { return 'There is nothing to win. The world passes through <b>three ages</b> and ends, by 2055, in one of nine ways. This panel shows the age and the events that have begun. You are free to push the world wherever you want.'; } };
 const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
     title: 'Power points',
     text: function () { return 'Everything you do costs <b>power points</b>. You receive more every season; the small number shows how many.'; } };
@@ -118,7 +118,7 @@ const STATE_LESSONS = [
         text: 'Roads, schools and laboratories pay back slowly but for good. Automation brings growth and takes jobs; retraining helps the people it hits. Unemployment feeds unrest, and unrest eats your legitimacy.', hasMilestoneNote: true,
         actionIds: ['invest_infrastructure', 'invest_education', 'fund_research', 'automate_economy', 'retraining_program', 'cut_welfare'] },
     { title: 'Information and order', reveals: ['race'],
-        text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['restrict_internet', 'expand_surveillance', 'reduce_surveillance', 'preserve_culture', 'national_address', 'propaganda', 'crackdown'] },
     { title: 'The machines', reveals: ['machines'],
         text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, and the dangers of the age on the left. Late in the game a state can pass to machine rule.',
@@ -138,7 +138,7 @@ const CORPORATION_LESSONS = [
         text: 'A market is easier to hold when its government and its public are on your side. Lobbying moves a government toward lighter rules on AI; a social program buys goodwill where your machines take jobs.<br><br>The country panel now shows all its figures, your own share among them.', hasMilestoneNote: true,
         actionIds: ['lobby_government', 'fund_social_program', 'research_sprint', 'open_source_release'] },
     { title: 'Rivals and reach', reveals: ['race'],
-        text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['acquire_rival', 'ai_companions', 'bundle_ecosystem', 'license_frontier_model'] },
     { title: 'Power beyond the market', reveals: ['machines', 'wars'],
         text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
@@ -152,7 +152,7 @@ const MOVEMENT_LESSONS = [
         text: 'Followers are your strength; these actions spend that strength on a government. Protests and lobbying move its policy toward your cause, an endorsement trades the votes of your followers, and a sanctuary gives you one state as a safe base.<br><br>The country panel now shows all its figures, your own following among them.', hasMilestoneNote: true,
         actionIds: ['protest', 'lobby', 'endorsement', 'seek_sanctuary'] },
     { title: 'Growing the cause', reveals: ['race'],
-        text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on the left: <b>the race</b>. Your rivals pursue objectives of their own, and whoever is ahead when the reckoning comes wins.',
+        text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['great_gathering', 'acquire_tech', 'convert_ruler', 'mars_program'] },
     { title: 'The hard road', reveals: ['machines', 'wars'],
         text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
@@ -375,7 +375,7 @@ window.guideHelp = function () {
 window.guideEnd = function () {
     if (!guideStateNow()) return;
     finishGuide();
-    hooks.tell('The guide is dismissed. Everything is on screen: your objective on the left, the tech tree at the top, and a click on a country to act on it.');
+    hooks.tell('The guide is dismissed. Everything is on screen: where the world stands on the left, the tech tree at the top, and a click on a country to act on it.');
 };
 
 function hideCard() {

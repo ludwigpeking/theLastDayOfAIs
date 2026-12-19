@@ -268,7 +268,7 @@ const CREED_VICTORY_OWN_PROGRESS = 0.5;
 const STATE_OBJECTIVES = {
     democracy: {
         title: 'THE FREE WORLD',
-        summary: 'You do not fight for yourself. Most of humanity lives under governments it can remove, and artificial intelligence stays under human command. Every democracy shares this objective and wins with you.',
+        summary: 'You do not fight for yourself. Most of humanity lives under governments it can remove, and artificial intelligence stays under human command. Every democracy wants the same.',
         hint: 'Regimes fall to revolution (unrest above ~55 with low legitimacy), to a negotiated transition (half the people for democracy and legitimacy under 50), to a color revolution, or to a lost war. Every regime that falls sends a wave through the others; the fall of a great power dissolves its bloc and shakes them all, and so does its defeat in war. Autocracies rot from inside — sanctions stall their research and drive out their talent, slow growth costs them legitimacy, and their factions turn on a weak ruler. Sanctions and export controls starve them; soft power and dissidents turn their people. Safety technologies and treaties keep AI risk down.',
         conditions: function (world, country) {
             return [
@@ -316,7 +316,7 @@ const STATE_OBJECTIVES = {
     },
     minor_democracy: {
         title: 'THE INDISPENSABLE ALLY',
-        summary: 'You cannot free the world alone. Be the ally the free world could not have won without — and grow rich in its shelter. The cause is shared: you win when free peoples are the clear majority and you did your part.',
+        summary: 'You cannot free the world alone. Be the ally the free world could not have won without — and grow rich in its shelter. The cause is shared: free peoples the clear majority, and your part done.',
         hint: 'Contribution comes from what you do for the cause: sanctions, sheltering exiles, hosting bases, helping dissidents, joining your bloc’s wars (and being at the table when they are won). Stay out of quarrels for two years and your economy compounds faster (low profile). Join a war late, on the winning side, and collect the spoils.',
         conditions: function (world, country) {
             const growth = country.gdp / world.victoryBaseline.gdpByCountry[country.id];

@@ -309,3 +309,74 @@ export function updateHistory(world) {
         else if (worldGdpOf(world) < RUIN_ECONOMY_SHARE * history.peakWorldGdp) { history.ruinTurn = world.turn; history.ruinCause = 'collapse'; }
     }
 }
+
+// ── The player's part ───────────────────────────────────────────────────────
+// Which way each kind of act pushes a fork. Read from what the player did, never required of them.
+const FORK_PUSHES = {
+    race: {
+        race: ['accelerate_ai', 'ai_megaproject', 'fund_research', 'research_sprint', 'build_datacenter', 'automate_economy', 'license_frontier_model'],
+        restraint: ['restrict_ai', 'ai_safety_treaty', 'export_controls'],
+    },
+    displacement: {
+        share: ['raise_welfare', 'ai_dividend', 'retraining_program', 'fund_social_program', 'charity'],
+        watch: ['expand_surveillance', 'crackdown', 'propaganda', 'security_pact', 'purge', 'restrict_internet'],
+        slow: ['restrict_ai', 'preserve_culture', 'self_sufficiency'],
+    },
+    breach: {
+        won: ['declare_war', 'direct_support', 'liberation_intervention', 'nuclear_strike', 'brinkmanship', 'expeditionary_corps', 'total_mobilization', 'terror_attack', 'incite_revolution', 'mercenary_contract', 'lend_lease'],
+        peace: ['sue_for_peace', 'host_summit'],
+    },
+    holder: {
+        nobody: ['open_source_release'],
+        corporation: ['corporate_charter', 'lobby_government', 'revolving_door', 'corporate_takeover', 'bundle_ecosystem'],
+        state: ['nationalize_corporation', 'regulate_corporation', 'sovereign_stack', 'ai_megaproject'],
+        put_away: ['ai_safety_treaty'],
+    },
+    delegation: {
+        adviser: ['restore_control', 'restrict_ai'],
+        ruler: ['accelerate_ai', 'automate_economy', 'ai_companions'],
+    },
+    answer: {
+        common_front: ['war_of_liberation', 'sabotage_machine'],
+    },
+};
+const PUSH_LABELS = { breach: { won: 'War', peace: 'Peace' } };
+// Acts that are told again at the end.
+const GRAVE_ACTIONS = ['declare_war', 'nuclear_strike', 'direct_support', 'liberation_intervention', 'war_of_liberation', 'sponsor_coup', 'color_revolution',
+    'seize_total_control', 'democratic_opening', 'corporate_takeover', 'terror_attack', 'incite_revolution', 'open_source_release', 'ai_safety_treaty',
+    'self_sufficiency', 'nationalize_corporation', 'war_embargo', 'lend_lease', 'sue_for_peace', 'restore_control'];
+
+// What the player did to the course of the world: for each fork the way they pushed most, and their gravest acts.
+// actionLabels: { actionId: label } of the player's kind of actor.
+export function playerPartOf(world, playerId, actionLabels) {
+    // Only what the player did: after their role was gone, the computer played it.
+    const lastTurnOfPlayer = world.formerPlayer ? world.formerPlayer.turn : Infinity;
+    const acts = world.stats.actions.filter(function (act) { return act.actorId === playerId && act.success && act.turn <= lastTurnOfPlayer; });
+    const countByAction = {};
+    for (const act of acts) countByAction[act.actionId] = (countByAction[act.actionId] || 0) + 1;
+    const forks = forksOf(world);
+    const pushes = [];
+    for (const worldFork of forks) {
+        const branchPushes = FORK_PUSHES[worldFork.id];
+        if (!branchPushes) continue;
+        let strongestBranchId = null;
+        let strongestCount = 0;
+        for (const branchId of Object.keys(branchPushes)) {
+            const count = branchPushes[branchId].reduce(function (sum, actionId) { return sum + (countByAction[actionId] || 0); }, 0);
+            if (count > strongestCount) { strongestCount = count; strongestBranchId = branchId; }
+        }
+        if (!strongestBranchId) continue;
+        const branch = worldFork.branches.find(function (candidate) { return candidate.id === strongestBranchId; });
+        const outcome = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+        pushes.push({
+            forkId: worldFork.id, question: worldFork.question, actCount: strongestCount,
+            pushedToward: (PUSH_LABELS[worldFork.id] || {})[strongestBranchId] || (branch ? branch.label : strongestBranchId),
+            worldWent: outcome ? outcome.label : worldFork.branchId, isSameWay: strongestBranchId === worldFork.branchId,
+        });
+    }
+    const graveActs = acts.filter(function (act) { return GRAVE_ACTIONS.includes(act.actionId); }).map(function (act) {
+        const target = world.countries[act.targetId];
+        return { year: yearOfTurn(act.turn), actionId: act.actionId, text: (actionLabels && actionLabels[act.actionId] ? actionLabels[act.actionId] : act.actionId) + (target && act.targetId !== playerId ? ' — ' + target.name : '') };
+    });
+    return { actCount: acts.length, pushes: pushes, graveActs: graveActs };
+}

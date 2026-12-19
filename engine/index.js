@@ -4,7 +4,7 @@ import {
     createWorld, actorTypeOf, getActor, displayName, listCountries, presentTechsOf,
     START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel,
 } from './world.js';
-import { initializeWorld, endTurn, incomeOf, standingCostOf, actsThisSeason } from './simulation.js';
+import { initializeWorld, endTurn, incomeOf, standingCostOf, actsThisSeason, continueWithoutPlayer } from './simulation.js';
 import {
     listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost, actionSuccessChance, expectedChangesOf,
     MARS_PROGRAM, corporateInfluenceIn,
@@ -60,7 +60,7 @@ export function setResearch(world, actorId, techId) {
 export {
     FOCUS_TREES, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
     chooseFocusAutomatically, validateFocusTrees,
-    buildGameData, DATA_FILES, endTurn, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
+    buildGameData, DATA_FILES, endTurn, continueWithoutPlayer, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,
     availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,
@@ -80,7 +80,8 @@ export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointO
 export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
 export { computeAccessOf, worldChipSupplyOf, aiUseOf, tradeDependenceOf, isSelfSufficient, alienationCausesOf, CHIP_MAKERS } from './economy.js';
-export { AGES, UPHEAVAL_EVENTS, FINALES, ageOf, eventsOf, forksOf, finaleIdOf, worldMeasuresOf, concludeWorld } from './history.js';
+export { AGES, UPHEAVAL_EVENTS, FINALES, ageOf, eventsOf, forksOf, finaleIdOf, worldMeasuresOf, concludeWorld, playerPartOf } from './history.js';
+export { targetSizeCostFactorOf } from './actions.js';
 export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY } from './capability.js';
 export { startWar } from './politics.js';
 export { listDecisions, resolveDecision, isUnderTruce, electionForecastOf } from './decisions.js';

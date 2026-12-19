@@ -161,3 +161,28 @@ export function termHoverText(termId) {
     if (!term) return '';
     return term.name + ' — ' + term.meaning + ' ' + term.scale + ' ' + term.matters;
 }
+
+// What moves a number now, as the simulation recorded it this season: "tends to 46: people out of work +12, …".
+// record: { unit: 'points' | 'percentPerYear', tendsTo?, causes: [{ label, value }], notes? }
+export function causesText(record, maximumCauseCount) {
+    if (!record || !record.causes) return '';
+    const isPercent = record.unit === 'percentPerYear';
+    const smallest = isPercent ? 0.0005 : 0.5;
+    const shown = record.causes.filter(function (cause) { return Math.abs(cause.value) >= smallest; })
+        .sort(function (first, second) { return Math.abs(second.value) - Math.abs(first.value); }).slice(0, maximumCauseCount || 6);
+    if (!shown.length) return '';
+    const parts = shown.map(function (cause) {
+        const amount = isPercent ? (100 * cause.value).toFixed(1) + '%' : String(Math.round(cause.value));
+        return cause.label + ' ' + (cause.value >= 0 && !amount.startsWith('-') ? '+' : '') + amount.replace('-', '−');
+    });
+    const head = record.tendsTo === undefined ? '' : 'It tends to ' + Math.round(record.tendsTo) + ': ';
+    return head + parts.join(', ') + '.' + (record.notes && record.notes.length ? ' ' + record.notes.join('. ') + '.' : '');
+}
+
+// The single largest cause, for one line of a report: "people out of work".
+export function largestCauseText(record, direction) {
+    if (!record || !record.causes) return '';
+    const candidates = record.causes.filter(function (cause) { return direction === 0 || Math.sign(cause.value) === Math.sign(direction); })
+        .sort(function (first, second) { return Math.abs(second.value) - Math.abs(first.value); });
+    return candidates.length && Math.abs(candidates[0].value) > 0 ? candidates[0].label : '';
+}
