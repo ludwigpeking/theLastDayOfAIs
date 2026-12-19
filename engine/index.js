@@ -79,6 +79,7 @@ export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, re
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
 export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
+export { computeAccessOf, worldChipSupplyOf, aiUseOf, tradeDependenceOf, isSelfSufficient, alienationCausesOf, CHIP_MAKERS } from './economy.js';
 export { AGES, UPHEAVAL_EVENTS, FINALES, ageOf, eventsOf, forksOf, finaleIdOf, worldMeasuresOf, concludeWorld } from './history.js';
 export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY } from './capability.js';
 export { startWar } from './politics.js';

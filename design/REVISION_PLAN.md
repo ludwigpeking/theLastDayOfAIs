@@ -104,7 +104,7 @@ years and then grows again; a small refuser alone becomes a client or stays poor
 
 - [x] A. The timeline
 - [x] B. War
-- [ ] C. Economy and society
+- [x] C. Economy and society
 - [ ] D. Why
 - [ ] E. Interface
 - [ ] F. Balance and close

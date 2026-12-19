@@ -436,6 +436,7 @@ export function moraleCausesOf(world, war, side, attackerShare) {
     if (side === 'defender' && world.turn - war.startTurn < turnsInYears(2)) addCause('it defends its own soil', 2);
     if (main.unrest > 50) addCause('unrest at home', -0.15 * (main.unrest - 50));
     if (main.legitimacy < 40) addCause('the government is not believed', -0.15 * (40 - main.legitimacy));
+    if ((main.alienation || 0) > 50) addCause('a people that no longer cares', -0.1 * (main.alienation - 50));
     addCause('embargo', -16 * embargoWeightOn(war, mainId));
     const lenderCount = (war.loans || []).filter(function (loan) { return loan.borrowerId === mainId; }).length;
     addCause('lend-lease', Math.min(6, 2 * lenderCount));

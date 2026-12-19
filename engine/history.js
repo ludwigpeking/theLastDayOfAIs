@@ -4,6 +4,7 @@
 import { listCountries, addLogEntry, clamp, START_YEAR, TURNS_PER_YEAR } from './world.js';
 import { machineSharesOf, machineStatesOf } from './machines.js';
 import { capabilityLeaderOf, publicCapabilityOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY } from './capability.js';
+import { aiUseOf } from './economy.js';
 import { freePopulationShareOf, worldGdpOf, worldPopulationOf, capturedGdpShareOf, isFree } from './victory.js';
 
 // ── Ages and events ─────────────────────────────────────────────────────────
@@ -15,13 +16,15 @@ export const AGES = {
 };
 
 export const UPHEAVAL_EVENTS = {
-    displacement: { name: 'The Displacement', description: 'A tenth of the people of the great economies are out of work. Governments must answer: share, watch, slow down, or fall.' },
+    displacement: { name: 'The Displacement', description: 'Machines now do a fifth of the work of the great economies. Governments must answer: share, watch, slow down, or fall.' },
     breach: { name: 'The Breach', description: 'A regime in trouble at home has opened a quarrel it had put off. War is back, and it is cheap.' },
     threshold: { name: 'The Threshold', description: 'Somebody has built a system that improves itself. Whose it is, and under what rules, is decided now.' },
 };
 
-// Share of the people of the great economies without work from which the Displacement has begun.
-const DISPLACEMENT_UNEMPLOYMENT = 0.10;
+// The Displacement has begun when machines do this share of the work of the great economies (AI adoption times the
+// capability of the AI at work, weighted by the size of the economies), or when this share of their people is out of work.
+const DISPLACEMENT_WORK_SHARE = 0.2;
+const DISPLACEMENT_UNEMPLOYMENT = 0.09;
 // The Ruin: the eighth nuclear strike, or this share of the world's people or of its largest economy lost.
 const RUIN_POPULATION_SHARE = 0.75;
 const RUIN_ECONOMY_SHARE = 0.55;
@@ -50,6 +53,17 @@ function unemploymentOfGreatEconomies(world) {
         people += country.population;
     }
     return people > 0 ? unemployedPeople / people : 0;
+}
+
+function workDoneByMachinesInGreatEconomies(world) {
+    let weightedWork = 0;
+    let economy = 0;
+    for (const country of listCountries(world)) {
+        if (country.type !== 'major' || country.machineRule) continue;
+        weightedWork += aiUseOf(world, country) * country.gdp;
+        economy += country.gdp;
+    }
+    return economy > 0 ? weightedWork / economy : 0;
 }
 
 export function ageOf(world) {
@@ -252,7 +266,7 @@ export function updateHistory(world) {
     const history = ensureHistory(world);
     history.peakWorldGdp = Math.max(history.peakWorldGdp, worldGdpOf(world));
 
-    if (!history.displacementTurn && unemploymentOfGreatEconomies(world) >= DISPLACEMENT_UNEMPLOYMENT) {
+    if (!history.displacementTurn && (workDoneByMachinesInGreatEconomies(world) >= DISPLACEMENT_WORK_SHARE || unemploymentOfGreatEconomies(world) >= DISPLACEMENT_UNEMPLOYMENT)) {
         history.displacementTurn = world.turn;
         addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE DISPLACEMENT: ' + UPHEAVAL_EVENTS.displacement.description });
     }

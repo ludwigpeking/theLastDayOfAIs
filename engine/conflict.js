@@ -9,7 +9,8 @@ import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, shiftPolitics, clamp,
     seasonalChance, seasonalAmount, turnsInYears, isAtWar, calendarDate, START_YEAR, losePopulation,
 } from './world.js';
-import { capabilityPresentIn } from './capability.js';
+import { capabilityPresentIn, raceIntensityOf } from './capability.js';
+import { CHIP_MAKERS } from './economy.js';
 import { ageOf, UPHEAVAL_EVENTS } from './history.js';
 import { nextRandom } from './random.js';
 import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
@@ -39,6 +40,7 @@ const QUIET_YEARS = 3;                     // the long boom: almost no new quarr
 const CRISIS_SEASONS = 2;                  // seasons between a crisis and the decision for war or stand-down
 const FLASHPOINT_REST_YEARS = 4;           // a quarrel that was stood down is not reopened before this
 const MAJOR_SUPPORTER_WEIGHT = 0.3;        // share of a great power's army that fights for an ally (see politics.sideStrength)
+const CHIP_PRIZE_CHANCE_PER_YEAR = 0.09;     // chance per year that a state opens its quarrel with a great chip maker for the chips alone
 const MAXIMUM_WORLD_WARS = 2;                // great powers do not fight each other a third time
 const WORLD_WAR_REST_YEARS = 12;           // nor again within this many years of the last time
 const WORLD_WAR_RELUCTANCE = 0.35;         // how much less readily a great power enters a war against another great power
@@ -113,7 +115,9 @@ function openCrises(world) {
         const quarrel = openFlashpointOf(world, aggressorId);
         if (!quarrel) continue;
         const severity = internalCrisisOf(aggressor);
-        const annualChance = eraFactor(world) * (0.02 + 0.5 * severity + 0.12 * world.globals.globalTension / 100);
+        // Where the target makes the chips everybody races for, the quarrel is also about a prize, and a race raises its price.
+        const chipPrize = (CHIP_MAKERS[quarrel.targetId] || 0) >= 0.1 ? CHIP_PRIZE_CHANCE_PER_YEAR * (1 + Math.max(0, raceIntensityOf(world))) : 0;
+        const annualChance = eraFactor(world) * (0.02 + 0.5 * severity + 0.12 * world.globals.globalTension / 100 + chipPrize);
         if (nextRandom(world) >= seasonalChance(annualChance)) continue;
         const crisis = { aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place, startTurn: world.turn };
         crises.push(crisis);
@@ -121,7 +125,7 @@ function openCrises(world) {
         changeWorldParameter(world, 'globalTension', { add: 6 });
         addLogEntry(world, {
             kind: 'war', actorId: aggressorId, targetId: quarrel.targetId, importance: 3,
-            text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : '')
+            text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : chipPrize > 0 ? ' — the chips made there are the prize' : '')
                 + '. War with ' + displayName(world, quarrel.targetId) + ' may be two seasons away',
         });
     }

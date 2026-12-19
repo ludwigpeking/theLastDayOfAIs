@@ -17,7 +17,8 @@ import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
-import { releaseWeights } from './capability.js';
+import { releaseWeights, capabilityPresentIn } from './capability.js';
+import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
 import {
     startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
     warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE,
@@ -203,11 +204,12 @@ const STATE_ACTIONS = [
     },
     {
         id: 'retraining_program', label: 'Retraining Program', category: 'society', targets: 'self',
-        description: 'Re-skill displaced workers.',
+        description: 'Re-skill displaced workers. It works while there are jobs a machine cannot do: the more capable the AI at work in your country, the less it achieves.',
         cost: function () { return 30; },
         isAvailable: function (world, actor) { return actor.unemployment > actor.naturalUnemployment + 0.01; },
         changes: function (world, actor) {
-            return [param(actor.id, 'unemployment', -Math.min(0.025, actor.displacedPool * 0.35 + 0.004)), param(actor.id, 'legitimacy', 1)];
+            const jobsLeftForPeople = 1 - 0.8 * capabilityPresentIn(world, actor) / 100;
+            return [param(actor.id, 'unemployment', -Math.min(0.025, actor.displacedPool * 0.35 + 0.004) * jobsLeftForPeople), param(actor.id, 'legitimacy', 1)];
         },
     },
     {
@@ -513,6 +515,24 @@ const STATE_ACTIONS = [
             if (stolen) grantTech(world, actor.id, stolen, 'steals');
             return stolen ? TECH_BY_ID[stolen].name : '';
         },
+    },
+    {
+        id: 'self_sufficiency', label: 'Go Self-Sufficient', category: 'economy', targets: 'self',
+        description: 'Make everything at home. For about 12 years the economy is less efficient (most for a small trading country); after that you no longer lose income by falling behind in AI, and embargoes matter less.',
+        cost: function () { return 30; },
+        isAvailable: function (world, actor) { return !isSelfSufficient(actor); },
+        changes: function (world, actor) { return [param(actor.id, 'gdp', -0.5 * tradeDependenceOf(world, actor) * 0.3)]; },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor) { startSelfSufficiency(world, actor); return 'the full-spectrum economy will take about 12 years to build'; },
+    },
+    {
+        id: 'reopen_economy', label: 'Reopen the Economy', category: 'economy', targets: 'self',
+        description: 'Give up self-sufficiency and trade with the world again. What was built at home is abandoned.',
+        cost: function () { return 20; },
+        isAvailable: function (world, actor) { return isSelfSufficient(actor); },
+        changes: function () { return []; },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor) { endSelfSufficiency(world, actor); return ''; },
     },
     {
         id: 'sanctions', label: 'Impose Sanctions', category: 'diplomacy', targets: 'foreign_country',
@@ -1702,10 +1722,23 @@ export function targetsFor(world, actorId, action) {
     }
 }
 
-export function actionCost(world, actorId, action) {
+// Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest
+// countries to twice for the largest. A country with 3% of the world economy costs the listed price.
+const SMALLEST_TARGET_COST_FACTOR = 0.5;
+const LARGEST_TARGET_COST_FACTOR = 2;
+export function targetSizeCostFactorOf(world, actorId, action, targetId) {
+    if (action.targets !== 'foreign_country' && action.targets !== 'any_country') return 1;
+    const target = world.countries[targetId];
+    if (!target || targetId === actorId) return 1;
+    let worldGdp = 0;
+    for (const country of listCountries(world)) worldGdp += country.gdp;
+    return clamp(SMALLEST_TARGET_COST_FACTOR + 3 * Math.sqrt(target.gdp / worldGdp), SMALLEST_TARGET_COST_FACTOR, LARGEST_TARGET_COST_FACTOR);
+}
+
+export function actionCost(world, actorId, action, targetId) {
     const actor = getActor(world, actorId);
     const usedThisTurn = (actor.actionsThisTurn && actor.actionsThisTurn[action.id]) || 0;
-    return Math.round(action.cost(world, actor) * (1 + 0.75 * usedThisTurn) * doctrineCostFactor(world, actorId, action.id));
+    return Math.round(action.cost(world, actor) * (1 + 0.75 * usedThisTurn) * doctrineCostFactor(world, actorId, action.id) * targetSizeCostFactorOf(world, actorId, action, targetId));
 }
 
 export function isActionAvailable(world, actorId, action, targetId) {
@@ -1727,7 +1760,7 @@ export function listAvailableActions(world, actorId) {
     for (const action of ACTIONS[actorType]) {
         for (const targetId of targetsFor(world, actorId, action)) {
             if (!isActionAvailable(world, actorId, action, targetId)) continue;
-            options.push({ action: action, targetId: targetId, cost: actionCost(world, actorId, action) });
+            options.push({ action: action, targetId: targetId, cost: actionCost(world, actorId, action, targetId) });
         }
     }
     return options;
@@ -1865,7 +1898,7 @@ export function performAction(world, actorId, actionId, targetId) {
     }
     const typedTarget = action.targets === 'war' ? Number(resolvedTarget) : resolvedTarget;
     if (!isActionAvailable(world, actorId, action, typedTarget)) return { ok: false, text: 'not available' };
-    const cost = actionCost(world, actorId, action);
+    const cost = actionCost(world, actorId, action, targetId);
     if (actor.powerPoints < cost) return { ok: false, text: 'not enough power points' };
 
     // Feedback is recorded for what the player does and for what is done to the player.

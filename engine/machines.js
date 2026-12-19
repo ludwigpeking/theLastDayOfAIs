@@ -30,10 +30,11 @@ export const MACHINE_DISPOSITIONS = {
 };
 
 export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible where the capability present in the country is below this
-const EMERGENCE_RATE_PER_YEAR = 1.6;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
+const EMERGENCE_RATE_PER_YEAR = 1.8;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
 const AI_RISK_OF_ORDINARY_DANGER = 20;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
 const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
+const DOMINION_YEARS_TO_HOLD = 5;                // and they must hold it this long
 const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
 const LIBERATION_REGIME = 'democracy';
 
@@ -80,13 +81,16 @@ export function emergenceRiskOf(world, country) {
     const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + SAFETY_PROTECTION * safetyOf(country));
     // Every state that falls teaches the others to guard their own switches.
     const lessonsLearned = 1 / (1 + 1.5 * machineStatesOf(world).length);
-    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned, 0, 0.5);
+    // An alienated people does not notice, or does not mind, who governs.
+    const indifference = 1 + (country.alienation || 0) / 200;
+    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned * indifference, 0, 0.5);
 }
 
 function chooseDisposition(world, country) {
     // What a machine makes of people follows from what it was built to do.
     const safety = safetyOf(country);
-    const guardianWeight = 1 + Math.min(1.5, 0.06 * safety) + country.welfare;
+    // People who have stopped caring are kept: the Garden grows where alienation is deep.
+    const guardianWeight = 1 + Math.min(1.5, 0.06 * safety) + country.welfare + (country.alienation || 0) / 200;
     const sovereignWeight = 1 + country.surveillance / 50 + (country.regime === 'totalitarian' ? 1 : 0) + (isAtWar(world, country.id) ? 1 : 0);
     const recluseWeight = 1.3;
     const roll = nextRandom(world) * (guardianWeight + sovereignWeight + recluseWeight);
@@ -296,7 +300,20 @@ function settleMachineWars(world) {
 function checkDominion(world) {
     if (world.status !== 'running') return;
     const shares = machineSharesOf(world);
-    if (shares.total < MACHINE_DOMINION_SHARE) return;
+    // The machines must hold the world for years before it is theirs: people have that long to push them back.
+    if (shares.total < MACHINE_DOMINION_SHARE) {
+        if (world.machines.dominionSinceTurn) {
+            world.machines.dominionSinceTurn = 0;
+            addLogEntry(world, { kind: 'machine', targetId: 'world', importance: 3, text: 'PUSHED BACK: the machine states hold less than two thirds of the world economy again' });
+        }
+        return;
+    }
+    if (!world.machines.dominionSinceTurn) {
+        world.machines.dominionSinceTurn = world.turn;
+        addLogEntry(world, { kind: 'machine', targetId: 'world', importance: 3, text: 'THE LAST YEARS: machine states hold two thirds of the world economy. Unless they are pushed back within ' + DOMINION_YEARS_TO_HOLD + ' years, the world is theirs' });
+        return;
+    }
+    if (world.turn - world.machines.dominionSinceTurn < turnsInYears(DOMINION_YEARS_TO_HOLD)) return;
     world.status = 'ended';
     world.endReason = 'machine_dominion';
     world.ending = shares.sovereign >= shares.guardian && shares.sovereign >= shares.recluse ? 'dominion_sovereign' : shares.guardian >= shares.recluse ? 'dominion_guardian' : 'dominion_recluse';

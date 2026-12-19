@@ -7,7 +7,8 @@ import {
     influenceDecayPerYearIn, businessClimateOf,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
-import { updateCapability } from './capability.js';
+import { updateCapability, capabilityPresentIn } from './capability.js';
+import { updateEconomyOf, updateWorldAiUse, computeAccessOf } from './economy.js';
 import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
 import { updateRegimes, updateWars, effectiveSurveillance } from './politics.js';
@@ -30,7 +31,8 @@ import { advanceFocus } from './focuses.js';
 import { captureState, diffStates, changesAboutPlayer } from './feedback.js';
 import { updateInnerPolitics, updateArrangements, factionSkimOf, brainDrainOf, creedStatesOf } from './factions.js';
 
-const CAPITAL_MOBILITY_PER_YEAR = 0.07;   // yearly growth of a country's capital per whole point of business climate above the world's
+const CAPITAL_RESPONSE = 0.8;             // capital gained or lost, as a share, per whole point of business climate gained or lost against the world
+const CAPITAL_MOBILITY_PER_YEAR = 0.12;   // yearly growth of a country's capital per whole point of business climate above the world's
 const REGIME_EFFICIENCY = { democracy: 1.0, alib: 0.9, authoritarian: 1.05, totalitarian: 1.15 };
 
 // ── Income ──────────────────────────────────────────────────────────────────
@@ -158,7 +160,9 @@ function updateCountryEconomyAndSociety(world, country) {
 
     // AI adoption follows a ceiling set by the technologies present and by policy.
     const capability = sumMechanic(presentTechs, 'automation');
-    const adoptionTarget = clamp((0.02 + 0.0068 * capability) * (1 + 0.45 * country.aiPolicy) * Math.sqrt(country.infrastructure / 100), 0, 0.95);
+    // Without chips the machines are not installed: a shortage of compute lowers the ceiling.
+    const computeCeiling = 0.5 + 0.5 * computeAccessOf(world, country).access;
+    const adoptionTarget = clamp((0.02 + 0.0068 * capability) * (1 + 0.45 * country.aiPolicy) * Math.sqrt(country.infrastructure / 100) * computeCeiling, 0, 0.95);
     const previousAdoption = country.aiAdoption;
     const adoptionRate = seasonalChance(adoptionTarget > country.aiAdoption ? 0.1 : 0.04);
     country.aiAdoption = clamp(country.aiAdoption + adoptionRate * (adoptionTarget - country.aiAdoption), 0, 0.98);
@@ -166,8 +170,11 @@ function updateCountryEconomyAndSociety(world, country) {
 
     // Displacement: each step of automation throws people out of work; literacy and welfare re-absorb them.
     const displacementBoost = Math.min(0.6, sumMechanic(presentTechs, 'displacementBoost'));
-    const displacementFactor = 0.8 + displacementBoost;
-    const absorption = (0.05 + 0.12 * country.literacy * country.literacy + 0.08 * country.welfare) * (1 - 0.6 * displacementBoost) * (1 - 0.5 * country.aiAdoption);
+    // The more capable the AI at work in the country, the more of each job it takes.
+    const capabilityShare = capabilityPresentIn(world, country) / 100;
+    const displacementFactor = (0.8 + displacementBoost) * (0.3 + 1.5 * capabilityShare);
+    const absorption = (0.05 + 0.12 * country.literacy * country.literacy + 0.08 * country.welfare) * (1 - 0.6 * displacementBoost) * (1 - 0.5 * country.aiAdoption)
+        * (1 - 0.4 * capabilityShare);   // and the new jobs are ones it can do too
     country.displacedPool = Math.max(0, (country.displacedPool + displacementFactor * adoptionIncrease) * (1 - seasonalChance(absorption)));
     country.unemployment = clamp(country.naturalUnemployment + country.displacedPool, 0.01, 0.6);
 
@@ -201,14 +208,21 @@ function updateCountryEconomyAndSociety(world, country) {
     country.economicShock = 1 + (country.economicShock - 1) * seasonalFactor(0.5);
     // Capital goes where it is welcome: a climate better than the world's draws investment in, a worse one drives it out.
     country.businessClimate = businessClimateOf(country);
-    const capitalGrowthPerYear = CAPITAL_MOBILITY_PER_YEAR * (country.businessClimate - (world.globals.worldBusinessClimate === undefined ? country.businessClimate : world.globals.worldBusinessClimate));
-    country.capitalFactor = clamp((country.capitalFactor || 1) * (1 + seasonalAmount(capitalGrowthPerYear)), 0.5, 3);
+    // What moves it is the change since the game began: the economy a country starts with already reflects the climate it starts with.
+    const worldBusinessClimate = world.globals.worldBusinessClimate === undefined ? country.businessClimate : world.globals.worldBusinessClimate;
+    const climateAdvantage = country.businessClimate - worldBusinessClimate;
+    if (country.climateAdvantageAtStart === undefined) country.climateAdvantageAtStart = climateAdvantage;
+    const capitalTarget = clamp(1 + CAPITAL_RESPONSE * (climateAdvantage - country.climateAdvantageAtStart), 0.6, 1.6);
+    country.capitalFactor = (country.capitalFactor || 1) + seasonalChance(CAPITAL_MOBILITY_PER_YEAR) * (capitalTarget - (country.capitalFactor || 1));
     // Open markets pay the owners of capital first.
     country.inequality = clamp(country.inequality + seasonalAmount(0.004 * (country.businessClimate - 0.6)), 0.15, 0.85);
     const productivity = computeProductivity(country);
+    // Growth from AI every year, income from trade, and the cost of making everything at home.
+    const economy = updateEconomyOf(world, country);
     const previousGdp = country.gdp;
     country.gdp = country.gdpBase * (country.population / country.populationBase) * (productivity / country.productivityBase)
-        * (1 + 0.25 * gdpBuff) / (1 + 0.25 * country.gdpBuffBase) * country.economicShock * sanctionFactor * warFactor * country.capitalFactor;
+        * (1 + 0.25 * gdpBuff) / (1 + 0.25 * country.gdpBuffBase) * country.economicShock * sanctionFactor * warFactor * country.capitalFactor
+        * economy.cumulativeGrowthFactor * economy.tradeFactor * economy.selfSufficiencyFactor;
     // Growth over the last four seasons (annualized from fewer at the start of the game).
     country.gdpOfRecentSeasons = (country.gdpOfRecentSeasons || []).concat([previousGdp]).slice(-TURNS_PER_YEAR);
     const gdpYearAgo = Math.max(0.1, country.gdpOfRecentSeasons[0]);
@@ -483,6 +497,7 @@ export function endTurn(world, gameData, options) {
     let worldGdpTotal = 0;
     for (const country of listCountries(world)) { weightedClimateTotal += businessClimateOf(country) * country.gdp; worldGdpTotal += country.gdp; }
     world.globals.worldBusinessClimate = weightedClimateTotal / Math.max(1, worldGdpTotal);
+    updateWorldAiUse(world);
     for (const country of listCountries(world)) updateCountryEconomyAndSociety(world, country);
     updateIdeologies(world);
     updateRegimes(world);

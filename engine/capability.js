@@ -24,7 +24,7 @@ const RELEASED_WEIGHTS_SHARE = 0.85;
 // How fast the frontier moves, as a factor on research spent on frontier technologies.
 // Calm, divided world: FRONTIER_BASE_PACE. A race of the large economies brings the threshold early; treaties and
 // restraint bring it late; a war over the chip strait starves every laboratory of compute.
-const FRONTIER_BASE_PACE = 0.32;
+const FRONTIER_BASE_PACE = 0.42;
 const RACE_PACE_WEIGHT = 0.5;
 const TREATY_PACE_WEIGHT = 0.6;
 const STRAIT_WAR_PACE_FACTOR = 0.6;
