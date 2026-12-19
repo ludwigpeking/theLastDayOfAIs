@@ -5,7 +5,7 @@ import { TECH_BY_ID } from './techMechanics.js';
 
 // One turn is one season. The game starts in the winter of 2027, the first season after the real past.
 export const START_YEAR = 2027;
-export const END_YEAR = 2085;
+export const END_YEAR = 2055;
 export const TURNS_PER_YEAR = 4;
 export const SEASON_NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'];
 export const DEFAULT_MAX_TURNS = (END_YEAR - START_YEAR) * TURNS_PER_YEAR;

@@ -673,30 +673,13 @@ export function judgeOutcome(world) {
     return { verdict: verdict, title: VERDICT_TITLES[verdict], reason: reason, evaluation: evaluation };
 }
 
-// Called at the end of every season and after every action of the player. Ends the game on victory or ruin.
+// Called at the end of every season and after every action of the player. The player has no objective to win by;
+// the game ends for the player only when the role itself is destroyed (here: a company or movement broken).
 export function checkVictory(world) {
     if (!world.player || world.status !== 'running') return null;
     const playerId = world.player.id;
     const actor = getActor(world, playerId);
     const evaluation = evaluateObjective(world, playerId);
-    if (evaluation && evaluation.achieved) {
-        world.status = 'ended';
-        world.endReason = 'victory';
-        addLogEntry(world, { kind: 'ending', actorId: playerId, importance: 3, text: 'VICTORY — ' + evaluation.title + ': ' + evaluation.summary });
-        return evaluation;
-    }
-    // The race: a rival that completes its own objective first has won the world the player wanted.
-    if (calendarDate(world) >= START_YEAR + RIVAL_VICTORY_GRACE_YEARS) {
-        for (const rivalId of rivalsOf(world, playerId)) {
-            const rivalEvaluation = evaluateObjective(world, rivalId);
-            if (!rivalEvaluation || !rivalEvaluation.achieved) continue;
-            world.status = 'ended';
-            world.endReason = 'rival_victory';
-            world.rivalWinner = rivalId;
-            addLogEntry(world, { kind: 'ending', actorId: rivalId, importance: 3, text: 'DEFEAT — ' + getActor(world, rivalId).name + ' reaches ' + rivalEvaluation.title + ' before you: ' + rivalEvaluation.summary });
-            return evaluation;
-        }
-    }
     // Ruin: a corporation with no markets left, a movement with no followers left. Only after the first three years.
     if (calendarDate(world) >= START_YEAR + 3) {
         if (world.player.type === 'corporation'

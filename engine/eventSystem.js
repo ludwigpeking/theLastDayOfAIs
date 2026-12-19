@@ -11,6 +11,8 @@ import { nextRandom, shuffleInPlace } from './random.js';
 import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { attemptRevolution, attemptCoup, holdElection } from './politics.js';
 import { leakTech } from './research.js';
+import { releaseWeights } from './capability.js';
+import { getActor } from './world.js';
 import { forceRegimeChange } from './politics.js';
 import { massDelegation } from './machines.js';
 
@@ -160,6 +162,7 @@ function applySpecial(world, effect, context) {
             break;
         case 'tech_leak':
             leakTech(world, context.actorId || countryId, 4);
+            releaseWeights(world, getActor(world, context.actorId || countryId));
             break;
         case 'market_crash':
             for (const country of listCountries(world)) changeCountryParameter(world, country.id, 'gdp', { multiply: 0.96 });

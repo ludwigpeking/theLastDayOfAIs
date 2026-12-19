@@ -9,6 +9,8 @@ import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, shiftPolitics, clamp,
     seasonalChance, seasonalAmount, turnsInYears, isAtWar, calendarDate, START_YEAR, losePopulation,
 } from './world.js';
+import { capabilityPresentIn } from './capability.js';
+import { ageOf } from './history.js';
 import { nextRandom } from './random.js';
 import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
 import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
@@ -42,7 +44,7 @@ const NUCLEAR_WINTER_STRIKES = 8;
 const DRONE_TECHS = ['drone_swarms', 'open_src_weapons', 'autonomous_drone', 'asym_warfare', 'garage_arsenal'];
 // States that could build a bomb quickly once they decide to, and the neighbour that would make them decide.
 const NUCLEAR_THRESHOLD_STATES = { IRN: 'ISR', KOR: 'PRK', JPN: 'CHN', TWN: 'CHN', SAU: 'IRN', UKR: 'RUS', TUR: 'RUS', BRA: null, EGY: 'ISR', VNM: 'CHN' };
-const DRONE_ERA_AGI_PROGRESS = 55;
+const DRONE_CAPABILITY = 55;                // capability present in a country from which its angry provinces can build swarms
 
 export function isNuclearState(world, countryId) {
     return (world.nuclearStates || NUCLEAR_STATES).includes(countryId);
@@ -241,6 +243,11 @@ function settleWarResults(world) {
         const winners = result.outcome === 'attacker' ? [result.attacker].concat(result.attackerSupporters) : result.outcome === 'defender' ? [result.defender].concat(result.defenderSupporters) : [];
         const losers = result.outcome === 'attacker' ? [result.defender].concat(result.defenderSupporters) : result.outcome === 'defender' ? [result.attacker].concat(result.attackerSupporters) : [];
         changeWorldParameter(world, 'globalTension', { add: -15 });
+        // Recorded for the course of the world: which camp won the war of the great powers.
+        if (world.history) {
+            const winningState = winners.length ? world.countries[winners[0]] : null;
+            world.history.worldWarOutcomes.push({ turn: world.turn, winnerCamp: !winningState ? 'none' : isMachineRuled(winningState) ? 'machines' : isAutocratic(winningState) ? 'autocracies' : 'democracies' });
+        }
         if (!winners.length) {
             addLogEntry(world, { kind: 'war', targetId: 'world', importance: 3, text: 'THE WORLD WAR ENDS in exhaustion: no side has won, and nothing is settled' });
             continue;
@@ -344,11 +351,12 @@ function updateProliferation(world) {
 function holdsDroneTech(country) { return DRONE_TECHS.some(function (techId) { return country.techs.includes(techId); }); }
 
 function updateDroneWarfare(world) {
-    const droneEra = world.globals.agiProgress >= DRONE_ERA_AGI_PROGRESS || listCountries(world).some(function (country) { return holdsTech(country, 'open_src_weapons') || holdsTech(country, 'garage_arsenal'); });
-    if (!droneEra) return;
+    // Published weapon designs reach everybody; otherwise the swarm comes where the capability present allows it.
+    const designsArePublic = listCountries(world).some(function (country) { return holdsTech(country, 'open_src_weapons') || holdsTech(country, 'garage_arsenal'); });
     // Home-made air forces: an angry province no longer needs an army to hurt the state.
     for (const country of listCountries(world)) {
         if (isMachineRuled(country) || country.unrest < 60 || holdsTech(country, 'swarm_shield')) continue;
+        if (!designsArePublic && capabilityPresentIn(world, country) < DRONE_CAPABILITY) continue;
         if (nextRandom(world) >= seasonalChance(0.2)) continue;
         changeCountryParameter(world, country.id, 'infrastructure', { add: -4 });
         changeCountryParameter(world, country.id, 'legitimacy', { add: -5 });
@@ -380,18 +388,15 @@ export const EPOCHS = {
     third_pole: { numeral: 'III', name: 'THE THIRD POLE', description: 'Somewhere a state no longer answers to people. Free and unfree peoples now share the world with machine governments that do not agree with each other either.' },
 };
 
-export function epochOf(world) {
-    if (world.machines && world.machines.firstTurn) return Object.assign({ id: 'third_pole' }, EPOCHS.third_pole);
-    if (world.breachTurn) return Object.assign({ id: 'breach' }, EPOCHS.breach);
-    return Object.assign({ id: 'boom' }, EPOCHS.boom);
-}
+// The age of the world (see history.js). Kept under its old name for the callers that use it.
+export function epochOf(world) { return ageOf(world); }
 
 // The long boom ends with the first war that a crisis opened, the first nuclear weapon used, or a world war.
 function markBreach(world, warCountBefore) {
     if (world.breachTurn) return;
     if (world.wars.length <= warCountBefore && !world.worldWar && !world.stats.nuclearStrikes) return;
     world.breachTurn = world.turn;
-    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE BREACH: the long boom is over. ' + EPOCHS.breach.description });
+    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE BREACH: ' + EPOCHS.breach.description });
 }
 
 // ── Season update ───────────────────────────────────────────────────────────

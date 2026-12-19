@@ -17,6 +17,7 @@ import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
+import { releaseWeights } from './capability.js';
 import { startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient } from './politics.js';
 import {
     doctrineAllowsAction, doctrineCostFactor, doctrineEffectFactor, doctrineChanceBonus, dependenceFactorOf, influenceFactorOf,
@@ -1103,6 +1104,7 @@ const CORPORATION_ACTIONS = [
         applyExpectedChanges: false,
         onSuccess: function (world, actor) {
             leakTech(world, actor.id, 4);
+            releaseWeights(world, actor);
             changeWorldParameter(world, 'aiRisk', { add: 1.5 });
             for (const country of listCountries(world)) {
                 changeCountryParameter(world, country.id, 'aiAdoption', { add: 0.004 });

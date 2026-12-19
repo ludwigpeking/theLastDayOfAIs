@@ -6,7 +6,9 @@ import {
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
     influenceDecayPerYearIn, businessClimateOf,
 } from './world.js';
-import { sumMechanic, sumPolityBuff, polityKeyOf, AGI_FRONTIER_SCORE } from './techMechanics.js';
+import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
+import { updateCapability } from './capability.js';
+import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
 import { updateRegimes, updateWars, effectiveSurveillance } from './politics.js';
 import { rollEvents } from './eventSystem.js';
@@ -131,8 +133,8 @@ function updateGlobals(world) {
     const policyFactor = clamp((1 + 0.6 * policyWeightedSum / gdpSum) / 1.185, 0.4, 1.5);
     world.globals.treatyLevel = (world.globals.treatyLevel || 0) * seasonalFactor(0.97);
     riskTotal = riskTotal * policyFactor * (1 - world.globals.treatyLevel);
-    // AGI progress reaches 100 when the most capable actor matches the path to recursive self-improvement.
-    world.globals.agiProgress = clamp(Math.max(world.globals.agiProgress, 100 * Math.pow(bestFrontier / AGI_FRONTIER_SCORE, 2)), 0, 100);
+    // Capability belongs to each actor; the world only records who leads and what has been published.
+    updateCapability(world, TURNS_PER_YEAR);
     // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.
     const warRisk = 2.5 * world.wars.length + (world.worldWar ? 8 : 0);
     const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 400)) + warRisk, 0, 100);
@@ -406,6 +408,7 @@ function changeCountryParameterQuietly(country, parameterName, amount, minimum, 
 // Call once after createWorld (and after setting world.player).
 export function initializeWorld(world, gameData) {
     updateGlobals(world);
+    ensureHistory(world);
     captureVictoryBaseline(world);
     for (const actor of listActors(world)) {
         if (!isPlayer(world, actor.id) || world.player.autoResearch) chooseResearch(world, actor.id);
@@ -457,14 +460,6 @@ export function endTurn(world, gameData, options) {
     // Questions the player left unanswered take their default.
     expireDecisions(world);
 
-    // Containment begins when the player has covered half the distance from the starting position to the objective.
-    if (playerId && objectiveBefore && world.playerStartProgress === undefined) world.playerStartProgress = objectiveBefore.progress;
-    if (playerId && !world.containmentTurn && objectiveBefore
-        && objectiveBefore.progress >= Math.max(CONTAINMENT_PROGRESS, world.playerStartProgress + 0.5 * (1 - world.playerStartProgress))) {
-        world.containmentTurn = world.turn;
-        const rivalNames = rivalsOf(world, playerId).map(function (rivalId) { return displayName(world, rivalId); });
-        if (rivalNames.length) addLogEntry(world, { kind: 'diplomacy', targetId: playerId, importance: 3, text: 'CONTAINMENT: ' + rivalNames.join(', ') + ' see how far you have come and turn their full attention to stopping you. They will now move every season' });
-    }
     const actorIds = shuffleInPlace(world, listActors(world).map(function (actor) { return actor.id; }));
     for (const actorId of actorIds) {
         if (world.status !== 'running') break;
@@ -493,6 +488,9 @@ export function endTurn(world, gameData, options) {
     updateArrangements(world);
     updateGlobals(world);
     if (world.status === 'running') rollEvents(world, gameData.events);
+    // The course of the world is read from its state: events of the Upheaval, forks, and the Ruin if it has come.
+    updateHistory(world);
+    if (world.status === 'running' && world.history.ruinTurn) concludeWorld(world, 'ruin');
 
     world.turn++;
     world.season++;
@@ -519,10 +517,11 @@ export function endTurn(world, gameData, options) {
     }
     recordHistory(world);
     if (world.status === 'running' && world.turn > world.maxTurns) {
-        world.status = 'ended';
-        world.endReason = 'time';
         addLogEntry(world, { kind: 'ending', importance: 3, text: 'The year ' + world.year + ' arrives. The age of transition is over.' });
+        concludeWorld(world, 'time');
     }
+    // Machine states that have come to hold the world end it in their own finale.
+    if (world.status === 'ended' && world.endReason === 'machine_dominion' && !world.finale) concludeWorld(world, 'machine_dominion');
     if (settings.onTurnEnd) settings.onTurnEnd(world);
     return world;
 }

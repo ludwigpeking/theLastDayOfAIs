@@ -4,6 +4,7 @@ import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techM
 import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { researchRegimeFactor } from './factions.js';
+import { frontierPaceOf, isFrontierTech } from './capability.js';
 
 export function polityKeyOfActor(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
@@ -52,8 +53,12 @@ export function availableTechsFor(world, actorId) {
         .map(function (tech) { return tech.id; });
 }
 
+// The frontier is the slow part of research: it waits for compute and for what the world allows, so its technologies
+// cost more work the slower the frontier moves (see frontierPaceOf).
 export function researchCostForActor(world, actorId, techId) {
-    return researchCostFor(techId, polityKeyOfActor(world, actorId));
+    const baseCost = researchCostFor(techId, polityKeyOfActor(world, actorId));
+    if (baseCost === null || !isFrontierTech(techId)) return baseCost;
+    return Math.ceil(baseCost / frontierPaceOf(world));
 }
 
 export function grantTech(world, actorId, techId, reason) {

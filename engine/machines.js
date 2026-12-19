@@ -11,6 +11,7 @@ import {
 import { nextRandom } from './random.js';
 import { startWar, warOdds, forceRegimeChange } from './politics.js';
 import { sumMechanic } from './techMechanics.js';
+import { capabilityPresentIn } from './capability.js';
 
 // How a machine government regards the people it rules.
 export const MACHINE_DISPOSITIONS = {
@@ -28,8 +29,9 @@ export const MACHINE_DISPOSITIONS = {
     },
 };
 
-export const EMERGENCE_AGI_PROGRESS = 70;        // machine rule is impossible below this AGI progress
-export const EMERGENCE_AI_RISK = 30;             // … and below this world AI risk
+export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible where the capability present in the country is below this
+const EMERGENCE_RATE_PER_YEAR = 1.0;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
+const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
 const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
 const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
 const LIBERATION_REGIME = 'democracy';
@@ -58,20 +60,24 @@ export function machineSharesOf(world) {
 
 function safetyOf(country) { return sumMechanic(country.techs, 'safety'); }
 
-// Chance per year that the systems of a country stop answering to it.
+// Chance per year that the systems of a country stop answering to it. It follows from the country itself:
+// how strong the AI is that works there (whoever built it), how much of the state it runs, and how well it is held.
 export function emergenceRiskOf(world, country) {
-    const globals = world.globals;
-    if (globals.agiProgress < EMERGENCE_AGI_PROGRESS || globals.aiRisk < EMERGENCE_AI_RISK) return 0;
     if (isMachineRuled(country) || country.type === 'haven') return 0;
-    const progressPressure = clamp((globals.agiProgress - EMERGENCE_AGI_PROGRESS) / 30, 0.1, 1);
-    const riskPressure = clamp((globals.aiRisk - EMERGENCE_AI_RISK) / 40, 0.1, 1.2);
-    // A country that runs on AI, pushes it without restraint, and is badly governed is the likeliest to lose its grip.
-    const exposure = clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1)) * (1 + clamp((50 - country.legitimacy) / 50, 0, 1));
+    const capabilityPresent = capabilityPresentIn(world, country);
+    if (capabilityPresent < EMERGENCE_CAPABILITY) return 0;
+    const capabilityPressure = clamp((capabilityPresent - EMERGENCE_CAPABILITY) / 30, 0.1, 1);
+    // Delegation: a country that runs on AI and pushes it without restraint has handed over the most.
+    const delegation = clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1));
+    // A weak government hands over more and notices less.
+    const governmentWeakness = 1 + clamp((50 - country.legitimacy) / 50, 0, 1);
+    // A world at war and careless with its machines is more dangerous for everyone in it.
+    const worldDanger = clamp(0.5 + world.globals.aiRisk / 60, 0.5, 1.5);
     // Safety work protects; a tested off-switch protects most of all.
-    const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + 0.12 * safetyOf(country));
+    const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + SAFETY_PROTECTION * safetyOf(country));
     // Every state that falls teaches the others to guard their own switches.
     const lessonsLearned = 1 / (1 + 0.6 * machineStatesOf(world).length);
-    return clamp(0.08 * progressPressure * riskPressure * exposure * protection * lessonsLearned, 0, 0.5);
+    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned, 0, 0.5);
 }
 
 function chooseDisposition(world, country) {
