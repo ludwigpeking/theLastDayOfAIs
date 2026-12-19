@@ -18,14 +18,17 @@ import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
 import { releaseWeights } from './capability.js';
-import { startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient } from './politics.js';
+import {
+    startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
+    warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE,
+} from './politics.js';
 import {
     doctrineAllowsAction, doctrineCostFactor, doctrineEffectFactor, doctrineChanceBonus, dependenceFactorOf, influenceFactorOf,
     updateMilestones, dropUnfitDoctrine, DOCTRINES,
 } from './doctrines.js';
 import { isAutocracy, checkVictory, evaluateObjective, CLIENT_DEPENDENCE, CAPTURE_INFLUENCE, MARS_PROGRAM_STAGES, followerShareOfWorld } from './victory.js';
 import { captureState, diffStates } from './feedback.js';
-import { isNuclearState, nuclearStrike, FLASHPOINTS } from './conflict.js';
+import { isNuclearState, nuclearStrike, FLASHPOINTS, quarrelBetween } from './conflict.js';
 import { isMachineRuled } from './machines.js';
 import {
     factionEffectFactor, feedFaction, purgeStrongestFaction, shareSpoils, factionsOf, crisisWindowFactor, CONTRIBUTION_POINTS, addContribution,
@@ -543,11 +546,12 @@ const STATE_ACTIONS = [
     },
     {
         id: 'declare_war', label: 'Declare War', category: 'military', targets: 'foreign_country', regimes: ['authoritarian', 'totalitarian'],
-        description: 'Open war. Victory imposes your ideology and bloc; defeat can topple you.',
+        description: 'Open war. If the enemy capitulates it pays reparations and its regime is replaced by yours; if you capitulate, the same is done to you.',
         cost: function () { return 90; },
         isAvailable: function (world, actor, targetId) {
             const target = world.countries[targetId];
             const restedFromLastWar = actor.lastWarTurn === undefined || world.turn - actor.lastWarTurn >= turnsInYears(5);
+            if (!isPlayerActor(world, actor) && !quarrelBetween(actor.id, targetId)) return false;
             return world.wars.length < 5 && !isAtWar(world, actor.id) && !isAtWar(world, targetId) && restedFromLastWar && target.type !== 'haven' && target.bloc !== actor.id
                 && relationBetweenStates(world, actor.id, targetId) < -0.3 && warOdds(world, actor.id, targetId) > 1.2;
         },
@@ -561,7 +565,11 @@ const STATE_ACTIONS = [
             ];
         },
         applyExpectedChanges: false,
-        onSuccess: function (world, actor, targetId) { startWar(world, actor.id, targetId); return ''; },
+        onSuccess: function (world, actor, targetId) {
+            const quarrel = quarrelBetween(actor.id, targetId);
+            startWar(world, actor.id, targetId, quarrel ? 'over ' + quarrel.place : 'by decision of its government');
+            return '';
+        },
     },
     {
         id: 'war_of_liberation', label: 'War of Liberation', category: 'military', targets: 'foreign_country',
@@ -578,7 +586,7 @@ const STATE_ACTIONS = [
         applyExpectedChanges: false,
         onSuccess: function (world, actor, targetId) {
             changeCountryParameter(world, actor.id, 'legitimacy', { add: 4 });
-            startWar(world, actor.id, targetId);
+            startWar(world, actor.id, targetId, 'to free it from machine rule');
             return 'odds ' + warOdds(world, actor.id, targetId).toFixed(1);
         },
     },
@@ -614,35 +622,8 @@ const STATE_ACTIONS = [
         },
     },
     {
-        id: 'join_war', label: 'Join a War', category: 'military', targets: 'war',
-        description: 'Commit forces to a side of an ongoing war.',
-        cost: function () { return 45; },
-        changes: function (world, actor, warId) {
-            const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            if (!war) return [];
-            const side = chooseWarSide(world, actor.id, war);
-            const enemyId = side === 'attacker' ? war.defender : war.attacker;
-            return [{ kind: 'warSupport', countryId: enemyId, delta: 0.06 * actor.military }, param(actor.id, 'military', -actor.military * 0.03), worldChange('globalTension', 3)];
-        },
-        isAvailable: function (world, actor, warId) {
-            const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            if (!war) return false;
-            const involved = [war.attacker, war.defender].concat(war.attackerSupporters, war.defenderSupporters);
-            return !involved.includes(actor.id) && chooseWarSide(world, actor.id, war) !== null;
-        },
-        applyExpectedChanges: false,
-        onSuccess: function (world, actor, warId) {
-            const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            if (!war) return '';
-            joinWar(world, war, actor.id, chooseWarSide(world, actor.id, war), actor.type === 'major');
-            changeCountryParameter(world, actor.id, 'military', { add: -0.03 * actor.military });
-            changeWorldParameter(world, 'globalTension', { add: 3 });
-            return 'your forces fight beside your ally for as long as the war lasts';
-        },
-    },
-    {
         id: 'sue_for_peace', label: 'Sue for Peace', category: 'military', targets: 'war',
-        description: 'Negotiate a ceasefire in a war you are fighting. Both sides lose some face; the killing stops.',
+        description: 'Ask for peace in a war you are fighting. If you are clearly losing you pay reparations and your government is discredited (the enemy may refuse and demand capitulation); otherwise it is a ceasefire and nothing is paid.',
         cost: function () { return 40; },
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
@@ -656,9 +637,18 @@ const STATE_ACTIONS = [
         onSuccess: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
             if (!war) return '';
+            const ownSide = sideOfBelligerent(war, actor.id);
+            const ownMorale = ownSide === 'attacker' ? war.attackerMorale : war.defenderMorale;
+            const enemyMorale = ownSide === 'attacker' ? war.defenderMorale : war.attackerMorale;
+            changeWorldParameter(world, 'globalTension', { add: -4 });
+            if (ownMorale < BREAKING_EDGE_MORALE || ownMorale < enemyMorale - 20) {
+                const answer = offerPeace(world, war, ownSide);
+                if (answer === 'refused') return 'the enemy demands unconditional capitulation; the war goes on';
+                changeCountryParameter(world, actor.id, 'unrest', { add: -4 });
+                return 'peace, and you pay for it';
+            }
             endWar(world, war, 'armistice');
             changeCountryParameter(world, actor.id, 'unrest', { add: -4 });
-            changeWorldParameter(world, 'globalTension', { add: -4 });
             return '';
         },
     },
@@ -763,7 +753,7 @@ const STATE_ACTIONS = [
             const target = world.countries[targetId];
             const restedFromLastWar = actor.lastWarTurn === undefined || world.turn - actor.lastWarTurn >= turnsInYears(5);
             const cracking = target.legitimacy < 40 || target.unrest > 55;
-            return isAutocracy(target) && cracking && world.wars.length < 3 && !isAtWar(world, actor.id) && !isAtWar(world, targetId) && restedFromLastWar
+            return isPlayerActor(world, actor) && isAutocracy(target) && cracking && world.wars.length < 3 && !isAtWar(world, actor.id) && !isAtWar(world, targetId) && restedFromLastWar
                 && target.type !== 'haven' && warOdds(world, actor.id, targetId) > 1.0;
         },
         changes: function (world, actor, targetId) {
@@ -775,7 +765,7 @@ const STATE_ACTIONS = [
             ];
         },
         applyExpectedChanges: false,
-        onSuccess: function (world, actor, targetId) { startWar(world, actor.id, targetId); return 'war'; },
+        onSuccess: function (world, actor, targetId) { startWar(world, actor.id, targetId, 'to bring down an autocracy that is cracking'); return 'war'; },
     },
     {
         id: 'ai_dividend', label: 'Pay the AI Dividend', category: 'society', targets: 'self', doctrines: ['aligned_abundance'],
@@ -1452,27 +1442,6 @@ const NONSTATE_ACTIONS = [
         },
     },
     {
-        id: 'volunteer_brigades', label: 'Send Volunteer Brigades', category: 'violence', targets: 'any_country',
-        description: 'Back one side of a war. If it wins you enter the defeated country with the victors: followers, legality and power points.',
-        cost: function () { return 30; },
-        isAvailable: function (world, actor, countryId) {
-            if (!isAtWar(world, countryId)) return false;
-            const alreadyBacking = world.wars.some(function (war) { return ((war.backers || {})[countryId] || []).includes(actor.id); });
-            return !alreadyBacking && (world.countries[countryId].followers[actor.id] || 0) >= 0.02;
-        },
-        changes: function () { return []; },
-        onSuccess: function (world, actor, countryId) {
-            for (const war of world.wars) {
-                if (war.attacker !== countryId && war.defender !== countryId) continue;
-                war.backers = war.backers || {};
-                war.backers[countryId] = war.backers[countryId] || [];
-                war.backers[countryId].push(actor.id);
-                if (war.attacker === countryId) war.attackerMorale += 5; else war.defenderMorale += 5;
-            }
-            return 'your brigades march with ' + displayName(world, countryId);
-        },
-    },
-    {
         id: 'mars_program', label: 'Advance the Mars Program', category: 'technology', targets: 'self', onlyActors: ['mars'],
         description: 'The next stage of the road off-world. Each stage needs believers, technologies and a world capable enough to build it.',
         cost: function (world, actor) { const stage = nextMarsStage(actor); return stage ? stage.cost : 999; },
@@ -1496,7 +1465,155 @@ const NONSTATE_ACTIONS = [
     },
 ];
 
-export const ACTIONS = { state: STATE_ACTIONS, corporation: CORPORATION_ACTIONS, nsa: NONSTATE_ACTIONS };
+// ── Taking part in somebody else's war ──────────────────────────────────────
+// The same three choices for every role, made on one of the two main belligerents:
+//   embargo        — against it: it fights and produces with less
+//   lend-lease     — for it: arms and money, repaid first from the reparations if it wins
+//   direct support — for it: you enter the war yourself
+
+const LEND_LEASE_COST = 40;
+
+function isPlayerActor(world, actor) { return Boolean(world.player && world.player.id === actor.id); }
+function enemyOfBelligerent(war, countryId) { return war.attacker === countryId ? war.defender : war.attacker; }
+function supportersOfBelligerent(war, countryId) { return war.attacker === countryId ? war.attackerSupporters : war.defenderSupporters; }
+function isLenderTo(war, actorId, countryId) { return (war.loans || []).some(function (loan) { return loan.lenderId === actorId && loan.borrowerId === countryId; }); }
+function isFightingBeside(war, actorId, countryId) {
+    return (supportersOfBelligerent(war, countryId).includes(actorId) && (war.committed || []).includes(actorId)) || ((war.backers || {})[countryId] || []).includes(actorId);
+}
+// Whether the actor already stands on this belligerent's side, in any way.
+function standsWith(war, actorId, countryId) {
+    return countryId === actorId || supportersOfBelligerent(war, countryId).includes(actorId) || isLenderTo(war, actorId, countryId) || ((war.backers || {})[countryId] || []).includes(actorId);
+}
+function isEmbargoing(war, actorId, countryId) {
+    return ((war.embargoes || {})[countryId] || []).some(function (embargo) { return embargo.actorId === actorId; });
+}
+
+// How much an embargo by this actor weighs on the country: a state by its share of the world economy,
+// a corporation by its share of the country's market, a movement by its following there.
+export function embargoWeightOf(world, actor, countryId) {
+    const actorType = actorTypeOf(world, actor.id);
+    if (actorType === 'state') {
+        let worldGdp = 0;
+        for (const country of listCountries(world)) worldGdp += country.gdp;
+        return clamp(0.02 + 1.5 * actor.gdp / worldGdp, 0.02, 0.3);
+    }
+    if (actorType === 'corporation') return clamp(0.4 * (actor.shares[countryId] || 0), 0.01, 0.15);
+    return clamp(0.5 * (world.countries[countryId].followers[actor.id] || 0), 0.01, 0.15);
+}
+
+const WAR_INTERVENTION_ACTIONS = [
+    {
+        id: 'war_embargo', label: 'Embargo', category: 'military', targets: 'any_country',
+        description: 'Against a country at war: stop trading with it until the war ends. It fights with less, its economy shrinks, and its morale falls. It costs you some trade.',
+        requirementText: function () { return 'The target must be one of the two main belligerents of a war, and you must not be on its side.'; },
+        cost: function () { return 20; },
+        isAvailable: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            // The two belligerents are already doing each other all the harm they can.
+            return Boolean(war) && sideOfBelligerent(war, actor.id) === null && !standsWith(war, actor.id, countryId) && !isEmbargoing(war, actor.id, countryId);
+        },
+        changes: function (world, actor, countryId) {
+            const weight = embargoWeightOf(world, actor, countryId);
+            const changes = [{ kind: 'warSupport', countryId: countryId, delta: weight }, param(countryId, 'gdp', -0.08 * weight)];
+            if (actorTypeOf(world, actor.id) === 'state') changes.push(param(actor.id, 'gdp', -0.005));
+            return changes;
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            if (!war) return '';
+            const weight = embargoWeightOf(world, actor, countryId);
+            war.embargoes = war.embargoes || {};
+            war.embargoes[countryId] = war.embargoes[countryId] || [];
+            war.embargoes[countryId].push({ actorId: actor.id, weight: weight });
+            const actorType = actorTypeOf(world, actor.id);
+            if (actorType === 'state') changeCountryParameter(world, actor.id, 'gdp', { multiply: 0.995 });
+            if (actorType === 'corporation') actor.shares[countryId] = 0.5 * (actor.shares[countryId] || 0);
+            addLogEntry(world, { kind: 'war', actorId: actor.id, targetId: countryId, importance: 2, text: 'EMBARGO: ' + displayName(world, actor.id) + ' stops trading with ' + displayName(world, countryId) + ' for as long as the war lasts' });
+            return 'its strength falls by ' + Math.round(50 * weight) + '% and its morale by ' + (16 * weight).toFixed(1) + ' points a year';
+        },
+    },
+    {
+        id: 'lend_lease', label: 'Lend-Lease', category: 'military', targets: 'any_country',
+        description: 'For a country at war: arms and money on credit. It fights with more and its morale holds. If it wins, you are repaid one and a half times, first, from the reparations; if it does not, the loan is lost.',
+        requirementText: function () { return 'The target must be one of the two main belligerents of a war, and you must not be on the other side.'; },
+        cost: function () { return LEND_LEASE_COST; },
+        isAvailable: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            if (!war || countryId === actor.id) return false;
+            const enemyId = enemyOfBelligerent(war, countryId);
+            return !standsWith(war, actor.id, enemyId) && !isLenderTo(war, actor.id, countryId) && !isFightingBeside(war, actor.id, countryId);
+        },
+        changes: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            return war ? [{ kind: 'warSupport', countryId: enemyOfBelligerent(war, countryId), delta: 0.06 * (actor.military || 0) }, worldChange('globalTension', 2)] : [];
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            if (!war) return '';
+            const isState = actorTypeOf(world, actor.id) === 'state';
+            war.loans = war.loans || [];
+            war.loans.push({ lenderId: actor.id, borrowerId: countryId, amount: LEND_LEASE_COST, isState: isState });
+            if (isState && !supportersOfBelligerent(war, countryId).includes(actor.id)) supportersOfBelligerent(war, countryId).push(actor.id);
+            changeWorldParameter(world, 'globalTension', { add: 2 });
+            addLogEntry(world, { kind: 'war', actorId: actor.id, targetId: countryId, importance: 2, text: 'LEND-LEASE: ' + displayName(world, actor.id) + ' arms ' + displayName(world, countryId) + ' on credit' });
+            return 'repaid ' + Math.round(1.5 * LEND_LEASE_COST) + ' PP from the reparations if ' + displayName(world, countryId) + ' wins';
+        },
+    },
+    {
+        id: 'direct_support', label: 'Enter the War', category: 'military', targets: 'any_country',
+        description: 'For a country at war: fight beside it yourself. Your forces count in every battle; you share the victory, and the enemy treats you as an enemy.',
+        requirementText: function () { return 'The target must be one of the two main belligerents of a war; you must not be on the other side, nor fighting a war of your own.'; },
+        cost: function () { return 60; },
+        isAvailable: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            // A computer-played great power enters a war by the rule of escalation (see conflict.js), not by this action.
+            if (!war || countryId === actor.id || !isPlayerActor(world, actor)) return false;
+            const enemyId = enemyOfBelligerent(war, countryId);
+            if (standsWith(war, actor.id, enemyId) || isFightingBeside(war, actor.id, countryId)) return false;
+            return actorTypeOf(world, actor.id) !== 'state' || !warOfBelligerent(world, actor.id);
+        },
+        changes: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            if (!war) return [];
+            const changes = [{ kind: 'warSupport', countryId: enemyOfBelligerent(war, countryId), delta: 0.3 * (actor.military || 0) }, worldChange('globalTension', 5)];
+            if (actorTypeOf(world, actor.id) === 'state') changes.push(param(actor.id, 'military', -actor.military * 0.03));
+            return changes;
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, countryId) {
+            const war = warOfBelligerent(world, countryId);
+            if (!war) return '';
+            const enemyId = enemyOfBelligerent(war, countryId);
+            const side = sideOfBelligerent(war, countryId);
+            changeWorldParameter(world, 'globalTension', { add: 5 });
+            if (actorTypeOf(world, actor.id) === 'state') {
+                if (supportersOfBelligerent(war, countryId).includes(actor.id)) {
+                    war.committed = war.committed || [];
+                    war.committed.push(actor.id);
+                    addLogEntry(world, { kind: 'war', actorId: actor.id, targetId: enemyId, importance: 3, text: 'ESCALATION: ' + displayName(world, actor.id) + ' enters the war with its own forces beside ' + displayName(world, countryId) });
+                } else {
+                    joinWar(world, war, actor.id, side, true);
+                }
+                changeCountryParameter(world, actor.id, 'military', { add: -0.03 * actor.military });
+                return 'your forces fight beside ' + displayName(world, countryId) + ' for as long as the war lasts';
+            }
+            war.backers = war.backers || {};
+            war.backers[countryId] = war.backers[countryId] || [];
+            war.backers[countryId].push(actor.id);
+            // The enemy treats you as an enemy.
+            actor.bannedIn[enemyId] = true;
+            if (actor.shares) actor.shares[enemyId] = 0;
+            addLogEntry(world, { kind: 'war', actorId: actor.id, targetId: enemyId, importance: 2, text: displayName(world, actor.id) + ' enters the war beside ' + displayName(world, countryId) + '; ' + displayName(world, enemyId) + ' outlaws it' });
+            return 'you fight beside ' + displayName(world, countryId) + '; ' + displayName(world, enemyId) + ' has outlawed you';
+        },
+    },
+];
+
+export const ACTIONS = {
+    state: STATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS), corporation: CORPORATION_ACTIONS.concat(WAR_INTERVENTION_ACTIONS), nsa: NONSTATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS),
+};
 
 // Human-readable requirements, shown to the player when an action is locked.
 const REQUIREMENTS = {
@@ -1512,7 +1629,6 @@ const REQUIREMENTS = {
     espionage: 'a target holding a technology you can use',
     sanctions: 'a target outside your bloc that you are not already sanctioning',
     declare_war: 'peace for 5 years, a hostile target not at war, forces ≥ 1.2× its defence (incl. its bloc leader), fewer than 3 wars in the world',
-    join_war: 'a war in which you clearly favour one side',
     sue_for_peace: 'a war you are fighting, at least 2 years old, with your side’s morale at ' + PEACE_SEEKING_MORALE + ' or below',
     sponsor_coup: 'a minor state outside your bloc with legitimacy < 45, no more than twice your size',
     color_revolution: 'an autocracy with unrest > 40',
@@ -1539,7 +1655,6 @@ const REQUIREMENTS = {
     expeditionary_corps: 'a small autocracy of no more than your own weight, in trouble (unrest > 25 or at war), and military 10 or more',
     seek_sanctuary: '≥ 3% followers in a country that has not banned you',
     convert_ruler: '≥ 25% followers in a great power, or 30% in a smaller state',
-    volunteer_brigades: '≥ 2% followers in a country at war',
     support_dissidents: 'an autocracy to work in',
     free_internet_corridor: 'an autocracy whose internet is not already open',
     liberation_intervention: 'peace for 5 years, an autocracy with legitimacy < 40 or unrest > 55, forces at least equal to its defence, fewer than 3 wars in the world',

@@ -10,7 +10,7 @@ import {
     seasonalChance, seasonalAmount, turnsInYears, isAtWar, calendarDate, START_YEAR, losePopulation,
 } from './world.js';
 import { capabilityPresentIn } from './capability.js';
-import { ageOf } from './history.js';
+import { ageOf, UPHEAVAL_EVENTS } from './history.js';
 import { nextRandom } from './random.js';
 import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
 import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
@@ -39,6 +39,9 @@ const QUIET_YEARS = 3;                     // the long boom: almost no new quarr
 const CRISIS_SEASONS = 2;                  // seasons between a crisis and the decision for war or stand-down
 const FLASHPOINT_REST_YEARS = 4;           // a quarrel that was stood down is not reopened before this
 const MAJOR_SUPPORTER_WEIGHT = 0.3;        // share of a great power's army that fights for an ally (see politics.sideStrength)
+const MAXIMUM_WORLD_WARS = 2;                // great powers do not fight each other a third time
+const WORLD_WAR_REST_YEARS = 12;           // nor again within this many years of the last time
+const WORLD_WAR_RELUCTANCE = 0.35;         // how much less readily a great power enters a war against another great power
 const NUCLEAR_DESPERATION_MORALE = 25;     // a nuclear belligerent below this morale may strike
 const NUCLEAR_WINTER_STRIKES = 8;
 const DRONE_TECHS = ['drone_swarms', 'open_src_weapons', 'autonomous_drone', 'asym_warfare', 'garage_arsenal'];
@@ -60,6 +63,11 @@ export function internalCrisisOf(country) {
 }
 
 function flashpointKey(aggressorId, targetId) { return aggressorId + '>' + targetId; }
+
+// The old quarrel between two states, as the aggressor holds it, or null.
+export function quarrelBetween(aggressorId, targetId) {
+    return (FLASHPOINTS[aggressorId] || []).find(function (quarrel) { return quarrel.targetId === targetId; }) || null;
+}
 
 // The next quarrel a state could take up, or null.
 export function openFlashpointOf(world, aggressorId) {
@@ -134,7 +142,7 @@ function resolveCrises(world) {
         const warChance = clamp(warChanceWithoutPlayer + (crisis.warChanceShift || 0), 0.03, 0.97);
         if (nextRandom(world) < warChance) {
             world.flashpoints.settled[key] = true;
-            startWar(world, crisis.aggressorId, crisis.targetId);
+            startWar(world, crisis.aggressorId, crisis.targetId, 'over ' + crisis.place);
             const blame = creditCrisisOutcome(world, crisis, true, warChanceWithoutPlayer, warChance);
             if (blame) addLogEntry(world, { kind: 'war', actorId: crisis.aggressorId, targetId: crisis.targetId, importance: 2, text: 'The crisis at ' + crisis.place + ' ends in war' + blame });
         } else {
@@ -189,8 +197,14 @@ function escalateWars(world) {
             if (!side) continue;
             // A great power steps in when its side is losing, or when a rival great power already has.
             const sideMorale = side === 'attacker' ? war.attackerMorale : war.defenderMorale;
+            const enemyMorale = side === 'attacker' ? war.defenderMorale : war.attackerMorale;
             const rivalIsIn = side === 'attacker' ? defenderHasMajor : attackerHasMajor;
-            const annualChance = (sideMorale < 55 ? 0.25 : 0.05) + (rivalIsIn ? 0.3 : 0) + 0.2 * world.globals.globalTension / 100;
+            // Entering against another great power makes it a world war: nobody does that lightly, and not a third time.
+            if (rivalIsIn && ((world.stats.worldWars || 0) >= MAXIMUM_WORLD_WARS || world.worldWar
+                || (world.stats.lastWorldWarEndTurn !== undefined && world.turn - world.stats.lastWorldWarEndTurn < turnsInYears(WORLD_WAR_REST_YEARS)))) continue;
+            // A great power steps in to save a side that is losing, seldom otherwise.
+            const isLosing = sideMorale < 50 && sideMorale < enemyMorale;
+            const annualChance = (isLosing ? 0.3 : 0.03) * (rivalIsIn ? WORLD_WAR_RELUCTANCE : 1) + 0.1 * world.globals.globalTension / 100 * (rivalIsIn ? WORLD_WAR_RELUCTANCE : 1);
             if (nextRandom(world) >= seasonalChance(annualChance * eraFactor(world))) continue;
             // A backer that was sending arms now sends armies.
             if (isInvolved(war, major.id)) {
@@ -240,6 +254,7 @@ function settleWarResults(world) {
         if (!isWorldWar) continue;
         world.worldWar = null;
         world.stats.lastCatastropheTurn = world.turn;
+        world.stats.lastWorldWarEndTurn = world.turn;
         const winners = result.outcome === 'attacker' ? [result.attacker].concat(result.attackerSupporters) : result.outcome === 'defender' ? [result.defender].concat(result.defenderSupporters) : [];
         const losers = result.outcome === 'attacker' ? [result.defender].concat(result.defenderSupporters) : result.outcome === 'defender' ? [result.attacker].concat(result.attackerSupporters) : [];
         changeWorldParameter(world, 'globalTension', { add: -15 });
@@ -380,23 +395,15 @@ function updateDroneWarfare(world) {
     }
 }
 
-// ── The three ages ──────────────────────────────────────────────────────────
-
-export const EPOCHS = {
-    boom: { numeral: 'I', name: 'THE LONG BOOM', description: 'Little conflict, much building. Every power grows and reaches for the same machines.' },
-    breach: { numeral: 'II', name: 'THE BREACH', description: 'The camps have parted over who rules and what the machines are for. Regimes in trouble reach for old quarrels; drones and warheads are cheap.' },
-    third_pole: { numeral: 'III', name: 'THE THIRD POLE', description: 'Somewhere a state no longer answers to people. Free and unfree peoples now share the world with machine governments that do not agree with each other either.' },
-};
-
 // The age of the world (see history.js). Kept under its old name for the callers that use it.
 export function epochOf(world) { return ageOf(world); }
 
-// The long boom ends with the first war that a crisis opened, the first nuclear weapon used, or a world war.
+// The Breach, one of the three events of the Upheaval: the first war that a crisis opened, the first nuclear weapon used, or a world war.
 function markBreach(world, warCountBefore) {
     if (world.breachTurn) return;
     if (world.wars.length <= warCountBefore && !world.worldWar && !world.stats.nuclearStrikes) return;
     world.breachTurn = world.turn;
-    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE BREACH: ' + EPOCHS.breach.description });
+    addLogEntry(world, { kind: 'turning', targetId: 'world', importance: 3, text: 'THE BREACH: ' + UPHEAVAL_EVENTS.breach.description });
 }
 
 // ── Season update ───────────────────────────────────────────────────────────

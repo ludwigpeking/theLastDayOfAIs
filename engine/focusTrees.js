@@ -61,7 +61,7 @@ export const FOCUS_TREES = {
             { id: 'usa_hold_europe', icon: 'shield', name: 'Hold the Line in Europe', row: 1, column: 4, seasons: ANSWER_SEASONS, cost: 15,
                 problem: 'A Russia that wins in Ukraine tells every autocrat that borders can be moved. Stay until Kyiv can stand, whatever it costs at home.',
                 requires: ['usa_two_fronts'], exclusiveWith: ['usa_pivot_pacific'],
-                now: { legitimacy: -2 }, costFactors: { foreign_aid: 0.7, sanctions: 0.8, join_war: 0.8 }, effectFactors: { foreign_aid: 1.3 } },
+                now: { legitimacy: -2 }, costFactors: { foreign_aid: 0.7, sanctions: 0.8, lend_lease: 0.8, direct_support: 0.8 }, effectFactors: { foreign_aid: 1.3 } },
             { id: 'usa_pivot_pacific', icon: 'compass', name: 'Pivot to the Pacific', row: 1, column: 5, seasons: ANSWER_SEASONS, cost: 15,
                 problem: 'The century will be decided in the Taiwan Strait, not on the Dnipro. Leave Europe to the Europeans and move the fleet.',
                 requires: ['usa_two_fronts'], exclusiveWith: ['usa_hold_europe'],

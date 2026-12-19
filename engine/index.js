@@ -75,7 +75,8 @@ export {
     blocStandingOf, hasLowProfile, crisisWindowFactor, creedStatesOf, creedSeasonsOf,
 };
 export { rivalsOf, isRivalOfPlayer, alliesInCauseOf } from './rivalry.js';
-export { epochOf, EPOCHS, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
+export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
+export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
 export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
 export { AGES, UPHEAVAL_EVENTS, FINALES, ageOf, eventsOf, forksOf, finaleIdOf, worldMeasuresOf, concludeWorld } from './history.js';

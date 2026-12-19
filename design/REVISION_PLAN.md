@@ -40,6 +40,9 @@ Each stage leaves the game playable and ends with its checks and a commit.
   economies) brings it early, restraint (treaties, restrictive policy) and a war over the chip strait bring it late.
 - A4. Machine takeover is local: capability present × delegation against control; the first within about four years
   of the threshold where delegation is deep. Autonomous weapons where the weapon technologies are present.
+- A4b. (The user, 2026-12-19) The Threshold is an event inside the Upheaval, not an age, and it is the mark at
+  which AI starts to be uncontrollable: no state is taken over before it; world AI risk counts for half before it
+  and for more each year after it, and after it risk is what mainly decides how soon a state is lost.
 - A5. No victory and no "outrun by a rival" for the player. Objectives remain the motives of the bots.
 - A6. The finale: `finaleOf(world)` names one of nine from the state of the world; the game ends at machine
   dominion, at ruin, or in 2055.
@@ -99,8 +102,8 @@ years and then grows again; a small refuser alone becomes a client or stays poor
 
 ## Progress
 
-- [ ] A. The timeline
-- [ ] B. War
+- [x] A. The timeline
+- [x] B. War
 - [ ] C. Economy and society
 - [ ] D. Why
 - [ ] E. Interface

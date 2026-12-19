@@ -111,6 +111,8 @@ function payIncome(world) {
 
 // ── World aggregates ────────────────────────────────────────────────────────
 
+const RISK_SHARE_BEFORE_THRESHOLD = 0.5;   // share of the alignment debt that counts while the machines still answer to people
+
 function updateGlobals(world) {
     let bestFrontier = 0;
     const netRisks = [];
@@ -133,6 +135,10 @@ function updateGlobals(world) {
     const policyFactor = clamp((1 + 0.6 * policyWeightedSum / gdpSum) / 1.185, 0.4, 1.5);
     world.globals.treatyLevel = (world.globals.treatyLevel || 0) * seasonalFactor(0.97);
     riskTotal = riskTotal * policyFactor * (1 - world.globals.treatyLevel);
+    // The Threshold is where control starts to slip: before it the same systems carry half the danger,
+    // after it the danger grows for five years as they improve themselves.
+    const yearsSinceThreshold = world.thresholdTurn ? (world.turn - world.thresholdTurn) / TURNS_PER_YEAR : 0;
+    riskTotal *= world.thresholdTurn ? 1 + 0.1 * Math.min(5, yearsSinceThreshold) : RISK_SHARE_BEFORE_THRESHOLD;
     // Capability belongs to each actor; the world only records who leads and what has been published.
     updateCapability(world, TURNS_PER_YEAR);
     // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.

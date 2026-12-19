@@ -30,7 +30,8 @@ export const MACHINE_DISPOSITIONS = {
 };
 
 export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible where the capability present in the country is below this
-const EMERGENCE_RATE_PER_YEAR = 1.0;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
+const EMERGENCE_RATE_PER_YEAR = 1.6;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
+const AI_RISK_OF_ORDINARY_DANGER = 20;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
 const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
 const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
@@ -64,6 +65,8 @@ function safetyOf(country) { return sumMechanic(country.techs, 'safety'); }
 // how strong the AI is that works there (whoever built it), how much of the state it runs, and how well it is held.
 export function emergenceRiskOf(world, country) {
     if (isMachineRuled(country) || country.type === 'haven') return 0;
+    // Until somebody has built a system that improves itself, the machines still answer to people everywhere.
+    if (!world.thresholdTurn) return 0;
     const capabilityPresent = capabilityPresentIn(world, country);
     if (capabilityPresent < EMERGENCE_CAPABILITY) return 0;
     const capabilityPressure = clamp((capabilityPresent - EMERGENCE_CAPABILITY) / 30, 0.1, 1);
@@ -71,12 +74,12 @@ export function emergenceRiskOf(world, country) {
     const delegation = clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1));
     // A weak government hands over more and notices less.
     const governmentWeakness = 1 + clamp((50 - country.legitimacy) / 50, 0, 1);
-    // A world at war and careless with its machines is more dangerous for everyone in it.
-    const worldDanger = clamp(0.5 + world.globals.aiRisk / 60, 0.5, 1.5);
+    // After the Threshold the risk the world runs is what decides: a careless world at war loses its machines quickly.
+    const worldDanger = clamp(world.globals.aiRisk / AI_RISK_OF_ORDINARY_DANGER, 0.25, 3);
     // Safety work protects; a tested off-switch protects most of all.
     const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + SAFETY_PROTECTION * safetyOf(country));
     // Every state that falls teaches the others to guard their own switches.
-    const lessonsLearned = 1 / (1 + 0.6 * machineStatesOf(world).length);
+    const lessonsLearned = 1 / (1 + 1.5 * machineStatesOf(world).length);
     return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned, 0, 0.5);
 }
 
@@ -251,7 +254,7 @@ function updateMachineWars(world) {
         const target = bestTarget(world, machine.id, candidates);
         if (!target) continue;
         addLogEntry(world, { kind: 'machine', actorId: machine.id, targetId: target.id, importance: 3, text: 'MACHINE WAR: ' + machine.machineRule.name + ' (' + displayName(world, machine.id) + ') ' + reason + ' — it attacks ' + displayName(world, target.id) });
-        startWar(world, machine.id, target.id);
+        startWar(world, machine.id, target.id, 'the machine ' + reason);
     }
     // People strike back: a great power that can win goes to war against a Sovereign.
     const hostile = countries.filter(isHostileMachine);
@@ -263,7 +266,7 @@ function updateMachineWars(world) {
         const target = bestTarget(world, major.id, hostile);
         if (!target) continue;
         addLogEntry(world, { kind: 'machine', actorId: major.id, targetId: target.id, importance: 3, text: 'WAR OF LIBERATION: ' + displayName(world, major.id) + ' goes to war to free ' + displayName(world, target.id) + ' from ' + target.machineRule.name });
-        startWar(world, major.id, target.id);
+        startWar(world, major.id, target.id, 'to free it from machine rule');
     }
 }
 

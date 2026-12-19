@@ -7,6 +7,7 @@ import {
 import { nextRandom } from './random.js';
 import { sumMechanic } from './techMechanics.js';
 import { relationBetweenStates, computeScore, captureBaseline } from './values.js';
+import { raiseBreakingEdgeDecision, raisePeaceOfferDecision } from './decisions.js';
 
 const MAJOR_POWERS = ['USA', 'CHN', 'EU', 'IND'];
 
@@ -104,7 +105,7 @@ function distributeSpoils(world, war, winnerId, loserId, winningSupporters) {
     const backers = war.backers || {};
     for (const nonStateId of backers[winnerId] || []) {
         const movement = world.nonStateActors[nonStateId];
-        if (!movement) continue;
+        if (!movement) continue;   // a corporation: paid below
         movement.powerPoints += 50;
         delete movement.bannedIn[winnerId];
         delete movement.bannedIn[loserId];
@@ -112,7 +113,15 @@ function distributeSpoils(world, war, winnerId, loserId, winningSupporters) {
         changeFollowers(world, winnerId, nonStateId, 0.015);
         addLogEntry(world, { kind: 'war', actorId: nonStateId, targetId: loserId, importance: 2, text: 'SPOILS: ' + displayName(world, nonStateId) + ' backed the winner and enters ' + displayName(world, loserId) + ' with the victors (+50 PP)' });
     }
-    for (const nonStateId of backers[loserId] || []) changeFollowers(world, winnerId, nonStateId, -0.01);
+    for (const nonStateId of backers[loserId] || []) if (world.nonStateActors[nonStateId]) changeFollowers(world, winnerId, nonStateId, -0.01);
+    for (const corporationId of backers[winnerId] || []) {
+        const corporation = world.corporations[corporationId];
+        if (!corporation) continue;
+        corporation.powerPoints += 50;
+        delete corporation.bannedIn[loserId];
+        corporation.shares[loserId] = clamp((corporation.shares[loserId] || 0) + 0.08, 0, 1);
+        addLogEntry(world, { kind: 'war', actorId: corporationId, targetId: loserId, importance: 2, text: 'SPOILS: ' + displayName(world, corporationId) + ' fought beside the winner and takes a share of the market of ' + displayName(world, loserId) + ' (+50 PP)' });
+    }
 }
 
 // A great power beaten in war loses its bloc with the war (1918, 1945).
@@ -319,7 +328,8 @@ export function warOdds(world, attackerId, defenderId) {
     return sideStrength(world, attackerId, [], 100) / Math.max(0.1, 1.5 * sideStrength(world, defenderId, defenderSupporters, 100));
 }
 
-export function startWar(world, attackerId, defenderId) {
+// reasonText: why the war is fought ("over the Taiwan Strait"). A war a computer-played state opens always has one.
+export function startWar(world, attackerId, defenderId, reasonText) {
     if (isAtWar(world, attackerId) && world.wars.some(function (war) {
         return (war.attacker === attackerId && war.defender === defenderId) || (war.attacker === defenderId && war.defender === attackerId);
     })) return null;
@@ -327,6 +337,7 @@ export function startWar(world, attackerId, defenderId) {
     const war = {
         id: world.nextWarId++, attacker: attackerId, defender: defenderId,
         attackerSupporters: [], defenderSupporters: [], attackerMorale: 100, defenderMorale: 100, startTurn: world.turn,
+        reason: reasonText || null,
     };
     // The defender's bloc leader stands by its ally.
     if (defender.bloc && defender.bloc !== defenderId && defender.bloc !== attackerId && world.countries[defender.bloc]) {
@@ -335,7 +346,10 @@ export function startWar(world, attackerId, defenderId) {
     world.wars.push(war);
     world.countries[attackerId].lastWarTurn = world.turn;
     changeWorldParameter(world, 'globalTension', { add: 10 });
-    addLogEntry(world, { kind: 'war', actorId: attackerId, targetId: defenderId, importance: 3, text: 'WAR: ' + displayName(world, attackerId) + ' attacks ' + displayName(world, defenderId) });
+    addLogEntry(world, {
+        kind: 'war', actorId: attackerId, targetId: defenderId, importance: 3, reasoned: Boolean(reasonText),
+        text: 'WAR: ' + displayName(world, attackerId) + ' attacks ' + displayName(world, defenderId) + (reasonText ? ' — ' + reasonText : ''),
+    });
     return war;
 }
 
@@ -359,51 +373,271 @@ export function sideStrength(world, mainId, supporterIds, morale, committedIds) 
     return strength;
 }
 
-export function endWar(world, war, outcome) {
+// ── Taking part in a war from outside: embargo, lend-lease, direct support ──
+
+export const BREAKING_EDGE_MORALE = 30;    // below this a side may break at any time
+const EMBARGO_WEIGHT_CAP = 0.5;            // all embargoes on one belligerent together
+const EMBARGO_STRENGTH_LOSS = 0.5;         // share of fighting strength lost at an embargo weight of 1
+const EMBARGO_GDP_LOSS_PER_YEAR = 0.08;    // share of the economy lost each year at an embargo weight of 1
+const LOAN_REPAYMENT_FACTOR = 1.5;         // a lender is repaid this many times what it lent, from the reparations
+const WAR_TERMS = {
+    capitulation: { incomeShare: 0.3, years: 8 },
+    reparations: { incomeShare: 0.2, years: 5 },
+};
+// Chance that a computer-played government at the breaking edge asks for peace, when it considers it (once a year).
+const PEACE_SEEKING_CHANCE = { democracy: 0.7, alib: 0.7, authoritarian: 0.5, totalitarian: 0.3 };
+
+export function sideOfBelligerent(war, countryId) {
+    return war.attacker === countryId ? 'attacker' : war.defender === countryId ? 'defender' : null;
+}
+function otherSide(side) { return side === 'attacker' ? 'defender' : 'attacker'; }
+function moraleOf(war, side) { return side === 'attacker' ? war.attackerMorale : war.defenderMorale; }
+
+// The war in which this country is one of the two main belligerents, or null.
+export function warOfBelligerent(world, countryId) {
+    return world.wars.find(function (war) { return war.attacker === countryId || war.defender === countryId; }) || null;
+}
+
+// How heavily a belligerent is embargoed: 0 … EMBARGO_WEIGHT_CAP.
+export function embargoWeightOn(war, countryId) {
+    let weight = 0;
+    for (const embargo of (war.embargoes || {})[countryId] || []) weight += embargo.weight;
+    return Math.min(EMBARGO_WEIGHT_CAP, weight);
+}
+
+// What companies and movements add to a belligerent's strength: lenders a little, those who fight beside it more.
+function nonStateSupportFactorOf(war, countryId) {
+    const lenderCount = (war.loans || []).filter(function (loan) { return loan.borrowerId === countryId && !loan.isState; }).length;
+    const fighterCount = ((war.backers || {})[countryId] || []).length;
+    return 1 + Math.min(0.15, 0.05 * lenderCount) + Math.min(0.2, 0.1 * fighterCount);
+}
+
+// The fighting strength of one side this season: its armies and allies, less what embargoes deny it.
+export function warStrengthOf(world, war, side) {
+    const mainId = side === 'attacker' ? war.attacker : war.defender;
+    const supporters = side === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
+    const homeAdvantage = side === 'defender' ? 1.5 : 1;
+    return homeAdvantage * sideStrength(world, mainId, supporters, moraleOf(war, side), war.committed)
+        * (1 - EMBARGO_STRENGTH_LOSS * embargoWeightOn(war, mainId)) * nonStateSupportFactorOf(war, mainId);
+}
+
+// What moves the morale of one side this season, as named causes in morale points a year.
+// attackerShare: the attacker's share of the fighting strength on the field (0…1).
+export function moraleCausesOf(world, war, side, attackerShare) {
+    const mainId = side === 'attacker' ? war.attacker : war.defender;
+    const main = world.countries[mainId];
+    const supporters = side === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
+    const ownShare = side === 'attacker' ? attackerShare : 1 - attackerShare;
+    const causes = [];
+    function addCause(label, pointsPerYear) { if (Math.abs(pointsPerYear) >= 0.05) causes.push({ label: label, pointsPerYear: pointsPerYear }); }
+    addCause('the war drags on', side === 'attacker' ? -6 : -4);
+    const balance = 50 * (ownShare - 0.5);
+    addCause(balance >= 0 ? 'the fighting goes well' : 'the fighting goes badly', balance);
+    if (side === 'defender' && world.turn - war.startTurn < turnsInYears(2)) addCause('it defends its own soil', 2);
+    if (main.unrest > 50) addCause('unrest at home', -0.15 * (main.unrest - 50));
+    if (main.legitimacy < 40) addCause('the government is not believed', -0.15 * (40 - main.legitimacy));
+    addCause('embargo', -16 * embargoWeightOn(war, mainId));
+    const lenderCount = (war.loans || []).filter(function (loan) { return loan.borrowerId === mainId; }).length;
+    addCause('lend-lease', Math.min(6, 2 * lenderCount));
+    const committed = war.committed || [];
+    const allyCount = supporters.filter(function (supporterId) { return committed.includes(supporterId); }).length + ((war.backers || {})[mainId] || []).length;
+    addCause('allies fight beside it', Math.min(6, 3 * allyCount));
+    return causes;
+}
+
+// ── Reparations ─────────────────────────────────────────────────────────────
+
+function baseAnnualIncomeOf(country) { return 70 + 20 * Math.log10(Math.max(1, country.gdp)); }
+
+// The loser pays a share of its income for years. Those who lent to the winner are repaid first.
+function imposeReparations(world, war, winnerId, loserId, termsId) {
+    const terms = WAR_TERMS[termsId];
+    const loser = world.countries[loserId];
+    const creditors = (war.loans || []).filter(function (loan) { return loan.borrowerId === winnerId; })
+        .map(function (loan) { return { actorId: loan.lenderId, owed: LOAN_REPAYMENT_FACTOR * loan.amount }; });
+    world.reparations = world.reparations || [];
+    world.reparations.push({
+        payerId: loserId, receiverId: winnerId, creditors: creditors,
+        annualPayment: terms.incomeShare * baseAnnualIncomeOf(loser), endTurn: world.turn + turnsInYears(terms.years),
+    });
+    return terms;
+}
+
+function payActor(world, actorId, amount) {
+    const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
+    if (actor) actor.powerPoints += amount;
+}
+
+function updateReparations(world) {
+    if (!world.reparations || !world.reparations.length) return;
+    for (const reparation of world.reparations) {
+        const payer = world.countries[reparation.payerId];
+        if (!payer || payer.machineRule) { reparation.endTurn = 0; continue; }
+        let payment = Math.min(Math.max(0, payer.powerPoints), seasonalAmount(reparation.annualPayment));
+        payer.powerPoints -= payment;
+        changeCountryParameter(world, payer.id, 'gdp', { multiply: seasonalFactor(0.995) });
+        for (const creditor of reparation.creditors) {
+            if (payment <= 0 || creditor.owed <= 0) continue;
+            const repaid = Math.min(creditor.owed, payment);
+            creditor.owed -= repaid;
+            payment -= repaid;
+            payActor(world, creditor.actorId, repaid);
+        }
+        if (payment > 0) payActor(world, reparation.receiverId, payment);
+    }
+    const finished = world.reparations.filter(function (reparation) { return reparation.endTurn <= world.turn; });
+    for (const reparation of finished) {
+        if (reparation.endTurn > 0) addLogEntry(world, { kind: 'war', actorId: reparation.payerId, targetId: reparation.receiverId, importance: 1, text: displayName(world, reparation.payerId) + ' has paid its last reparations to ' + displayName(world, reparation.receiverId) });
+    }
+    world.reparations = world.reparations.filter(function (reparation) { return reparation.endTurn > world.turn; });
+}
+
+// What a country pays and receives in reparations each year: { paying, receiving } in power points.
+export function reparationsOf(world, actorId) {
+    let paying = 0;
+    let receiving = 0;
+    for (const reparation of world.reparations || []) {
+        if (reparation.payerId === actorId) paying += reparation.annualPayment;
+        const outstanding = reparation.creditors.reduce(function (sum, creditor) { return sum + creditor.owed; }, 0);
+        if (reparation.receiverId === actorId && outstanding <= 0) receiving += reparation.annualPayment;
+        if (reparation.creditors.some(function (creditor) { return creditor.actorId === actorId && creditor.owed > 0; })) receiving += reparation.annualPayment;
+    }
+    return { paying: paying, receiving: receiving };
+}
+
+// ── How a war ends ──────────────────────────────────────────────────────────
+// outcome: 'attacker' | 'defender' (who won) | 'armistice'
+// termsId: 'capitulation' — the loser's armies or home front have broken: reparations, and its regime is replaced
+//          'reparations'  — the loser sued for peace: it pays, and its government is discredited
+//          'ceasefire'    — nobody won; nothing is paid
+export function endWar(world, war, outcome, termsId) {
     const attacker = world.countries[war.attacker];
     const defender = world.countries[war.defender];
+    const terms = outcome === 'armistice' ? 'ceasefire' : (termsId || 'capitulation');
     world.wars = world.wars.filter(function (candidate) { return candidate.id !== war.id; });
     // Recorded for the rules of world war and of the machine states, which settle what the war decided.
-    const warResult = { warId: war.id, attacker: war.attacker, defender: war.defender, attackerSupporters: war.attackerSupporters.slice(), defenderSupporters: war.defenderSupporters.slice(), outcome: outcome };
+    const warResult = { warId: war.id, attacker: war.attacker, defender: war.defender, attackerSupporters: war.attackerSupporters.slice(), defenderSupporters: war.defenderSupporters.slice(), outcome: outcome, terms: terms };
     const isMachineWar = Boolean(attacker.machineRule || defender.machineRule);
     if (world.warResults) world.warResults.push(warResult);
     if (isMachineWar && world.machineWarResults) world.machineWarResults.push(warResult);
     world.stats.warsEnded = (world.stats.warsEnded || 0) + 1;
-    if (outcome === 'attacker') {
-        changeCountryParameter(world, war.attacker, 'legitimacy', { add: 8 });
-        changeCountryParameter(world, war.defender, 'legitimacy', { add: -15 });
-        changeCountryParameter(world, war.defender, 'unrest', { add: 10 });
-        changeCountryParameter(world, war.defender, 'infrastructure', { add: -5 });
-        if (!isMachineWar) shiftPolitics(world, war.defender, attacker.regime, 0.15);
-        if (!isMachineWar && defender.type === 'minor') defender.bloc = attacker.type === 'major' ? attacker.id : attacker.bloc;
-        attacker.warsWon = (attacker.warsWon || 0) + 1;
-        defeatOf(world, war.defender);
-        distributeSpoils(world, war, war.attacker, war.defender, war.attackerSupporters);
-        addLogEntry(world, { kind: 'war', actorId: war.attacker, targetId: war.defender, importance: 3, text: 'VICTORY: ' + displayName(world, war.attacker) + ' defeats ' + displayName(world, war.defender) });
-        if (!isMachineWar && (defender.type === 'minor' || defender.legitimacy < 35) && defender.regime !== attacker.regime) forceRegimeChange(world, war.defender, attacker.regime, 'imposed by the victor', war.attacker);
-        // An autocratic victor keeps what it took.
-        if (!isMachineWar && (attacker.regime === 'authoritarian' || attacker.regime === 'totalitarian')) makeClient(world, war.attacker, war.defender, 'occupied by');
-    } else if (outcome === 'defender') {
-        changeCountryParameter(world, war.defender, 'legitimacy', { add: 8 });
-        changeCountryParameter(world, war.attacker, 'legitimacy', { add: -12 });
-        changeCountryParameter(world, war.attacker, 'unrest', { add: 10 });
-        defender.warsWon = (defender.warsWon || 0) + 1;
-        defeatOf(world, war.attacker);
-        distributeSpoils(world, war, war.defender, war.attacker, war.defenderSupporters);
-        addLogEntry(world, { kind: 'war', actorId: war.attacker, targetId: war.defender, importance: 3, text: 'DEFEAT: ' + displayName(world, war.defender) + ' repels ' + displayName(world, war.attacker) });
-    } else {
+    world.stats.warEndings = world.stats.warEndings || {};
+    world.stats.warEndings[terms] = (world.stats.warEndings[terms] || 0) + 1;
+
+    if (terms === 'ceasefire') {
         changeCountryParameter(world, war.attacker, 'legitimacy', { add: -3 });
         changeCountryParameter(world, war.defender, 'legitimacy', { add: -2 });
-        addLogEntry(world, { kind: 'war', importance: 2, text: 'ARMISTICE: ' + displayName(world, war.attacker) + ' and ' + displayName(world, war.defender) + ' sign a ceasefire' });
+        const lostLoanCount = (war.loans || []).length;
+        addLogEntry(world, {
+            kind: 'war', actorId: war.attacker, targetId: war.defender, importance: 2,
+            text: 'CEASEFIRE: ' + displayName(world, war.attacker) + ' and ' + displayName(world, war.defender) + ' stop fighting. Nobody has won and nothing is paid' + (lostLoanCount ? '; what was lent to them is lost' : ''),
+        });
+        return;
     }
+
+    const winnerId = outcome === 'attacker' ? war.attacker : war.defender;
+    const loserId = outcome === 'attacker' ? war.defender : war.attacker;
+    const winner = world.countries[winnerId];
+    const loser = world.countries[loserId];
+    const winningSupporters = outcome === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
+    const reparationTerms = isMachineWar ? null : imposeReparations(world, war, winnerId, loserId, terms);
+    const reparationText = reparationTerms ? ' It pays reparations for ' + reparationTerms.years + ' years' + ((war.loans || []).some(function (loan) { return loan.borrowerId === winnerId; }) ? ', the lenders of the winner first' : '') + '.' : '';
+    winner.warsWon = (winner.warsWon || 0) + 1;
+    loser.lastWarLostTurn = world.turn;
+
+    if (terms === 'reparations') {
+        changeCountryParameter(world, winnerId, 'legitimacy', { add: 6 });
+        changeCountryParameter(world, loserId, 'legitimacy', { add: -15 });
+        changeCountryParameter(world, loserId, 'unrest', { add: 6 });
+        distributeSpoils(world, war, winnerId, loserId, winningSupporters);
+        addLogEntry(world, {
+            kind: 'war', actorId: winnerId, targetId: loserId, importance: 3,
+            text: 'PEACE WITH REPARATIONS: ' + displayName(world, loserId) + ' sues for peace and ' + displayName(world, winnerId) + ' accepts.' + reparationText + ' Its government survives, discredited',
+        });
+        return;
+    }
+
+    // Unconditional capitulation.
+    changeCountryParameter(world, winnerId, 'legitimacy', { add: 8 });
+    changeCountryParameter(world, loserId, 'legitimacy', { add: -15 });
+    changeCountryParameter(world, loserId, 'unrest', { add: 10 });
+    if (outcome === 'attacker') changeCountryParameter(world, loserId, 'infrastructure', { add: -5 });
+    if (!isMachineWar) shiftPolitics(world, loserId, winner.regime, 0.15);
+    if (!isMachineWar && outcome === 'attacker' && loser.type === 'minor') loser.bloc = winner.type === 'major' ? winner.id : winner.bloc;
+    defeatOf(world, loserId);
+    distributeSpoils(world, war, winnerId, loserId, winningSupporters);
+    addLogEntry(world, {
+        kind: 'war', actorId: winnerId, targetId: loserId, importance: 3,
+        text: 'UNCONDITIONAL CAPITULATION: ' + displayName(world, loserId) + ' surrenders to ' + displayName(world, winnerId) + '.' + reparationText + (isMachineWar ? '' : ' Its regime does not survive the defeat'),
+    });
+    if (!isMachineWar && loser.regime !== winner.regime) forceRegimeChange(world, loserId, winner.regime, 'unconditional capitulation', winnerId);
+    // An autocratic conqueror keeps what it took.
+    if (!isMachineWar && outcome === 'attacker' && (winner.regime === 'authoritarian' || winner.regime === 'totalitarian')) makeClient(world, winnerId, loserId, 'occupied by');
+}
+
+function isPlayerCountry(world, countryId) { return Boolean(world.player && world.player.id === countryId); }
+
+// A side asks for peace. The stronger side accepts reparations, or refuses and demands capitulation.
+// Returns 'peace' | 'refused' | 'awaiting' (the player is asked).
+export function offerPeace(world, war, suingSide) {
+    const strongerSide = otherSide(suingSide);
+    const suingId = war[suingSide];
+    const strongerId = war[strongerSide];
+    const stronger = world.countries[strongerId];
+    war.nextPeaceTurn = world.turn + TURNS_PER_YEAR;
+    if (isPlayerCountry(world, strongerId) && raisePeaceOfferDecision(world, war, suingSide)) return 'awaiting';
+    const isHard = Boolean(stronger.machineRule) || stronger.regime === 'authoritarian' || stronger.regime === 'totalitarian';
+    if (!isPlayerCountry(world, strongerId) && isHard && moraleOf(war, strongerSide) >= 60 && nextRandom(world) < 0.5) {
+        addLogEntry(world, { kind: 'war', actorId: suingId, targetId: strongerId, importance: 2, text: displayName(world, suingId) + ' sues for peace; ' + displayName(world, strongerId) + ' demands unconditional capitulation, and the war goes on' });
+        return 'refused';
+    }
+    endWar(world, war, strongerSide, 'reparations');
+    return 'peace';
+}
+
+// Chance per year that a side at the breaking edge collapses.
+export function collapseChanceOf(morale) {
+    return clamp(0.1 + 0.6 * (BREAKING_EDGE_MORALE - morale) / BREAKING_EDGE_MORALE, 0, 0.9);
+}
+
+// Below 30 morale a side may break: it collapses (capitulation), sues for peace, or fights on.
+function resolveBreakingEdge(world, war) {
+    const attackerBreaking = war.attackerMorale < BREAKING_EDGE_MORALE;
+    const defenderBreaking = war.defenderMorale < BREAKING_EDGE_MORALE;
+    if (!attackerBreaking && !defenderBreaking) { war.breakingSide = null; return; }
+    if (attackerBreaking && defenderBreaking) {
+        if (nextRandom(world) < seasonalChance(0.6)) endWar(world, war, 'armistice');
+        return;
+    }
+    const breakingSide = attackerBreaking ? 'attacker' : 'defender';
+    const breakingId = war[breakingSide];
+    const breaking = world.countries[breakingId];
+    const morale = moraleOf(war, breakingSide);
+    if (war.breakingSide !== breakingSide) {
+        war.breakingSide = breakingSide;
+        war.nextPeaceTurn = world.turn;
+        addLogEntry(world, { kind: 'war', actorId: breakingId, targetId: war[otherSide(breakingSide)], importance: 2, text: 'AT THE BREAKING EDGE: the armies and the home front of ' + displayName(world, breakingId) + ' are close to breaking (morale ' + Math.round(morale) + ')' });
+    }
+    if (nextRandom(world) < seasonalChance(collapseChanceOf(morale))) { endWar(world, war, otherSide(breakingSide), 'capitulation'); return; }
+    // Nobody negotiates with a machine state, and a machine state does not ask.
+    if (world.countries[war.attacker].machineRule || world.countries[war.defender].machineRule) return;
+    if (world.turn < (war.nextPeaceTurn || 0)) return;
+    if (isPlayerCountry(world, breakingId)) {
+        if (raiseBreakingEdgeDecision(world, war, breakingSide)) war.nextPeaceTurn = world.turn + TURNS_PER_YEAR;
+        return;
+    }
+    war.nextPeaceTurn = world.turn + TURNS_PER_YEAR;
+    if (nextRandom(world) < (PEACE_SEEKING_CHANCE[breaking.regime] || 0.5)) offerPeace(world, war, breakingSide);
+    else addLogEntry(world, { kind: 'war', actorId: breakingId, importance: 1, text: displayName(world, breakingId) + ' is at the breaking edge and fights on' });
 }
 
 export function updateWars(world) {
+    updateReparations(world);
     for (const war of world.wars.slice()) {
         const attacker = world.countries[war.attacker];
         const defender = world.countries[war.defender];
-        const attackerStrength = sideStrength(world, war.attacker, war.attackerSupporters, war.attackerMorale, war.committed);
-        const defenderStrength = 1.5 * sideStrength(world, war.defender, war.defenderSupporters, war.defenderMorale, war.committed);
+        const attackerStrength = warStrengthOf(world, war, 'attacker');
+        const defenderStrength = warStrengthOf(world, war, 'defender');
         const noise = 0.75 + 0.5 * nextRandom(world);
         const attackerShare = attackerStrength * noise / (attackerStrength * noise + defenderStrength);
 
@@ -418,14 +652,26 @@ export function updateWars(world) {
         attacker.warExhaustion = clamp(attacker.warExhaustion + seasonalAmount(0.12), 0, 1);
         defender.warExhaustion = clamp(defender.warExhaustion + seasonalAmount(0.12), 0, 1);
         changeWorldParameter(world, 'globalTension', { add: seasonalAmount(1.5) });
+        // An embargo empties the shelves of the country it is laid on.
+        for (const belligerentId of [war.attacker, war.defender]) {
+            const embargoWeight = embargoWeightOn(war, belligerentId);
+            if (embargoWeight > 0) changeCountryParameter(world, belligerentId, 'gdp', { multiply: seasonalFactor(1 - EMBARGO_GDP_LOSS_PER_YEAR * embargoWeight) });
+        }
 
-        war.attackerMorale = clamp(war.attackerMorale - seasonalAmount(6 + 50 * (0.5 - attackerShare)), 0, 100);
-        war.defenderMorale = clamp(war.defenderMorale - seasonalAmount(4 + 50 * (attackerShare - 0.5)), 0, 100);
+        // Morale moves for named reasons, kept on the war so that they can be shown.
+        war.moraleCauses = { attacker: moraleCausesOf(world, war, 'attacker', attackerShare), defender: moraleCausesOf(world, war, 'defender', attackerShare) };
+        for (const side of ['attacker', 'defender']) {
+            const pointsPerYear = war.moraleCauses[side].reduce(function (sum, cause) { return sum + cause.pointsPerYear; }, 0);
+            const moraleKey = side + 'Morale';
+            war[moraleKey] = clamp(war[moraleKey] + seasonalAmount(pointsPerYear), 0, 100);
+        }
 
-        if (war.attackerMorale <= 0) endWar(world, war, 'defender');
-        else if (war.defenderMorale <= 0) endWar(world, war, 'attacker');
+        if (war.attackerMorale <= 0) endWar(world, war, 'defender', 'capitulation');
+        else if (war.defenderMorale <= 0) endWar(world, war, 'attacker', 'capitulation');
         // A stalemate ends in a ceasefire only once both sides are worn down.
-        else if (world.turn - war.startTurn >= turnsInYears(3) && war.attackerMorale + war.defenderMorale < 110 && nextRandom(world) < seasonalChance(0.2)) endWar(world, war, 'armistice');
+        else if (world.turn - war.startTurn >= turnsInYears(3) && war.attackerMorale < 60 && war.defenderMorale < 60 && war.attackerMorale >= BREAKING_EDGE_MORALE && war.defenderMorale >= BREAKING_EDGE_MORALE
+            && nextRandom(world) < seasonalChance(0.2)) endWar(world, war, 'armistice');
+        else resolveBreakingEdge(world, war);
     }
     // Countries at peace recover from exhaustion.
     for (const country of listCountries(world)) {

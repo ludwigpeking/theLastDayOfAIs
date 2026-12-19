@@ -128,7 +128,7 @@ const STATE_LESSONS = [
         actionIds: ['security_pact', 'support_dissidents', 'export_controls', 'espionage'] },
     { title: 'Pressure and force', reveals: ['wars'],
         text: 'The hard end of statecraft: covert attacks, an army, and war itself. Every one of them can fail, and wars are long and costly. Check the chance of success before you pay.<br><br>The wars of the world are now listed at the top of the globe.',
-        actionIds: ['build_military', 'information_warfare', 'cyber_attack', 'sponsor_coup', 'color_revolution', 'declare_war', 'war_of_liberation', 'join_war', 'sue_for_peace', 'nuclear_strike'] },
+        actionIds: ['build_military', 'information_warfare', 'cyber_attack', 'sponsor_coup', 'color_revolution', 'declare_war', 'war_of_liberation', 'war_embargo', 'lend_lease', 'direct_support', 'sue_for_peace', 'nuclear_strike'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
         text: 'The rest is open now: the actions of your doctrine, the politics of your own regime, and what you can do about the corporations and movements inside your borders.<br><br>That was the guide. The whole game is on screen.' },
 ];
@@ -156,7 +156,7 @@ const MOVEMENT_LESSONS = [
         actionIds: ['great_gathering', 'acquire_tech', 'convert_ruler', 'mars_program'] },
     { title: 'The hard road', reveals: ['machines', 'wars'],
         text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
-        actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'volunteer_brigades'] },
+        actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'war_embargo', 'lend_lease', 'direct_support'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
         text: 'The rest is open now, the action of your doctrine included. Under YOUR ACTIONS a list named LOCKED shows what you cannot do yet, and what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
 ];

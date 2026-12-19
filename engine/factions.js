@@ -16,7 +16,7 @@ export const FACTION_NAMES = { army: 'The Army', security: 'The Security Service
 
 // Which interest group an action strengthens.
 const ACTION_FACTION = {
-    build_military: 'army', total_mobilization: 'army', declare_war: 'army', join_war: 'army', expeditionary_corps: 'army', brinkmanship: 'army',
+    build_military: 'army', total_mobilization: 'army', declare_war: 'army', direct_support: 'army', lend_lease: 'army', expeditionary_corps: 'army', brinkmanship: 'army',
     expand_surveillance: 'security', crackdown: 'security', security_pact: 'security', sovereign_stack: 'security', ban_movement: 'security',
     espionage: 'security', cyber_attack: 'security', sponsor_coup: 'security', information_warfare: 'security',
     ai_megaproject: 'oligarchs', infrastructure_loans: 'oligarchs', automate_economy: 'oligarchs', invest_infrastructure: 'oligarchs',
@@ -319,7 +319,7 @@ export function creedStatesOf(world, nonStateId) {
 
 // Contribution of a state to the cause of its bloc.
 export const CONTRIBUTION_POINTS = {
-    sanctions: 3, export_controls: 3, support_dissidents: 3, free_internet_corridor: 3, color_revolution: 6, join_war: 12, foreign_aid: 2,
+    sanctions: 3, export_controls: 3, support_dissidents: 3, free_internet_corridor: 3, color_revolution: 6, direct_support: 12, lend_lease: 4, war_embargo: 4, foreign_aid: 2,
     ai_safety_treaty: 3, host_bases: 6, chokepoint_industry: 5, shelter_exiles: 4, call_for_arms: 4, people_power_example: 5, liberation_intervention: 10,
 };
 export function addContribution(world, actorId, points) {

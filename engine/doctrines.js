@@ -126,7 +126,7 @@ export const DOCTRINES = [
         id: 'arsenal_of_democracy', role: 'democracy', name: 'Arsenal of Democracy',
         tagline: 'Contain them, starve them, outlast them.',
         description: 'Autocracies run on growth and chips. Deny both, stand behind every state they threaten, and strike when one of them cracks.',
-        costFactors: { sanctions: 0.7, export_controls: 0.7, build_military: 0.75, join_war: 0.7 },
+        costFactors: { sanctions: 0.7, export_controls: 0.7, build_military: 0.75, direct_support: 0.7, lend_lease: 0.7 },
         effectFactors: { sanctions: 1.5, export_controls: 1.4 },
         milestones: [
             { id: 'containment', label: 'Three autocracies under your sanctions at once', measure: function (world, actor) { return ratioProgress(sanctionedAutocracies(world, actor.id), 3); } },
@@ -393,7 +393,7 @@ export const DOCTRINES = [
         id: 'frontline_state', role: 'minor_democracy', name: 'The Frontline State',
         tagline: 'Be too costly to swallow.',
         description: 'Arm to the teeth, bring the allies in, and make every aggressor count the price. Finland in 1939, South Korea ever since.',
-        costFactors: { build_military: 0.6, join_war: 0.6, host_bases: 0.7 },
+        costFactors: { build_military: 0.6, direct_support: 0.6, host_bases: 0.7 },
         effectFactors: { build_military: 1.3 },
         milestones: [
             { id: 'armed', label: 'Your forces are half again as strong as at the start', measure: function (world, actor) { return ratioProgress(actor.military / Math.max(1, world.victoryBaseline.militaryByCountry[actor.id]) - 1, 0.5); } },

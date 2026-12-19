@@ -234,7 +234,7 @@ export const MOVEMENT_FOCUS_TREES = {
                 { now: { researchSeasons: 2 }, costFactors: { acquire_tech: 0.6, cyber_operation: 0.8 }, effectFactors: { mercenary_contract: 1.15 } }),
             answer('men_are_cheaper', 'crowd', 'Men Are Cheaper',
                 'Prisons, poor villages and lost wars supply recruits without end. A machine costs money; a man costs a promise.', 10,
-                { now: { followersFactor: 1.06 }, costFactors: { recruit: 0.65, volunteer_brigades: 0.8 } }),
+                { now: { followersFactor: 1.06 }, costFactors: { recruit: 0.65, direct_support: 0.8 } }),
         ],
         [
             direction('multitude', 'The Brotherhood', 'Recruit, feed, gather. Every veteran is income, protection and a voice.', 'mass_movement', ['men_are_cheaper', 'a_free_company']),

@@ -1,15 +1,34 @@
-// Writes site-qr.svg: a QR code of the address the game is played at.
-//   node tools/make-qr.mjs [address]
+// Writes a QR code of an address as an SVG picture. Without arguments: site-qr.svg, the address the game is played at.
+//   node tools/make-qr.mjs [address] [output file] [letter in the centre: R] [mask 0-7]
+// With a letter, try the eight masks and keep the one whose report shows the fewest codewords replaced.
+//   node tools/make-qr.mjs https://www.rattenstadt.com/index.html author-qr.svg R
 // A small encoder of its own, so that nothing has to be installed: byte mode, version 3 (29 x 29), error correction M.
 import { writeFileSync } from 'node:fs';
 
 const address = process.argv[2] || 'https://the-last-day-of-ais.vercel.app/';
+const outputFile = process.argv[3] || 'site-qr.svg';
+const centreLetter = process.argv[4] || '';
+// Letters that can stand in the centre, as 5 x 5 modules.
+const CENTRE_LETTER_SHAPES = { R: ['XXXX.', 'X...X', 'XXXX.', 'X..X.', 'X...X'] };
+const CENTRE_PATCH_MODULES = 7;
+// Error correction M restores 13 damaged codewords of the 70; the letter may use up to this many.
+const MAXIMUM_CODEWORDS_COVERED = 10;
 const VERSION = 3;
 const SIZE = 17 + 4 * VERSION;
 const DATA_CODEWORD_COUNT = 44;
 const ERROR_CODEWORD_COUNT = 26;
 const FORMAT_BITS_OF_LEVEL_M = 0;
-const MASK_NUMBER = 0;
+const MASK_NUMBER = Number(process.argv[5] || 0);
+const MASK_RULES = [
+    function (row, column) { return (row + column) % 2 === 0; },
+    function (row) { return row % 2 === 0; },
+    function (row, column) { return column % 3 === 0; },
+    function (row, column) { return (row + column) % 3 === 0; },
+    function (row, column) { return (Math.floor(row / 2) + Math.floor(column / 3)) % 2 === 0; },
+    function (row, column) { return (row * column) % 2 + (row * column) % 3 === 0; },
+    function (row, column) { return ((row * column) % 2 + (row * column) % 3) % 2 === 0; },
+    function (row, column) { return ((row + column) % 2 + (row * column) % 3) % 2 === 0; },
+];
 const ALIGNMENT_CENTRE = 22;
 const QUIET_ZONE_MODULES = 3;
 
@@ -93,6 +112,8 @@ for (let bitIndex = 0; bitIndex < 8; bitIndex++) setFixed(SIZE - 1 - bitIndex, 8
 for (let bitIndex = 8; bitIndex < 15; bitIndex++) setFixed(8, SIZE - 15 + bitIndex, formatBit(bitIndex));
 setFixed(8, SIZE - 8, true);
 
+const codewordOfModule = [];
+for (let row = 0; row < SIZE; row++) codewordOfModule.push(new Array(SIZE).fill(-1));
 let codewordBitIndex = 0;
 for (let rightColumn = SIZE - 1; rightColumn >= 1; rightColumn -= 2) {
     if (rightColumn === 6) rightColumn = 5;
@@ -104,6 +125,7 @@ for (let rightColumn = SIZE - 1; rightColumn >= 1; rightColumn -= 2) {
             if (isFixed[row][column]) continue;
             if (codewordBitIndex < codewords.length * 8) {
                 isDark[row][column] = ((codewords[codewordBitIndex >>> 3] >>> (7 - (codewordBitIndex & 7))) & 1) !== 0;
+                codewordOfModule[row][column] = codewordBitIndex >>> 3;
                 codewordBitIndex++;
             }
         }
@@ -111,8 +133,29 @@ for (let rightColumn = SIZE - 1; rightColumn >= 1; rightColumn -= 2) {
 }
 for (let row = 0; row < SIZE; row++) {
     for (let column = 0; column < SIZE; column++) {
-        if (!isFixed[row][column] && (column + row) % 2 === 0) isDark[row][column] = !isDark[row][column];
+        if (!isFixed[row][column] && MASK_RULES[MASK_NUMBER](row, column)) isDark[row][column] = !isDark[row][column];
     }
+}
+
+// ── A letter in the centre: it replaces modules, and the error correction restores what it covers ──
+if (centreLetter) {
+    const shape = CENTRE_LETTER_SHAPES[centreLetter];
+    if (!shape) throw new Error('no shape for the letter ' + centreLetter);
+    const patchStart = (SIZE - CENTRE_PATCH_MODULES) / 2;
+    const damagedCodewords = new Set();
+    for (let patchRow = 0; patchRow < CENTRE_PATCH_MODULES; patchRow++) {
+        for (let patchColumn = 0; patchColumn < CENTRE_PATCH_MODULES; patchColumn++) {
+            const row = patchStart + patchRow;
+            const column = patchStart + patchColumn;
+            if (isFixed[row][column]) throw new Error('the letter would cover a fixed pattern');
+            const shapeRow = shape[patchRow - 1];
+            const dark = Boolean(shapeRow) && shapeRow[patchColumn - 1] === 'X';
+            if (isDark[row][column] !== dark) damagedCodewords.add(codewordOfModule[row][column]);
+            isDark[row][column] = dark;
+        }
+    }
+    if (damagedCodewords.size > MAXIMUM_CODEWORDS_COVERED) throw new Error('the letter damages ' + damagedCodewords.size + ' codewords: too many to restore safely');
+    console.log('the letter ' + centreLetter + ' replaces modules of ' + damagedCodewords.size + ' codewords (13 can be restored)');
 }
 
 // ── The picture: dark squares on a light ground, with the quiet margin a reader needs ──
@@ -125,5 +168,5 @@ for (let row = 0; row < SIZE; row++) {
 }
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + side + ' ' + side + '" shape-rendering="crispEdges">'
     + '<rect width="' + side + '" height="' + side + '" fill="#dfe9f2"/><path d="' + path + '" fill="#00040f"/></svg>\n';
-writeFileSync('site-qr.svg', svg);
-console.log('site-qr.svg: ' + address + ' (' + addressBytes.length + ' bytes, ' + SIZE + ' x ' + SIZE + ' modules)');
+writeFileSync(outputFile, svg);
+console.log(outputFile + ': ' + address + ' (' + addressBytes.length + ' bytes, ' + SIZE + ' x ' + SIZE + ' modules)');

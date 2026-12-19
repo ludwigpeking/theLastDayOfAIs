@@ -12,6 +12,7 @@ import {
 import { POLITICAL_IDEOLOGIES, IDEOLOGY_LABELS } from './schema.js';
 import { nextRandom } from './random.js';
 import { rivalsOf } from './rivalry.js';
+import { endWar, offerPeace, collapseChanceOf } from './politics.js';
 
 const MAXIMUM_PENDING_DECISIONS = 3;
 const OFFER_CHANCE_PER_SEASON = 0.3;
@@ -754,6 +755,74 @@ function raiseOffer(world) {
     }
 }
 
+// ── War: the breaking edge and the offer of peace ───────────────────────────
+
+function findWar(world, decision) {
+    return world.wars.find(function (war) { return war.id === decision.data.warId; }) || null;
+}
+
+// The player's own side has fallen below 30 morale. Returns the decision, or null when it could not be raised.
+export function raiseBreakingEdgeDecision(world, war, breakingSide) {
+    if (!world.player) return null;
+    const enemyId = breakingSide === 'attacker' ? war.defender : war.attacker;
+    const morale = breakingSide === 'attacker' ? war.attackerMorale : war.defenderMorale;
+    const enemyMorale = breakingSide === 'attacker' ? war.defenderMorale : war.attackerMorale;
+    const collapsePercent = Math.round(100 * collapseChanceOf(morale));
+    return raiseDecision(world, {
+        kind: 'breaking_edge', fromId: enemyId, data: { warId: war.id, side: breakingSide }, title: 'Your armies are at the breaking edge',
+        text: 'Morale ' + Math.round(morale) + ' against ' + Math.round(enemyMorale) + ' for ' + displayName(world, enemyId) + '. Below 30 an army can break at any time. '
+            + 'If it breaks you capitulate without conditions: you pay reparations for 8 years and your regime is replaced.',
+        defaultOptionId: 'fight_on',
+        options: [
+            option('fight_on', 'Fight on', 0, 'Chance of collapse about ' + collapsePercent + '% a year, more as morale falls'),
+            option('sue_for_peace', 'Sue for peace', 0, 'Reparations for 5 years (a fifth of your income); legitimacy −15. They may refuse'),
+            option('mobilise', 'Call up everyone', 40, 'Morale +12; unrest +10'),
+        ],
+    });
+}
+
+function resolveBreakingEdge(world, decision, optionId) {
+    const war = findWar(world, decision);
+    if (!war) return 'The war is already over';
+    if (optionId === 'sue_for_peace') {
+        const answer = offerPeace(world, war, decision.data.side);
+        return answer === 'refused' ? 'You ask for peace. ' + displayName(world, decision.fromId) + ' demands unconditional capitulation, and the war goes on' : 'You ask for peace, and get it at a price';
+    }
+    if (optionId === 'mobilise') {
+        const moraleKey = decision.data.side + 'Morale';
+        war[moraleKey] = clamp(war[moraleKey] + 12, 0, 100);
+        changeCountryParameter(world, world.player.id, 'unrest', { add: 10 });
+        return 'Everyone who can carry a rifle is called up (morale +12, unrest +10)';
+    }
+    return 'You fight on';
+}
+
+// The enemy of the player asks for peace. Returns the decision, or null when it could not be raised.
+export function raisePeaceOfferDecision(world, war, suingSide) {
+    if (!world.player) return null;
+    const suingId = suingSide === 'attacker' ? war.attacker : war.defender;
+    return raiseDecision(world, {
+        kind: 'peace_offer', fromId: suingId, data: { warId: war.id, side: suingSide }, title: displayName(world, suingId) + ' sues for peace',
+        text: displayName(world, suingId) + ' is at the breaking edge and asks for terms.',
+        defaultOptionId: 'accept',
+        options: [
+            option('accept', 'Accept: peace with reparations', 0, 'The war ends. They pay you for 5 years; their government survives, discredited'),
+            option('refuse', 'Demand unconditional capitulation', 0, 'The war goes on. If they break: 8 years of reparations and their regime is replaced by yours'),
+            option('ceasefire', 'Offer a ceasefire', 0, 'The war ends. Nothing is paid'),
+        ],
+    });
+}
+
+function resolvePeaceOffer(world, decision, optionId) {
+    const war = findWar(world, decision);
+    if (!war) return 'The war is already over';
+    const suingId = decision.fromId;
+    if (optionId === 'refuse') return 'You demand that ' + displayName(world, suingId) + ' surrender without conditions. The war goes on';
+    if (optionId === 'ceasefire') { endWar(world, war, 'armistice'); return 'You let ' + displayName(world, suingId) + ' go without payment'; }
+    endWar(world, war, decision.data.side === 'attacker' ? 'defender' : 'attacker', 'reparations');
+    return 'You accept. ' + displayName(world, suingId) + ' will pay';
+}
+
 // ── The threshold ───────────────────────────────────────────────────────────
 
 function raiseThreshold(world) {
@@ -889,6 +958,8 @@ function applyAnswer(world, decision, optionId) {
     if (decision.kind === 'hostile_act') return resolveHostileAct(world, decision, optionId);
     if (decision.kind === 'crisis') return resolveCrisis(world, decision, optionId);
     if (decision.kind === 'threshold') return resolveThreshold(world, decision, optionId);
+    if (decision.kind === 'breaking_edge') return resolveBreakingEdge(world, decision, optionId);
+    if (decision.kind === 'peace_offer') return resolvePeaceOffer(world, decision, optionId);
     if (decision.kind === 'election') return resolveElection(world, decision, optionId);
     if (decision.kind === 'offer' && OFFERS[decision.variant]) return OFFERS[decision.variant].resolve(world, decision, optionId);
     return '';
