@@ -42,7 +42,7 @@ export function actingSeasonOf(world, actorId) {
 }
 
 // What the completed focuses of an actor have left behind as a lasting factor (see focuses.js), or 1.
-// factorName: 'research' | 'takeoverRisk' | 'aiGrowth' | 'alienation'
+// factorName: 'research' | 'takeoverRisk' | 'aiGrowth' | 'alienation' | 'riskCarried'
 export function lastingFactorOf(actor, factorName) {
     const factors = actor && actor.focus && actor.focus.modifiers ? actor.focus.modifiers.lastingFactors : null;
     return factors && factors[factorName] !== undefined ? factors[factorName] : 1;
@@ -81,7 +81,7 @@ export function createWorld(gameData, options) {
         nonStateActors: {},
         softPower: JSON.parse(JSON.stringify(gameData.softPower)),
         wars: [],
-        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1, treatyLevel: 0 },
+        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1, treatyLevel: 0, treatyBindings: {} },
         eventCooldowns: {},
         log: [],
         stats: { regimeChanges: [], eventsFired: [], actions: [], history: [], revolutions: 0, coups: 0, peaceSeasons: 0 },
@@ -213,12 +213,31 @@ export function getActor(world, actorId) {
     return world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId] || null;
 }
 
+// No country is added or removed after a world is made, so its list of countries is built once, on first use.
+// It is kept outside the world (a world loaded from a save is a new object and builds its own) and it is frozen:
+// a caller that wants the countries in another order sorts a copy.
+const countryListByCountryTable = new WeakMap();
 export function listCountries(world) {
-    return Object.values(world.countries);
+    let countries = countryListByCountryTable.get(world.countries);
+    if (!countries) {
+        countries = Object.freeze(Object.values(world.countries));
+        countryListByCountryTable.set(world.countries, countries);
+    }
+    return countries;
 }
 
+// Corporations and movements, like countries, are never added or removed after a world is made.
+const actorListByActorTable = new WeakMap();
+function cachedListOf(actorTable) {
+    let actors = actorListByActorTable.get(actorTable);
+    if (!actors) {
+        actors = Object.freeze(Object.values(actorTable));
+        actorListByActorTable.set(actorTable, actors);
+    }
+    return actors;
+}
 export function listActors(world) {
-    return listCountries(world).concat(Object.values(world.corporations), Object.values(world.nonStateActors));
+    return listCountries(world).concat(cachedListOf(world.corporations), cachedListOf(world.nonStateActors));
 }
 
 export function isPlayer(world, actorId) {
@@ -235,7 +254,7 @@ export function displayName(world, actorId) {
 
 // Corporations operating in a country (share ≥ 1% and not banned there).
 export function corporationsPresentIn(world, countryId) {
-    return Object.values(world.corporations).filter(function (corporation) {
+    return cachedListOf(world.corporations).filter(function (corporation) {
         return (corporation.shares[countryId] || 0) >= 1 && !corporation.bannedIn[countryId];
     });
 }
@@ -266,10 +285,11 @@ export function warsOf(world, countryId) {
 // Corporation footprint in $B: Σ market share × GDP.
 export function corporationFootprint(world, corporation) {
     let footprint = 0;
-    for (const countryId of Object.keys(corporation.shares)) {
+    const shares = corporation.shares;
+    for (const countryId in shares) {
         const country = world.countries[countryId];
         if (!country || corporation.bannedIn[countryId]) continue;
-        footprint += corporation.shares[countryId] / 100 * country.gdp;
+        footprint += shares[countryId] / 100 * country.gdp;
     }
     return footprint;
 }

@@ -51,6 +51,7 @@ const LASTING_FACTOR_LABELS = {
     aiGrowth:     { label: 'Growth of the economy from AI', higherIsBetter: true, stateOnly: true },
     takeoverRisk: { label: 'Risk of a machine takeover of your country', higherIsBetter: false, stateOnly: true },
     alienation:   { label: 'Alienation of your people tends', higherIsBetter: false, stateOnly: true },
+    riskCarried:  { label: 'AI risk carried by your own systems', higherIsBetter: false, stateOnly: false },
 };
 const SEASONAL_CHANGE_LABELS = {
     legitimacy: { label: 'Legitimacy' },

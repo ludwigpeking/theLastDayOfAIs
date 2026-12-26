@@ -4,10 +4,10 @@ import {
     listCountries, listActors, presentTechsOf, isAtWar, computeProductivity, corporationFootprint, followerEconomy,
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
-    influenceDecayPerYearIn, businessClimateOf, getActor,
+    influenceDecayPerYearIn, businessClimateOf, getActor, lastingFactorOf,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
-import { updateCapability, capabilityPresentIn } from './capability.js';
+import { updateCapability, capabilityPresentIn, ensureTreatyBindings, decayTreatyBindings, treatyBindingOf, treatyLevelOf } from './capability.js';
 import { updateEconomyOf, updateWorldAiUse, computeAccessOf, ORDINARY_GROWTH_PER_YEAR } from './economy.js';
 import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
@@ -22,7 +22,6 @@ import { expireDecisions, raiseSeasonDecisions, announceThresholdWithoutPlayer }
 const INCOME_BASE_FACTOR = 1.1;          // every actor can afford a little more than one move a season from the start
 const INCOME_GROWTH_PER_DOUBLING = 0.3;  // and an actor that doubles in size earns this much more of its income again
 
-const CONTAINMENT_PROGRESS = 0.6;   // objective progress of the player at which the rivals close ranks
 import { captureBaseline } from './values.js';
 import { captureCauseBaseline } from './causes.js';
 import { shuffleInPlace } from './random.js';
@@ -115,29 +114,44 @@ function payIncome(world) {
 // ── World aggregates ────────────────────────────────────────────────────────
 
 const RISK_SHARE_BEFORE_THRESHOLD = 0.5;   // share of the alignment debt that counts while the machines still answer to people
+// A treaty binding takes this share, at most, off the risk its signer's own systems carry; after the Threshold it protects less.
+const BINDING_RISK_REDUCTION_BEFORE_THRESHOLD = 0.7;
+const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.45;
 
-function updateGlobals(world) {
-    let bestFrontier = 0;
-    const netRisks = [];
-    // Alignment research is published: the best safety work anywhere protects, in part, everyone.
+// The risk each actor's own systems carry: what its technologies risk, less its own safety work and a part of the best
+// safety work anywhere (alignment research is published), less what its treaty binding holds back, times what its
+// focuses have left behind. { actorId: points, never below 0 }
+export function riskCarriedByActor(world) {
     let bestSafety = 0;
     for (const actor of listActors(world)) bestSafety = Math.max(bestSafety, sumMechanic(actor.techs, 'safety'));
+    const bindingRiskReduction = world.thresholdTurn ? BINDING_RISK_REDUCTION_AFTER_THRESHOLD : BINDING_RISK_REDUCTION_BEFORE_THRESHOLD;
+    const riskByActorId = {};
     for (const actor of listActors(world)) {
-        bestFrontier = Math.max(bestFrontier, sumMechanic(actor.techs, 'frontier'));
-        netRisks.push(sumMechanic(actor.techs, 'risk') - 0.6 * sumMechanic(actor.techs, 'safety') - 0.4 * bestSafety);
+        const netRisk = sumMechanic(actor.techs, 'risk') - 0.6 * sumMechanic(actor.techs, 'safety') - 0.4 * bestSafety;
+        const bindingFactor = 1 - bindingRiskReduction * treatyBindingOf(world, actor.id);
+        riskByActorId[actor.id] = Math.max(0, netRisk) * bindingFactor * lastingFactorOf(actor, 'riskCarried');
     }
+    return riskByActorId;
+}
+
+function updateGlobals(world) {
+    // Treaty bindings fade unless they are renewed; the strength of the treaties is who they bind.
+    ensureTreatyBindings(world);
+    decayTreatyBindings(world, TURNS_PER_YEAR);
+    world.globals.treatyLevel = treatyLevelOf(world);
     // The ten riskiest actors set the alignment debt of the world.
+    const riskByActorId = riskCarriedByActor(world);
+    const netRisks = Object.values(riskByActorId);
     netRisks.sort(function (first, second) { return second - first; });
     let riskTotal = 0;
-    for (const netRisk of netRisks.slice(0, 10)) riskTotal += Math.max(0, netRisk);
+    for (const netRisk of netRisks.slice(0, 10)) riskTotal += netRisk;
     const safetyTotal = 0;
     // Restraint lowers the danger: a world that restricts AI and inspects its labs runs less risk from the same machines.
     let policyWeightedSum = 0;
     let gdpSum = 0;
     for (const country of listCountries(world)) { policyWeightedSum += country.aiPolicy * country.gdp; gdpSum += country.gdp; }
     const policyFactor = clamp((1 + 0.6 * policyWeightedSum / gdpSum) / 1.185, 0.4, 1.5);
-    world.globals.treatyLevel = (world.globals.treatyLevel || 0) * seasonalFactor(0.97);
-    riskTotal = riskTotal * policyFactor * (1 - world.globals.treatyLevel);
+    riskTotal = riskTotal * policyFactor;
     // The Threshold is where control starts to slip: before it the same systems carry half the danger,
     // after it the danger grows for five years as they improve themselves.
     const yearsSinceThreshold = world.thresholdTurn ? (world.turn - world.thresholdTurn) / TURNS_PER_YEAR : 0;
@@ -158,7 +172,10 @@ function updateGlobals(world) {
             notes: [
                 world.thresholdTurn ? 'Since the Threshold the systems count ' + thresholdFactor.toFixed(1) + ' times' : 'Before the Threshold the systems count for half',
                 'AI policy of the economies of the world: ×' + policyFactor.toFixed(2),
-                'Treaties: ×' + (1 - world.globals.treatyLevel).toFixed(2),
+                'Treaties bind ' + Math.round(100 * world.globals.treatyLevel) + '% of the world\'s frontier AI',
+                world.thresholdTurn
+                    ? 'Since the Threshold a binding takes at most ' + Math.round(100 * BINDING_RISK_REDUCTION_AFTER_THRESHOLD) + '% off the risk of its signer\'s own systems (' + Math.round(100 * BINDING_RISK_REDUCTION_BEFORE_THRESHOLD) + '% before)'
+                    : 'A binding takes at most ' + Math.round(100 * BINDING_RISK_REDUCTION_BEFORE_THRESHOLD) + '% off the risk of its signer\'s own systems',
             ],
         },
         globalTension: {
@@ -518,8 +535,8 @@ export function actsThisSeason(world, actorId) {
     const actingSeason = actingSeasonOf(world, actorId);
     if (actingSeason === world.season) return true;
     if (!isRivalOfPlayer(world, actorId)) return false;
-    // A rival moves twice a year — and every season once the player is well on the way (containment).
-    return (actingSeason + TURNS_PER_YEAR / 2) % TURNS_PER_YEAR === world.season || Boolean(world.containmentTurn);
+    // A rival moves twice a year.
+    return (actingSeason + TURNS_PER_YEAR / 2) % TURNS_PER_YEAR === world.season;
 }
 
 // One news line for what the player's rivals did this season, so the competition is seen and not only felt.
@@ -610,7 +627,7 @@ export function endTurn(world, gameData, options) {
     }
     recordHistory(world);
     if (world.status === 'running' && world.turn > world.maxTurns) {
-        addLogEntry(world, { kind: 'ending', importance: 3, text: 'The year ' + world.year + ' arrives. The age of transition is over.' });
+        addLogEntry(world, { kind: 'ending', importance: 3, text: 'The year ' + world.year + ' arrives. What the world has become, it now is.' });
         concludeWorld(world, 'time');
     }
     // Machine states that have come to hold the world end it in their own finale.

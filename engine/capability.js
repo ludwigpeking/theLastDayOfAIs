@@ -22,11 +22,11 @@ const PUBLIC_KNOWLEDGE_RATE_PER_YEAR = 0.15;
 const RELEASED_WEIGHTS_SHARE = 0.85;
 
 // How fast the frontier moves, as a factor on research spent on frontier technologies.
-// Calm, divided world: FRONTIER_BASE_PACE. A race of the large economies brings the threshold early; treaties and
-// restraint bring it late; a war over the chip strait starves every laboratory of compute.
+// Calm, divided world: FRONTIER_BASE_PACE. A race of the large economies brings the threshold early; a treaty binding
+// slows the one who signed it, and only that one; a war over the chip strait starves every laboratory of compute.
 const FRONTIER_BASE_PACE = 0.42;
 const RACE_PACE_WEIGHT = 0.5;
-const TREATY_PACE_WEIGHT = 0.6;
+const TREATY_PACE_WEIGHT = 0.45;
 const STRAIT_WAR_PACE_FACTOR = 0.6;
 const CHIP_ISLAND_ID = 'TWN';
 
@@ -103,11 +103,65 @@ export function isStraitAtWar(world) {
     return world.wars.some(function (war) { return war.attacker === CHIP_ISLAND_ID || war.defender === CHIP_ISLAND_ID; });
 }
 
-// Factor on research points spent on a frontier technology.
-export function frontierPaceOf(world) {
+// Factor on research points spent on a frontier technology by one actor (without an actor: by one bound by nothing).
+export function frontierPaceOf(world, actorId) {
     const racePace = 1 + RACE_PACE_WEIGHT * raceIntensityOf(world);
-    const treatyPace = 1 - TREATY_PACE_WEIGHT * clamp(world.globals.treatyLevel || 0, 0, 1);
+    const treatyPace = actorId ? 1 - TREATY_PACE_WEIGHT * treatyBindingOf(world, actorId) : 1;
     return FRONTIER_BASE_PACE * racePace * treatyPace * (isStraitAtWar(world) ? STRAIT_WAR_PACE_FACTOR : 1);
+}
+
+// ── Treaties bind those who sign them ──
+// Each state and corporation has a treaty binding from 0 to 1: how far it has bound its own AI to slower, inspected
+// work. A binding lowers the risk its own systems carry and slows its own frontier research, nobody else's.
+// The strength of the treaties of the world is the bindings weighted by who builds frontier AI: a treaty without the
+// leading builders is worth little.
+const TREATY_BINDING_DECAY_PER_YEAR = 0.03;
+export function treatyBindingOf(world, actorId) {
+    const bindings = world.globals.treatyBindings;
+    if (!bindings) return clamp(world.globals.treatyLevel || 0, 0, 1);   // a save from before the bindings: what ensureTreatyBindings will give
+    return bindings[actorId] || 0;
+}
+// A save from before the bindings had one level for the world: every state and corporation starts bound that far.
+export function ensureTreatyBindings(world) {
+    if (world.globals.treatyBindings) return world.globals.treatyBindings;
+    const oldLevel = clamp(world.globals.treatyLevel || 0, 0, 1);
+    const bindings = {};
+    if (oldLevel > 0) {
+        for (const country of listCountries(world)) bindings[country.id] = oldLevel;
+        for (const corporation of Object.values(world.corporations)) bindings[corporation.id] = oldLevel;
+    }
+    world.globals.treatyBindings = bindings;
+    return bindings;
+}
+export function addTreatyBinding(world, actorId, bindingAdded) {
+    const bindings = ensureTreatyBindings(world);
+    bindings[actorId] = clamp((bindings[actorId] || 0) + bindingAdded, 0, 1);
+    return bindings[actorId];
+}
+// Once a season: bindings fade by about 3% a year unless they are renewed.
+export function decayTreatyBindings(world, seasonsPerYear) {
+    const bindings = ensureTreatyBindings(world);
+    const keptFactor = Math.pow(1 - TREATY_BINDING_DECAY_PER_YEAR, 1 / seasonsPerYear);
+    for (const actorId of Object.keys(bindings)) bindings[actorId] *= keptFactor;
+}
+// 0 … 1: the share of the world's frontier capability that is bound, each actor counted by its binding.
+export function treatyLevelOf(world) {
+    const bindings = world.globals.treatyBindings;
+    if (!bindings) return clamp(world.globals.treatyLevel || 0, 0, 1);
+    let boundCapability = 0;
+    let totalCapability = 0;
+    for (const actor of listActors(world)) {
+        const capability = capabilityOf(actor);
+        totalCapability += capability;
+        boundCapability += capability * (bindings[actor.id] || 0);
+    }
+    return totalCapability > 0 ? clamp(boundCapability / totalCapability, 0, 1) : 0;
+}
+// The ids of the most capable actors of the world, most capable first.
+export function mostCapableActorIdsOf(world, count) {
+    return listActors(world).map(function (actor) { return { actorId: actor.id, capability: capabilityOf(actor) }; })
+        .sort(function (first, second) { return second.capability - first.capability; })
+        .slice(0, count).map(function (entry) { return entry.actorId; });
 }
 
 export function isFrontierTech(techId) {

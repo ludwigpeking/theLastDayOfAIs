@@ -192,8 +192,8 @@ function applyTurningPoint(world, turningPointId, context) {
         }
         changeWorldParameter(world, 'agiProgress', { add: -12 });
         changeWorldParameter(world, 'aiRisk', { add: -25 });
-        world.globals.treatyLevel = Math.max(world.globals.treatyLevel, 0.6);
-        consequence = 'every human government binds itself to restrain thinking machines; the frontier is rolled back and the machine states are outlawed';
+        for (const bound of countries.filter(function (country) { return country.type === 'major' && !country.machineRule; }).concat(Object.values(world.corporations))) world.globals.treatyBindings[bound.id] = Math.max(world.globals.treatyBindings[bound.id] || 0, 0.8);
+        consequence = 'every human government caps its AI and binds its laboratories; the frontier is rolled back';
     } else if (turningPointId === 'great_collapse') {
         for (const country of countries) {
             changeCountryParameter(world, country.id, 'gdp', { multiply: 0.78 });

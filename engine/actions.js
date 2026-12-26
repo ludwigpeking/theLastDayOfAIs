@@ -17,7 +17,7 @@ import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
-import { releaseWeights, capabilityPresentIn } from './capability.js';
+import { releaseWeights, capabilityPresentIn, addTreatyBinding, treatyBindingOf, mostCapableActorIdsOf } from './capability.js';
 import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
 import {
     startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
@@ -75,8 +75,11 @@ const SIZE_SENSITIVE_KINDS = ['politics', 'followers', 'dependence', 'softPower'
 
 function repetitionKey(action, targetId) { return action.id + '|' + targetId; }
 
+// Research spending is exempt (it is paid for by the season's output); so are changes of regime. Everything else,
+// treaties and the other technology actions included, does less each time it is repeated.
+const ACTIONS_WITHOUT_DIMINISHING_RETURNS = ['fund_research', 'research_sprint'];
 export function repetitionFactorOf(world, actorId, action, targetId) {
-    if (action.category === 'technology' || action.category === 'regime') return 1;
+    if (ACTIONS_WITHOUT_DIMINISHING_RETURNS.includes(action.id) || action.category === 'regime') return 1;
     const actor = getActor(world, actorId);
     const uses = (actor.actionMemory && actor.actionMemory[repetitionKey(action, targetId)]) || [];
     let fadedUseCount = 0;
@@ -92,11 +95,40 @@ function rememberUse(world, actor, action, targetId) {
     actor.actionMemory[key] = uses;
 }
 
+// ── Sums over the world, taken once while nothing changes ──
+// Listing the options of an actor, or working out what one action would change, only reads the world. For as long as
+// such a reading lasts, the world economy and the footprint of each corporation are summed once and then reused.
+// The numbers are exactly those a fresh sum would give, because nothing can change them in between.
+let heldReading = null;
+function whileWorldIsRead(world, readWorld) {
+    if (heldReading && heldReading.world === world) return readWorld();
+    const outerReading = heldReading;
+    heldReading = { world: world, worldGdp: null, footprintByCorporation: {} };
+    try {
+        return readWorld();
+    } finally {
+        heldReading = outerReading;
+    }
+}
+function sumOfWorldGdp(world) {
+    let worldGdp = 0;
+    for (const country of listCountries(world)) worldGdp += country.gdp;
+    return worldGdp;
+}
+function worldGdpNow(world) {
+    if (!heldReading || heldReading.world !== world) return sumOfWorldGdp(world);
+    if (heldReading.worldGdp === null) heldReading.worldGdp = sumOfWorldGdp(world);
+    return heldReading.worldGdp;
+}
+function footprintNow(world, corporation) {
+    if (!heldReading || heldReading.world !== world) return corporationFootprint(world, corporation);
+    if (heldReading.footprintByCorporation[corporation.id] === undefined) heldReading.footprintByCorporation[corporation.id] = corporationFootprint(world, corporation);
+    return heldReading.footprintByCorporation[corporation.id];
+}
+
 export function sizeFactorOf(world, country) {
-    let totalGdp = 0;
-    const countries = listCountries(world);
-    for (const candidate of countries) totalGdp += candidate.gdp;
-    return clamp(Math.pow(totalGdp / countries.length / Math.max(1, country.gdp), SIZE_EXPONENT), 0.6, 1.25);
+    const totalGdp = worldGdpNow(world);
+    return clamp(Math.pow(totalGdp / listCountries(world).length / Math.max(1, country.gdp), SIZE_EXPONENT), 0.6, 1.25);
 }
 
 // { effectFactor, chanceBonus } for a lesser state acting against a much larger country.
@@ -732,11 +764,11 @@ const STATE_ACTIONS = [
     },
     {
         id: 'ai_safety_treaty', label: 'Champion an AI Safety Treaty', category: 'diplomacy', targets: 'self', regimes: ['democracy', 'alib', 'authoritarian'],
-        description: 'Global AI risk falls and stays lower: every treaty adds to a lasting regime of inspections. You bind yourself to slower AI.',
+        description: 'You bind yourself, your own laboratories and the like-minded states of your camp to slower, inspected AI. A treaty is worth what its signers build.',
         cost: function () { return 45; },
         changes: function (world, actor) {
             const treatyStrength = 1 + (actor.techs.includes('intl_treaty') ? 1 : 0) + sumMechanic(actor.techs, 'safety') / 40;
-            return [worldChange('aiRisk', -3 * treatyStrength), { kind: 'treaty', delta: 0.035 * treatyStrength }, param(actor.id, 'aiPolicy', -0.1), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1.5 }];
+            return [treatyChange(actor.id, TREATY_BINDING_PER_STRENGTH * treatyStrength), param(actor.id, 'aiPolicy', -0.1), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1.5 }];
         },
     },
     {
@@ -1086,13 +1118,16 @@ const CORPORATION_ACTIONS = [
         description: 'Buy out a weaker rival\'s local operations.',
         cost: function () { return 60; },
         isAvailable: function (world, actor, countryId) {
-            return (actor.shares[countryId] || 0) >= 1 && (actor.shares[countryId] || 0) < MAXIMUM_MARKET_SHARE - 1 && corporationsPresentIn(world, countryId).some(function (rival) {
-                return rival.id !== actor.id && corporationFootprint(world, rival) < corporationFootprint(world, actor);
+            if ((actor.shares[countryId] || 0) < 1 || (actor.shares[countryId] || 0) >= MAXIMUM_MARKET_SHARE - 1) return false;
+            const ownFootprint = footprintNow(world, actor);
+            return corporationsPresentIn(world, countryId).some(function (rival) {
+                return rival.id !== actor.id && footprintNow(world, rival) < ownFootprint;
             });
         },
         changes: function (world, actor, countryId) {
+            const ownFootprint = footprintNow(world, actor);
             const rivals = corporationsPresentIn(world, countryId).filter(function (rival) {
-                return rival.id !== actor.id && corporationFootprint(world, rival) < corporationFootprint(world, actor);
+                return rival.id !== actor.id && footprintNow(world, rival) < ownFootprint;
             });
             rivals.sort(function (first, second) { return second.shares[countryId] - first.shares[countryId]; });
             const rival = rivals[0];
@@ -1106,11 +1141,11 @@ const CORPORATION_ACTIONS = [
     },
     {
         id: 'safety_pledge', label: 'Bind Your Own Models', category: 'technology', targets: 'self',
-        description: 'Publish your safety tests, hold back what fails them and pay for outside inspection. World AI risk falls, and people everywhere think better of you.',
+        description: 'Publish your safety tests, hold back what fails them and pay for outside inspection. Your own systems carry less risk and your frontier work slows. People everywhere think better of you.',
         cost: function () { return 30; },
         // A corporation played by the computer follows its trade; only a player chooses to bind their own.
         isAvailable: function (world, actor) { return Boolean(world.player && world.player.id === actor.id); },
-        changes: function (world, actor) { return [worldChange('aiRisk', -2), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1 }]; },
+        changes: function (world, actor) { return [treatyChange(actor.id, SAFETY_PLEDGE_BINDING), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1 }]; },
     },
     {
         id: 'open_source_release', label: 'Open-Source a Model', category: 'technology', targets: 'self',
@@ -1521,9 +1556,7 @@ function isEmbargoing(war, actorId, countryId) {
 export function embargoWeightOf(world, actor, countryId) {
     const actorType = actorTypeOf(world, actor.id);
     if (actorType === 'state') {
-        let worldGdp = 0;
-        for (const country of listCountries(world)) worldGdp += country.gdp;
-        return clamp(0.02 + 1.5 * actor.gdp / worldGdp, 0.02, 0.3);
+        return clamp(0.02 + 1.5 * actor.gdp / worldGdpNow(world), 0.02, 0.3);
     }
     if (actorType === 'corporation') return clamp(0.4 * (actor.shares[countryId] || 0), 0.01, 0.15);
     return clamp(0.5 * (world.countries[countryId].followers[actor.id] || 0), 0.01, 0.15);
@@ -1738,9 +1771,7 @@ export function targetSizeCostFactorOf(world, actorId, action, targetId) {
     if (action.targets !== 'foreign_country' && action.targets !== 'any_country') return 1;
     const target = world.countries[targetId];
     if (!target || targetId === actorId) return 1;
-    let worldGdp = 0;
-    for (const country of listCountries(world)) worldGdp += country.gdp;
-    return clamp(SMALLEST_TARGET_COST_FACTOR + 3 * Math.sqrt(target.gdp / worldGdp), SMALLEST_TARGET_COST_FACTOR, LARGEST_TARGET_COST_FACTOR);
+    return clamp(SMALLEST_TARGET_COST_FACTOR + 3 * Math.sqrt(target.gdp / worldGdpNow(world)), SMALLEST_TARGET_COST_FACTOR, LARGEST_TARGET_COST_FACTOR);
 }
 
 export function actionCost(world, actorId, action, targetId) {
@@ -1763,15 +1794,17 @@ export function isActionAvailable(world, actorId, action, targetId) {
 }
 
 export function listAvailableActions(world, actorId) {
-    const actorType = actorTypeOf(world, actorId);
-    const options = [];
-    for (const action of ACTIONS[actorType]) {
-        for (const targetId of targetsFor(world, actorId, action)) {
-            if (!isActionAvailable(world, actorId, action, targetId)) continue;
-            options.push({ action: action, targetId: targetId, cost: actionCost(world, actorId, action, targetId) });
+    return whileWorldIsRead(world, function () {
+        const actorType = actorTypeOf(world, actorId);
+        const options = [];
+        for (const action of ACTIONS[actorType]) {
+            for (const targetId of targetsFor(world, actorId, action)) {
+                if (!isActionAvailable(world, actorId, action, targetId)) continue;
+                options.push({ action: action, targetId: targetId, cost: actionCost(world, actorId, action, targetId) });
+            }
         }
-    }
-    return options;
+        return options;
+    });
 }
 
 // Actions the actor cannot take right now, with the reason (for the player's interface).
@@ -1790,6 +1823,50 @@ export function listLockedActions(world, actorId) {
         locked.push({ action: action, reason: reason });
     }
     return locked;
+}
+
+// ── Treaties ───────────────────────────────────────────────────────────────
+// A treaty binds who signs it (see capability.js). A state that champions one binds itself and the laboratories at
+// home by the same amount, and each state of its bloc or clientele that does not push AI by a third of it.
+// A corporation binds only itself. Racing ahead breaks a binding by half, and a large break is news.
+const TREATY_BINDING_PER_STRENGTH = 0.2;
+const SAFETY_PLEDGE_BINDING = 0.15;
+const CAMP_BINDING_SHARE = 1 / 3;
+const RACING_ACTION_IDS = ['accelerate_ai', 'ai_megaproject', 'research_sprint', 'open_source_release'];
+const BINDING_BROKEN_BY_RACING = 0.1;     // from this binding, racing halves it
+const BINDING_BREAK_IS_NEWS = 0.3;        // from this binding, the break is told to the world
+const MOST_CAPABLE_COUNT_FOR_NEWS = 5;
+const BREAK_NEWS_REST_SEASONS = 8;        // a second break by the same actor within two years is told quietly
+
+function treatyChange(actorId, bindingAdded) { return { kind: 'treaty', actorId: actorId, delta: bindingAdded }; }
+
+function bindByTreaty(world, signerId, bindingAdded) {
+    addTreatyBinding(world, signerId, bindingAdded);
+    if (!world.countries[signerId]) return;
+    for (const corporation of Object.values(world.corporations)) {
+        if (corporation.home === signerId) addTreatyBinding(world, corporation.id, bindingAdded);
+    }
+    for (const country of listCountries(world)) {
+        if (country.id === signerId || country.machineRule || country.aiPolicy > 0) continue;
+        if (country.bloc === signerId || country.patron === signerId) addTreatyBinding(world, country.id, CAMP_BINDING_SHARE * bindingAdded);
+    }
+}
+
+function breakTreatyByRacing(world, actorId) {
+    const bindingBefore = treatyBindingOf(world, actorId);
+    if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
+    addTreatyBinding(world, actorId, -bindingBefore / 2);
+    if (bindingBefore < BINDING_BREAK_IS_NEWS) return;
+    world.globals.treatyBreakNewsTurns = world.globals.treatyBreakNewsTurns || {};
+    const lastNewsTurn = world.globals.treatyBreakNewsTurns[actorId];
+    const isFreshNews = lastNewsTurn === undefined || world.turn - lastNewsTurn >= BREAK_NEWS_REST_SEASONS;
+    const isMajorState = Boolean(world.countries[actorId]) && world.countries[actorId].type === 'major';
+    const isLeadingBuilder = mostCapableActorIdsOf(world, MOST_CAPABLE_COUNT_FOR_NEWS).includes(actorId);
+    if (isFreshNews) world.globals.treatyBreakNewsTurns[actorId] = world.turn;
+    addLogEntry(world, {
+        kind: 'diplomacy', actorId: actorId, importance: !isFreshNews ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
+        text: 'TREATY BROKEN: ' + displayName(world, actorId) + ' races ahead of the inspections it signed',
+    });
 }
 
 // ── Applying changes ────────────────────────────────────────────────────────
@@ -1865,7 +1942,7 @@ export function applyChanges(world, actorId, changes) {
                     corporation.shares[change.countryId] = clamp((corporation.shares[change.countryId] || 0) + change.delta, 0, MAXIMUM_MARKET_SHARE);
                 }
                 break;
-            case 'treaty': world.globals.treatyLevel = clamp((world.globals.treatyLevel || 0) + change.delta, 0, 0.75); break;
+            case 'treaty': bindByTreaty(world, change.actorId, change.delta); break;
             case 'chokepoint': world.countries[actorId].chokepoint = (world.countries[actorId].chokepoint || 0) + change.delta; break;
             case 'programStage': world.nonStateActors[actorId].programStage = (world.nonStateActors[actorId].programStage || 0) + change.delta; break;
             case 'powerPoints': { const receiver = getActor(world, change.actorId); if (receiver) receiver.powerPoints += change.delta; break; }
@@ -1932,6 +2009,7 @@ export function performAction(world, actorId, actionId, targetId) {
     if (success) {
         if (expectedChanges) applyChanges(world, actorId, saturateCorporateChanges(world, actorType, typedTarget, expectedChanges));
         if (action.onSuccess) detail = action.onSuccess(world, actor, typedTarget) || '';
+        if (RACING_ACTION_IDS.includes(action.id)) breakTreatyByRacing(world, actorId);
     } else if (action.onFailure) {
         detail = action.onFailure(world, actor, typedTarget) || '';
     }
@@ -1970,8 +2048,11 @@ export function actionSuccessChance(world, actorId, action, targetId) {
 }
 
 // The changes an action is expected to make if it succeeds, scaled by the actor's doctrine.
-const SCALED_CHANGE_KINDS = ['param', 'politics', 'followers', 'world', 'share', 'softPower', 'research', 'dependence', 'influence'];
+const SCALED_CHANGE_KINDS = ['param', 'politics', 'followers', 'world', 'share', 'softPower', 'research', 'dependence', 'influence', 'treaty'];
 export function expectedChangesOf(world, actorId, action, targetId) {
+    return whileWorldIsRead(world, function () { return expectedChangesWhileWorldIsRead(world, actorId, action, targetId); });
+}
+function expectedChangesWhileWorldIsRead(world, actorId, action, targetId) {
     const changes = action.changes(world, getActor(world, actorId), targetId) || [];
     // Doctrine, the interest group that carries the action out, and — for movements — the crisis of the hour.
     let effectFactor = doctrineEffectFactor(world, actorId, action.id) * factionEffectFactor(world, actorId, action.id);

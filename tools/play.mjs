@@ -227,7 +227,7 @@ function worldOverview(world) {
     for (const country of listCountries(world)) (regimes[country.regime] = regimes[country.regime] || []).push(country.id);
     for (const regime of Object.keys(regimes)) lines.push(IDEOLOGY_LABELS[regime] + ': ' + regimes[regime].join(' '));
     lines.push('Country | regime | GDP | AI | unemp | tradition | legit | unrest');
-    for (const country of listCountries(world).sort(function (first, second) { return second.gdp - first.gdp; })) {
+    for (const country of listCountries(world).slice().sort(function (first, second) { return second.gdp - first.gdp; })) {
         lines.push(country.id + ' | ' + country.regime + ' | ' + fixed(country.gdp) + ' | ' + percent(country.aiAdoption) + ' | ' + fixed(100 * country.unemployment, 1) + '% | ' + fixed(country.tradition) + ' | ' + fixed(country.legitimacy) + ' | ' + fixed(country.unrest));
     }
     for (const war of world.wars) lines.push('WAR #' + war.id + ': ' + war.attacker + ' vs ' + war.defender + ' (attacker supporters: ' + (war.attackerSupporters.join(',') || '—') + '; defender supporters: ' + (war.defenderSupporters.join(',') || '—') + ')');
