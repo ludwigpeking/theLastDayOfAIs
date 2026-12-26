@@ -1201,3 +1201,13 @@ button.decision-note:hover { background: rgba(255,209,102,0.24); }
     .dom-columns.wide-right .dom-column { max-height: none; }
     .dom-list { overflow: visible; }
 }
+
+/* ── The cause: a list to choose from, and the one in view ── */
+.cause-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
+.cause-btn { text-align: left; font-size: 0.72rem; letter-spacing: 0.04em; padding: 6px 10px; }
+.cause-btn.shown { border-color: #4a9eff; color: #e0f0ff; background: rgba(74,158,255,0.16); }
+.cause-btn.chosen { color: #7ff5cf; border-color: #00d4aa; }
+.cause-card { border: 1px solid rgba(74,158,255,0.18); background: rgba(0,8,24,0.6); padding: 12px 14px; }
+.cause-card .dom-name { font-size: 1rem; margin-bottom: 4px; }
+.cause-start { color: #6f8aa0; font-size: 0.72rem; font-weight: 400; margin-left: 6px; }
+.cause-pick { margin-top: 6px; }

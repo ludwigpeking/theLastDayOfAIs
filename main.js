@@ -12,7 +12,7 @@ import {
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
     crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
-    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, playerPartOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
+    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
@@ -462,6 +462,7 @@ window.startGame = function () {
     world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9), doctrineId: pickedDoctrine, withFocusTree: walksFocusTree });
     selectedFocusId = null;
     strategySubTab = 'focuses';
+    shownCauseId = null;
     uiMessages.length = 0;
     lastReportHtml = '';
     selectedCountryId = null;
@@ -775,7 +776,7 @@ function renderObjectivePanel() {
     element.classList.toggle('off', activeTab !== 'earth');
     if (!world || activeTab !== 'earth') return;
     // In the guided first game the forks, the focus and the dangers arrive one lesson at a time.
-    element.innerHTML = worldStandingHtml() + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
+    element.innerHTML = worldStandingHtml() + (isGuideActive() ? '' : causeLineHtml()) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
 }
 
 function refreshAll() {
@@ -1044,7 +1045,7 @@ window.doAction = function (actionId, targetId) {
     addMessage(result.text + ' (−' + result.cost + ' PP)', result.success ? 'hi' : 'crit');
     playSound(result.success ? 'success' : 'fail');
     showFloatingNumber(document.getElementById('pp-val'), '−' + result.cost + ' PP', 'tone-bad');
-    const progressChange = Math.round(1000 * (result.objectiveProgressAfter - result.objectiveProgressBefore)) / 10;
+    const progressChange = isOwnSideTheCause() ? Math.round(1000 * (result.objectiveProgressAfter - result.objectiveProgressBefore)) / 10 : 0;
     showToast('<div class="toast-head"><span>' + (result.success ? '✔ ' : '✘ ') + escapeHtml(result.label) + (result.success ? '' : ' — FAILED') + (result.chance < 1 ? ' <span class="act-chance">(' + percent(result.chance) + ' chance)</span>' : '')
         + '</span><span class="toast-cost">−' + result.cost + ' PP</span></div>'
         + (result.detail ? '<div class="toast-line tone-neutral">' + escapeHtml(result.detail) + '</div>' : '')
@@ -1614,6 +1615,15 @@ function playerPartHtml() {
     const part = playerPartOf(world, world.player.id, actionLabels);
     const fate = fateOfRole();
     let html = '<div class="rp-section">Your part — ' + escapeHtml(fate.title) + '</div><div class="rp-text">' + escapeHtml(fate.text) + '</div>';
+    const chosenCause = causeOfPlayer(world);
+    if (chosenCause && chosenCause.id !== 'own_side') {
+        const standing = causeStandingOf(world, chosenCause.id);
+        html += '<div class="rp-section">Your cause — ' + escapeHtml(chosenCause.name) + (standing.holds ? ': it holds' : ': it did not hold') + '</div>'
+            + '<div class="rp-text">' + escapeHtml(chosenCause.text) + '</div>'
+            + standing.measures.map(function (measure) { return reportLine(measure.label + ': ' + measure.nowText + ' (2027: ' + measure.startText + ')', measure.tone === 'good' ? 'gold' : ''); }).join('');
+    } else if (!chosenCause) {
+        html += '<div class="rp-section">Your cause</div><div class="rp-text">You declared none. You played as you saw fit.</div>';
+    }
     if (part.pushes.length) {
         html += '<div class="rp-section">Where you pushed the world, and where it went</div>' + part.pushes.map(function (push) {
             return reportLine(push.question + ' You pushed toward ' + push.pushedToward.toLowerCase() + ' (' + push.actCount + (push.actCount === 1 ? ' act' : ' acts') + '); the world went: ' + push.worldWent.toLowerCase() + '.', push.isSameWay ? 'gold' : '');
@@ -1804,6 +1814,61 @@ window.switchDoctrine = function (doctrineId) {
     refreshAll();
 };
 
+// ── The cause: what the player works for. Any role may take any cause, and change it. ──
+let shownCauseId = null;
+window.showCause = function (causeId) { shownCauseId = causeId; playSound('select'); renderStrategy(); };
+window.pickCause = function (causeId) {
+    const result = chooseCause(world, causeId);
+    addMessage(result.text, result.ok ? 'hi' : 'crit');
+    playSound(result.ok ? 'success' : 'fail');
+    shownCauseId = causeId;
+    refreshAll();
+    autosave();
+};
+window.openCause = function () { strategySubTab = 'aims'; showTab('strategy'); };
+function isOwnSideTheCause() { const chosen = causeOfPlayer(world); return Boolean(chosen && chosen.id === 'own_side'); }
+
+function causeMeasuresHtml(standing) {
+    return '<div class="dom-stats">' + standing.measures.map(function (measure) {
+        return statHtml(escapeHtml(measure.label), measure.nowText + ' <span class="cause-start">2027: ' + measure.startText + '</span>', measure.tone === 'good' ? 'dom-pos' : measure.tone === 'bad' ? 'dom-neg' : '');
+    }).join('') + '</div>';
+}
+
+function causeColumnHtml(evaluation) {
+    const chosen = causeOfPlayer(world);
+    const shownId = shownCauseId || (chosen ? chosen.id : 'human_hands');
+    const standing = causeStandingOf(world, shownId);
+    let html = '<div class="dom-section-title">YOUR CAUSE</div>'
+        + '<div class="aims-note">The game is open: no role binds you. Declare what you work for, and change it when you like. It costs nothing, and at the end the world is read against it.</div>'
+        + '<div class="cause-list">' + CAUSES.map(function (cause) {
+            const isChosen = Boolean(chosen && chosen.id === cause.id);
+            return '<button class="hud-btn cause-btn' + (cause.id === shownId ? ' shown' : '') + (isChosen ? ' chosen' : '') + '" onclick="showCause(\'' + cause.id + '\')">' + (isChosen ? '✔ ' : '') + escapeHtml(cause.name) + '</button>';
+        }).join('') + '</div>'
+        + '<div class="cause-card"><div class="dom-name">' + escapeHtml(standing.cause.name) + '</div><div class="aims-note">' + escapeHtml(standing.cause.text) + '</div>';
+    if (shownId === 'own_side') {
+        html += '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), player())) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
+            + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>' + conditionsHtml(evaluation);
+    } else {
+        html += causeMeasuresHtml(standing)
+            + '<div class="aims-note">As the world stands today, this cause ' + (standing.holds ? '<b>holds</b>.' : 'does not hold yet.') + ' Green: better than in 2027. Red: worse.</div>';
+    }
+    html += chosen && chosen.id === shownId ? '<div class="doc-perk"><b>THIS IS YOUR CAUSE</b></div>'
+        : '<button class="btn btn-green cause-pick" onclick="pickCause(\'' + shownId + '\')">MAKE THIS YOUR CAUSE</button>';
+    return html + '</div>';
+}
+
+// The cause, on the globe: one line that opens its page.
+function causeLineHtml() {
+    const chosen = causeOfPlayer(world);
+    let html = '<div class="obj-sub">YOUR CAUSE</div><div class="obj-row focus-link" onclick="openCause()"><div class="obj-label">'
+        + (chosen ? escapeHtml(chosen.name) : 'None declared: the game is open. Choose what you work for →') + '</div>';
+    if (chosen && chosen.id !== 'own_side') {
+        const measure = causeStandingOf(world, chosen.id).measures[0];
+        html += '<div class="obj-status">' + escapeHtml(measure.label) + ': ' + measure.nowText + ' (2027: ' + measure.startText + ')</div>';
+    }
+    return html + '</div>';
+}
+
 function renderStrategy() {
     const element = document.getElementById('strategy-body');
     const playerId = world.player.id;
@@ -1812,12 +1877,8 @@ function renderStrategy() {
     const actor = player();
     const evaluation = evaluateObjective(world, playerId);
     const permission = canChangeDoctrine(world, playerId);
-    // First column: what the side wants, and how far it is.
-    let wantsHtml = '<div class="dom-section-title">WHAT YOUR SIDE WANTS</div>'
-        + '<div class="aims-note">The motive of your side: a compass, not a task. Nothing has to be won. The game ends in one of the finales of the world, whatever you pursue.</div>'
-        + '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
-        + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>'
-        + conditionsHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml());
+    // First column: the cause the player works for, chosen freely.
+    let wantsHtml = causeColumnHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml());
     // Second column: how it is done, and where the side stands in the world.
     const reachColumnHtml = (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '') + reachHtml();
     // Third column: the standing. The great events ahead go under the reach.
@@ -1830,7 +1891,7 @@ function renderStrategy() {
         }).join('') + '</div>';
     let doctrineHtml = '';
     if (playerHasFocusTree()) {
-        wantsHtml += treeDoctrineHtml();
+        standingHtml += treeDoctrineHtml();
     } else {
         doctrineHtml = '<div class="dom-section-title">DOCTRINES — ' + (permission.allowed ? 'changing course costs ' + permission.cost + ' PP' : escapeHtml(permission.reason)) + '</div><div class="doc-grid">'
             + doctrinesForActor(world, playerId).map(function (doctrine) {
@@ -1969,7 +2030,7 @@ function renderStrategyTabs() {
 function strategySubTabsHtml() {
     return '<div class="sub-tab-bar">'
         + '<button class="sub-tab' + (strategySubTab === 'focuses' ? ' active' : '') + '" onclick="showStrategyTab(\'focuses\')">THE TWO FOCUS TREES</button>'
-        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">YOUR AIMS AND STANDING</button>'
+        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">YOUR CAUSE AND STANDING</button>'
         + '</div>';
 }
 

@@ -17,7 +17,6 @@ import { ageOf, AGES } from './history.js';
 import { AI_POLICY_TREES } from './focusTreesAiPolicy.js';
 import { COUNTRY_PARAMETER_BOUNDS, WORLD_PARAMETER_BOUNDS } from './schema.js';
 import { researchOutputOf } from './research.js';
-import { evaluateObjective } from './victory.js';
 import { DOCTRINE_BY_ID } from './doctrines.js';
 import { ACTIONS } from './actions.js';
 import { FOCUS_TREES } from './focusTrees.js';
@@ -192,13 +191,7 @@ function conditionOf(world, actorId, focus) {
             text: 'the Threshold: somebody in the world builds a machine that improves itself',
         };
     }
-    if (!focus.objectiveProgress) return { met: true, text: '' };
-    const evaluation = evaluateObjective(world, actorId);
-    const progress = evaluation ? evaluation.progress : 0;
-    return {
-        met: progress >= focus.objectiveProgress,
-        text: 'your objective is ' + Math.round(100 * focus.objectiveProgress) + '% reached (now ' + Math.round(100 * progress) + '%)',
-    };
+    return { met: true, text: '' };
 }
 
 // Every focus of the actor's tree with where it stands:

@@ -435,7 +435,7 @@ nine have been through a balance pass. Bots still play by doctrine.
 | 0 · Your problems | three situations the player really starts with | 2 seasons, free |
 | 1 · Two answers to each | pairs that close each other for good | 5 seasons, 10–25 PP |
 | 2 · Your direction | three courses that close each other; each adopts a doctrine | 6 seasons, 20 PP |
-| 3 · The long goal | open once the objective is half reached | 8 seasons, 30 PP |
+| 3 · The long goal | open once a direction is taken | 8 seasons, 30 PP |
 
 (The first row, the problems, takes 3 seasons each.)
 
@@ -640,3 +640,30 @@ the pointer does not bring down the menu bar of macOS.
 | No finale in more than 40% of worlds | — | the most common in 7 |
 | At least 4 different finales | 4 | 6 |
 | World growth in the first five years | 4–9% a year | 4.4% |
+
+## 20. The open game: causes (`engine/causes.js`)
+
+A role has a tradition: its objective (`evaluateObjective`). The computer follows it when it plays a role. The player is
+not bound to it. On the second page of STRATEGY the player declares a **cause**, whatever their role, and may change it
+at any time; it costs nothing and the chronicle keeps it.
+
+| Cause | Read from |
+|---|---|
+| Human hands | economy under machine rule, world AI risk, strength of the AI treaties |
+| A free world | people under governments they can remove |
+| Stop at the threshold | how far the world pushes AI, treaties, AI risk |
+| The machine age, for everyone | work done by AI, unemployment, alienation |
+| Keep the old ways | tradition, alienation |
+| No great war | tension, world wars, nuclear strikes |
+| Order | people under governments they cannot remove, surveillance there |
+| The company world | economy under governments held by corporations |
+| Hand it over | economy under machines that care for people |
+| The tradition of your role | the objective of the role |
+
+- A cause has no finish line. Each number is shown as it is now and as it was in 2027 (`world.causeStartNumbers`), green
+  when it has moved the cause's way; `holds` says whether the world, as it stands, is the world the cause wants.
+- The ending tells the finale of the world, then the player's cause, whether it holds, and its numbers.
+- The change of the role's objective after an action is reported only to a player who took the tradition as their cause.
+- The long goal of a focus tree opens once a direction is taken; it no longer waits for the objective of the role.
+- So that a corporation can work against the risk of its own trade: the action **Bind Your Own Models** (30 PP, world
+  AI risk −2).

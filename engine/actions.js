@@ -1105,6 +1105,14 @@ const CORPORATION_ACTIONS = [
         },
     },
     {
+        id: 'safety_pledge', label: 'Bind Your Own Models', category: 'technology', targets: 'self',
+        description: 'Publish your safety tests, hold back what fails them and pay for outside inspection. World AI risk falls, and people everywhere think better of you.',
+        cost: function () { return 30; },
+        // A corporation played by the computer follows its trade; only a player chooses to bind their own.
+        isAvailable: function (world, actor) { return Boolean(world.player && world.player.id === actor.id); },
+        changes: function (world, actor) { return [worldChange('aiRisk', -2), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1 }]; },
+    },
+    {
         id: 'open_source_release', label: 'Open-Source a Model', category: 'technology', targets: 'self',
         description: 'Release a technology to the world: four rivals get it, adoption rises everywhere, your market share grows 0.3 points wherever you operate, and AI risk rises.',
         cost: function () { return 40; },

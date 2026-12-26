@@ -5,7 +5,7 @@
 //   0  the problems the player starts with
 //   1  two answers to each problem, which close each other
 //   2  the direction: three courses that close each other, each adopting a doctrine
-//   3  the long goal, open once the objective is half reached
+//   3  the long goal, open once a direction is taken
 //
 // A focus: { id, name, row, column, seasons, cost, problem, requires, requiresAny, exclusiveWith, objectiveProgress,
 //            now, perSeason, growthPerYear, militaryGrowthPerYear, incomeBonus, costFactors, effectFactors,

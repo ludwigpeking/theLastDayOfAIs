@@ -24,6 +24,7 @@ const INCOME_GROWTH_PER_DOUBLING = 0.3;  // and an actor that doubles in size ea
 
 const CONTAINMENT_PROGRESS = 0.6;   // objective progress of the player at which the rivals close ranks
 import { captureBaseline } from './values.js';
+import { captureCauseBaseline } from './causes.js';
 import { shuffleInPlace } from './random.js';
 import { captureVictoryBaseline, checkVictory, evaluateObjective, clientStatesOf, capturedCountriesOf, CAPTURE_INFLUENCE } from './victory.js';
 import { softPowerAppealOf, updateMilestones } from './doctrines.js';
@@ -500,6 +501,7 @@ export function initializeWorld(world, gameData) {
     updateGlobals(world);
     ensureHistory(world);
     captureVictoryBaseline(world);
+    captureCauseBaseline(world);
     for (const actor of listActors(world)) {
         if (!isPlayer(world, actor.id) || world.player.autoResearch) chooseResearch(world, actor.id);
     }
