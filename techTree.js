@@ -264,6 +264,22 @@ function tcUpdateCard(){
     inner.appendChild(worldRow);
   }
 
+  // What it leads to: the technologies it opens, your AI capability with it, and the rules of the game that name it.
+  const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
+  if(leads&&(leads.opens.length||leads.lines.length||leads.capabilityText)){
+    inner.appendChild(tcSectionLabel('Leads to',lightColor+'99'));
+    const leadList=tcEl('div','tc-nc-events');
+    function addLead(markText,text,markColor){
+      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',''),body=tcEl('span','');
+      mark.textContent=markText;mark.style.color=markColor;body.textContent=text;body.style.color=lightColor+'dd';
+      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
+    }
+    if(leads.capabilityText)addLead('AI',leads.capabilityText,'#4ade80');
+    leads.lines.forEach(function(line){addLead('\u2192',line,'#fbbf24');});
+    if(leads.opens.length)addLead('\u25B6','Opens: '+leads.opens.join(' \u00B7 '),'#7fc0ff');
+    inner.appendChild(leadList);
+  }
+
   // Events it makes more likely: the four most likely, each with its yearly chance.
   const drivenEvents=research.drivenEvents(selectedNode.id).slice().sort(function(first,second){return second.probability-first.probability;});
   if(drivenEvents.length){

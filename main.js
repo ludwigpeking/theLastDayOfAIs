@@ -18,6 +18,8 @@ import {
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
+import { techConsequencesOf } from './engine/techLeads.js';
+import { capabilityOf as capabilityOfActor } from './engine/capability.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
@@ -134,6 +136,8 @@ const researchAdapter = {
         }
         return driven.sort(function (first, second) { return second.probability - first.probability; }).slice(0, 8);
     },
+    // What a technology leads to: the technologies it opens, the player's AI capability with it, the rules that name it.
+    leadsTo: function (techId) { return techLeadsOf(techId); },
     mechanicsSummary: function (techId) {
         const mechanics = TECH_MECHANICS[techId];
         const parts = Object.keys(MECHANIC_LABELS).filter(function (name) { return mechanics[name] > 0; })
@@ -141,6 +145,24 @@ const researchAdapter = {
         return parts.length ? parts.join(' · ') : 'Mostly a stepping stone to other technologies.';
     },
 };
+function techLeadsOf(techId) {
+    const opens = Object.values(TECH_BY_ID).filter(function (tech) { return tech.pre.includes(techId); }).map(function (tech) { return tech.name; });
+    let capabilityText = '';
+    if (world && !player().techs.includes(techId)) {
+        const capabilityNow = capabilityOfActor(player());
+        const capabilityWithIt = capabilityOfActor({ techs: player().techs.concat([techId]) });
+        if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = 'Your AI capability ' + Math.round(capabilityNow) + ' → ' + Math.round(capabilityWithIt) + ' (100 is the Threshold)';
+    }
+    return { opens: opens, lines: techConsequencesOf(techId), capabilityText: capabilityText };
+}
+// One line for the report and the log: the first thing a technology leads to, and what it opens.
+function techLeadsLine(techId) {
+    const leads = techLeadsOf(techId);
+    const parts = leads.lines.slice(0, 1);
+    if (leads.opens.length) parts.push('Opens: ' + leads.opens.slice(0, 4).join(', ') + (leads.opens.length > 4 ? ' and ' + (leads.opens.length - 4) + ' more' : ''));
+    return parts.join(' ');
+}
+
 // While the voice reads a technology, a box shows which technology it is and the words being read.
 let speechBoxTimer = null;
 // What waits for the technology box to be dismissed (the season report, when both arrive in the same season).
@@ -160,7 +182,7 @@ function showSpeechBox(techNode, spokenText, isSpoken) {
         + '<div class="rp-text">' + escapeHtml(techNode.desc || '') + '</div>'
         + (spokenText ? '<div class="rp-quote">' + escapeHtml(spokenText) + '</div>' : '')
         + '<div class="rp-line tone-neutral">' + escapeHtml(mechanics) + '</div>'
-        + '<div class="brief-foot"><button class="hud-btn" onclick="showTab(\'tech\');hideSpeechBox()">OPEN TECH TREE</button><button class="hud-btn" onclick="hideSpeechBox()">' + (isSpoken ? 'STOP VOICE ✕' : 'CLOSE ✕') + '</button></div>';
+        + '<div class="brief-foot"><button class="hud-btn" onclick="showTab(\'tech\');hideSpeechBox()">OPEN TECH</button><button class="hud-btn" onclick="hideSpeechBox()">' + (isSpoken ? 'STOP VOICE ✕' : 'CLOSE ✕') + '</button></div>';
     box.classList.remove('off');
     clearTimeout(speechBoxTimer);
     // Without a voice the box closes by itself; with one it stays until the voice ends.
@@ -418,7 +440,7 @@ function briefSituationHtml() {
     const tree = FOCUS_TREES[pickedEntity];
     return '<div class="brief-step">YOUR SITUATION</div><div class="brief-text">' + escapeHtml(tree.situation) + '</div>'
         + '<div class="brief-step">THE PROBLEMS YOU START WITH</div>'
-        + '<div class="brief-text">Each has two answers, and taking one closes the other for good. You choose them in play, on the FOCUS board, one at a time; each takes a few seasons. Your doctrine comes out of those choices.</div>'
+        + '<div class="brief-text">Each has two answers, and taking one closes the other for good. You choose them in play, on the STRATEGY board, one at a time; each takes a few seasons. Your doctrine comes out of those choices.</div>'
         + '<div class="doc-grid">' + tree.focuses.filter(function (focus) { return focus.row === 0; }).map(function (focus) {
             return '<div class="doc-card plain"><div class="doc-head"><div class="doc-icon">' + focusIconHtml(focus) + '</div><div><div class="doc-name">' + escapeHtml(focus.name) + '</div></div></div><div class="doc-desc">' + escapeHtml(focus.problem) + '</div>'
                 + '<div class="doc-perk">' + tree.focuses.filter(function (answer) { return (answer.requires || []).includes(focus.id); }).map(function (answer) { return escapeHtml(answer.name); }).join(' <b>or</b> ') + '</div></div>';
@@ -653,7 +675,6 @@ function renderWarStrip() {
 
 function updateHUD() {
     if (!world) return;
-    document.getElementById('tb-focus').style.display = playerHasFocusTree() ? '' : 'none';
     animateNumber(document.getElementById('pp-val'), Math.floor(player().powerPoints));
     document.getElementById('pp-income').textContent = '+' + Math.round(incomeOf(world, world.player.id).net) + ' / season';
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
@@ -762,58 +783,76 @@ function refreshAll() {
     renderObjectivePanel();
     renderSelfPanel();
     refreshCountryPanel();
-    if (activeTab === 'strategy') renderStrategy();
-    if (activeTab === 'focus') renderFocus();
+    if (activeTab === 'strategy') { renderFocus(); renderStrategy(); }
     if (activeTab === 'domestic') renderDomestic();
     if (activeTab === 'ledger') renderLedger();
     if (activeTab === 'chronicle') renderChronicle();
-    if (activeTab === 'actionlog') renderActionLog();
-    if (activeTab === 'tech') { tcDraw(); tcUpdateCard(); }
+    if (activeTab === 'tech') { tcDraw(); tcUpdateCard(); renderTechActions(); }
 }
 
 // ═══════════════════════════════════════════
 //  ACTIONS: buttons, preview, result cards
 // ═══════════════════════════════════════════
-// The actions that answer what is happening now, at most a handful.
-const MOMENT_ACTION_COUNT = 5;
-function momentActionIds(targetCountry) {
-    const ids = [];
-    const home = playerType() === 'state' ? player() : world.countries[player().home];
-    if (targetCountry && world.wars.some(function (war) { return war.attacker === targetCountry.id || war.defender === targetCountry.id; })) ids.push('war_embargo', 'lend_lease', 'direct_support', 'sue_for_peace', 'nuclear_strike');
-    if (targetCountry && isMachineRuled(targetCountry)) ids.push('war_of_liberation', 'sabotage_machine');
-    if (home && home.machineWarning) ids.push('restore_control');
-    if (home && world.wars.some(function (war) { return war.attacker === home.id || war.defender === home.id; })) ids.push('sue_for_peace', 'total_mobilization', 'build_military');
-    if (home && home.unemployment > home.naturalUnemployment + 0.02) ids.push('retraining_program', 'raise_welfare');
-    if (home && home.unrest > 50) ids.push('national_address', 'crackdown');
-    if (home && home.legitimacy < 40) ids.push('political_reform', 'propaganda');
-    if (home && (home.computeAccess || 1) < 0.8) ids.push('self_sufficiency');
-    return ids;
+// Where an action is done. EARTH: what is done to another country, in a war, or on the world stage.
+// DOMESTIC: what is built or decided at home. TECH: research and AI. LEDGER: what is done to one corporation or movement.
+function placeOfAction(action) {
+    if (action.targets === 'foreign_country' || action.targets === 'any_country' || action.targets === 'war') return 'earth';
+    // What is done to one corporation or one movement is done from its entry in the LEDGER.
+    if (action.targets === 'own_corporation' || action.targets === 'own_movement') return 'ledger';
+    if (action.category === 'technology') return 'tech';
+    if (action.category === 'diplomacy') return 'earth';
+    return 'domestic';
+}
+const OWN_TARGETS = ['self'];
+// The player's own actions of one place, optionally of some kinds only.
+function ownOptionsAt(place, categories) {
+    return listAvailableActions(world, world.player.id).filter(function (option) {
+        return OWN_TARGETS.includes(option.action.targets) && placeOfAction(option.action) === place
+            && (!categories || categories.includes(option.action.category)) && guideAllowsAction(option.action.id);
+    });
+}
+// What the player cannot do yet in one place, with the reason. Nothing in the guided first game, where the list is kept short.
+function lockedActionsAt(place, categories) {
+    if (isGuideActive()) return [];
+    return listLockedActions(world, world.player.id).filter(function (entry) {
+        return placeOfAction(entry.action) === place && (!categories || categories.includes(entry.action.category))
+            && !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
+    });
+}
+function lockedButtonHtml(entry) {
+    return '<div class="act-btn cant"' + termAttributes(playerType(), entry.action.id) + '><span>' + escapeHtml(entry.action.label) + ' — ' + (/^[A-Z]/.test(entry.reason) ? '' : 'needs ') + escapeHtml(entry.reason) + '</span></div>';
+}
+// The action buttons of one section of a board: what can be done, then what is locked and why.
+function boardActionsHtml(place, categories, title) {
+    const options = ownOptionsAt(place, categories);
+    const locked = lockedActionsAt(place, categories);
+    if (!options.length && !locked.length) return '';
+    return '<div class="act-hdr">' + title + '</div><div class="dom-stats">'
+        + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
-    economy: 'ECONOMY', technology: 'TECHNOLOGY', society: 'SOCIETY', policy: 'STANDING POLICIES', regime: 'THE REGIME', military: 'WAR AND ARMS', diplomacy: 'DIPLOMACY',
-    covert: 'COVERT', politics: 'POLITICS', culture: 'CULTURE', movement: 'THE MOVEMENT', violence: 'VIOLENCE',
+    diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
+    technology: 'TECHNOLOGY', covert: 'COVERT', violence: 'VIOLENCE', military: 'WAR AND ARMS', policy: 'STANDING POLICIES', regime: 'THE REGIME',
 };
-// A list of action buttons: what fits the moment and what the doctrine favours first, the rest folded by kind.
-function groupedActionsHtml(options, targetCountry) {
-    // In the guided first game the list is already short.
-    if (isGuideActive() || options.length <= 8) return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
-    const momentIds = momentActionIds(targetCountry);
-    const onTop = options.filter(function (option) { return momentIds.includes(option.action.id); })
-        .concat(options.filter(function (option) { return !momentIds.includes(option.action.id) && isFavouredByDoctrine(option.action); })).slice(0, MOMENT_ACTION_COUNT);
-    const rest = options.filter(function (option) { return !onTop.includes(option); });
-    let html = onTop.length ? '<div class="act-hdr act-hdr-self" title="What answers the present situation, and what your doctrine favours.">FOR THE MOMENT</div>' + onTop.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '';
-    const categories = [];
-    for (const option of rest) if (!categories.includes(option.action.category)) categories.push(option.action.category);
-    for (const category of categories) {
-        const inCategory = rest.filter(function (option) { return option.action.category === category; });
-        html += '<details' + (openActionCategories[category] ? ' open' : '') + ' ontoggle="rememberActionCategory(\'' + category + '\', this.open)"><summary class="act-hdr act-hdr-self">' + (CATEGORY_TITLES[category] || category.toUpperCase()) + ' · ' + inCategory.length + '</summary>'
-            + inCategory.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + '</details>';
-    }
-    return html;
+const SECTIONED_ACTION_COUNT = 7;
+// The actions on another country: one open list, under plain headings by kind when it is long.
+function sectionedActionsHtml(options) {
+    if (isGuideActive() || options.length < SECTIONED_ACTION_COUNT) return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+    return Object.keys(CATEGORY_TITLES).map(function (category) {
+        const inCategory = options.filter(function (option) { return option.action.category === category; });
+        return inCategory.length ? '<div class="act-hdr">' + CATEGORY_TITLES[category] + '</div>' + inCategory.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '';
+    }).join('') + options.filter(function (option) { return !CATEGORY_TITLES[option.action.category]; }).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
 }
-// Which kinds the player has unfolded: kept across redraws of the panel.
-const openActionCategories = {};
-window.rememberActionCategory = function (category, isOpen) { openActionCategories[category] = isOpen; };
+// The actions of the TECH board: research and AI.
+function renderTechActions() {
+    const element = document.getElementById('tc-actions');
+    if (!world) { element.innerHTML = ''; return; }
+    const options = ownOptionsAt('tech');
+    const locked = lockedActionsAt('tech');
+    element.innerHTML = options.length || locked.length
+        ? '<span class="tc-status-label">YOUR ACTIONS ON RESEARCH AND AI:</span>' + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + locked.map(lockedButtonHtml).join('')
+        : '';
+}
 
 function actionOptionsFor(targetIds) {
     const wanted = new Set(targetIds.map(String));
@@ -827,12 +866,21 @@ function isFavouredByDoctrine(action) {
         || (doctrine.effectFactors || {})[action.id] > 1 || (doctrine.chanceBonuses || {})[action.id] > 0;
 }
 
+function warSuffixOf(warId) {
+    const war = world.wars.find(function (candidate) { return candidate.id === Number(warId); });
+    return war ? ': ' + world.countries[war.attacker].name + ' – ' + world.countries[war.defender].name : '';
+}
+function warOptionsOf(war) {
+    return listAvailableActions(world, world.player.id).filter(function (option) {
+        return option.action.targets === 'war' && (!war || Number(option.targetId) === war.id) && guideAllowsAction(option.action.id);
+    });
+}
 function actionButtonHtml(option, buttonClass) {
     const actor = player();
     const affordable = option.cost <= actor.powerPoints;
     const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
     const targetSuffix = option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
-        ? ': ' + displayName(world, option.targetId) : '';
+        ? ': ' + displayName(world, option.targetId) : option.action.targets === 'war' ? warSuffixOf(option.targetId) : '';
     const handlers = ' onmouseenter="previewAction(\'' + option.action.id + '\',\'' + option.targetId + '\',this)" onmouseleave="hidePreview()"'
         + (affordable ? ' onclick="doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')"' : '');
     const labelClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-lbl' : '';
@@ -1068,7 +1116,7 @@ function renderDecisions() {
 window.postponeDecision = function (decisionId) {
     postponedDecisionIdsNow().add(decisionId);
     renderDecisionDialog();
-    addMessage('The decision waits under YOUR ACTIONS until the season ends.', 'hi');
+    addMessage('The decision waits on the globe, under WORLD STAGE, until the season ends.', 'hi');
 };
 window.openDecisions = function () {
     postponedDecisionIdsNow().clear();
@@ -1094,22 +1142,29 @@ function renderSelfPanel() {
         return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
     });
     const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
-    let html = '<div class="p-head"><div class="p-name">YOUR ACTIONS</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
-        + decisionsNoteHtml(false)
-        + '<div class="act-hint">▼ Click an action to do it. Rest the pointer on one to see what it changes.</div>'
-        + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">To act abroad, click a country on the globe.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
-        + groupedActionsHtml(ownOptions, null)
-        + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
-    // Locked actions of your own kind of government, with what would unlock them.
-    const locked = isGuideActive() ? [] : listLockedActions(world, world.player.id).filter(function (entry) {
-        return !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
-    });
-    if (locked.length) {
-        html += '<div class="act-hdr act-hdr-self">LOCKED</div>' + locked.map(function (entry) {
-            return '<div class="act-btn cant"' + termAttributes(playerType(), entry.action.id) + '><span>' + escapeHtml(entry.action.label) + ' — needs ' + escapeHtml(entry.reason) + '</span></div>';
-        }).join('');
+    // In the guided first game the few actions there are stay together on the globe.
+    if (isGuideActive()) {
+        element.innerHTML = '<div class="p-head"><div class="p-name">YOUR ACTIONS</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
+            + decisionsNoteHtml(false)
+            + '<div class="act-hint">▼ Click an action to do it. Rest the pointer on one to see what it changes.</div>'
+            + (guideHides('inspect') ? '' : '<div class="obj-status" style="margin-bottom:8px">To act abroad, click a country on the globe.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
+            + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+            + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
+        return;
     }
-    element.innerHTML = html;
+    // Afterwards the globe holds what concerns the world; home is DOMESTIC, research is TECH.
+    const stageOptions = ownOptionsAt('earth').concat(warOptionsOf(null));
+    const lockedOnStage = lockedActionsAt('earth').filter(function (entry) { return entry.action.targets === 'self' || entry.action.targets === 'war'; });
+    const domesticCount = ownOptionsAt('domestic').length;
+    const techCount = ownOptionsAt('tech').length;
+    element.innerHTML = '<div class="p-head"><div class="p-name">ON THE WORLD STAGE</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
+        + decisionsNoteHtml(false)
+        + '<div class="act-hint">▼ To act on a country, click it on the globe.' + (playerType() === 'state' ? ' Your own country opens DOMESTIC.' : '') + ' ★ = favoured by your doctrine.</div>'
+        + stageOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        + lockedOnStage.map(lockedButtonHtml).join('')
+        + '<div class="act-hdr act-hdr-self">ELSEWHERE</div>'
+        + '<button class="hud-btn" onclick="showTab(\'domestic\')">DOMESTIC · ' + domesticCount + (domesticCount === 1 ? ' action' : ' actions') + ' at home</button> '
+        + '<button class="hud-btn" onclick="showTab(\'tech\')">TECH · ' + techCount + (techCount === 1 ? ' action' : ' actions') + ' on research</button>';
 }
 let selfPanelHidden = false;
 
@@ -1208,6 +1263,8 @@ function firstStatisticsHtml(country) {
 function onCountryClick(countryId, rawName) {
     // In the guided first game the globe answers clicks only once inspecting a country has been shown.
     if (world && guideHides('inspect')) { setGlobeClick(0); return; }
+    // Your own country is the DOMESTIC board: its numbers, and what you can do about each.
+    if (world && countryId && countryId === world.player.id && !isGuideActive()) { setGlobeClick(0); selectedCountryId = null; showTab('domestic'); return; }
     selectedCountryId = countryId;
     document.getElementById('panel-country').classList.remove('off');
     document.getElementById('panel-self').classList.add('off');
@@ -1238,7 +1295,7 @@ function refreshCountryPanel() {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
         const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
-        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + groupedActionsHtml(ownOptions, null)
+        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
             + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     } else {
         const everyTargetOption = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
@@ -1246,7 +1303,7 @@ function refreshCountryPanel() {
         const sizeCostFactor = targetSizeCostFactorOf(world, world.player.id, { targets: 'any_country' }, selectedCountryId);
         html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
             + '<div class="obj-status" title="Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest countries to twice for the largest.">Costs here: ×' + sizeCostFactor.toFixed(1) + ' (the size of its economy)</div>'
-            + (targetOptions.length ? groupedActionsHtml(targetOptions, country)
+            + (targetOptions.length ? sectionedActionsHtml(targetOptions)
                 : (everyTargetOption.length ? '' : '<div class="stat-na">Nothing you can do here right now.</div>'))
             + laterActionsNoteHtml(everyTargetOption.length - targetOptions.length);
     }
@@ -1397,8 +1454,12 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
     if (report.income.bonus) html += reportLine('Doctrine milestones +' + Math.round(report.income.bonus) + ' PP', 'tone-good');
     if (report.income.standingCost) html += reportLine('Standing policies −' + Math.round(report.income.standingCost) + ' PP', 'tone-bad');
     html += reportLine('Received +' + Math.round(report.income.net) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
-    for (const techId of newTechIds) html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
-    if (!player().research.techId && !guideHides('tech')) html += reportLine('⚠ No research project — open the TECH TREE.', 'crit');
+    for (const techId of newTechIds) {
+        html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
+        const leadsLine = techLeadsLine(techId);
+        if (leadsLine) html += '<div class="rp-sub">' + escapeHtml(leadsLine) + '</div>';
+    }
+    if (!player().research.techId && !guideHides('tech')) html += reportLine('⚠ No research project — open TECH.', 'crit');
     html += '</div>';
 
     for (const milestone of report.milestones) html += reportLine('★ MILESTONE — ' + milestone.label + ' (' + milestone.rewardText + ')', 'gold');
@@ -1409,7 +1470,7 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
                 + focusEffectLinesHtml(completedFocus, 'rp-sub') + '</div></div>';
         }
         const isAnyFocusOpen = listFocuses(world, playerId).some(function (entry) { return entry.status === 'available'; });
-        if (!currentFocusOf(world, playerId) && isAnyFocusOpen) html += reportLine('⚠ No focus under way — open FOCUS and choose your next one.', 'crit');
+        if (!currentFocusOf(world, playerId) && isAnyFocusOpen) html += reportLine('⚠ No focus under way — open STRATEGY and choose your next one.', 'crit');
     }
 
     const doneToPlayer = world.log.filter(function (entry) {
@@ -1622,8 +1683,12 @@ window.seeHowTheWorldEnds = function () {
 // ═══════════════════════════════════════════
 //  TABS
 // ═══════════════════════════════════════════
-const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-focus', 'board-domestic', 'board-ledger', 'board-chronicle', 'board-actionlog'];
+const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-domestic', 'board-ledger', 'board-chronicle'];
+// The focus tree is part of STRATEGY, the log of acts part of the CHRONICLE.
+const ABSORBED_TABS = { focus: 'strategy', actionlog: 'chronicle' };
 window.showTab = function (tab) {
+    if (tab === 'actionlog') chronicleSubTab = 'acts';
+    tab = ABSORBED_TABS[tab] || tab;
     activeTab = tab;
     // The globe's own controls and title show only over the globe.
     document.getElementById('hud').classList.toggle('in-board', tab !== 'earth');
@@ -1716,7 +1781,7 @@ function renderStrategy() {
     }).join('') + '</div></div></div>';
     if (playerHasFocusTree()) {
         const adopted = doctrineOf(world, playerId);
-        html += '<div class="dom-section-title">DOCTRINE — it comes out of your focus tree: the third row of the FOCUS board adopts one</div><div class="doc-grid">'
+        html += '<div class="dom-section-title">DOCTRINE — it comes out of your focus tree: the third row of the tree above adopts one</div><div class="doc-grid">'
             + (adopted ? doctrineCardHtml(adopted, playerType(), 'sel locked', '', '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>') : '<div class="stat-na">No doctrine yet.</div>') + '</div>';
         element.innerHTML = html;
         return;
@@ -1765,7 +1830,7 @@ function focusSummaryHtml() {
         return '<div class="obj-sub">FOCUS</div>' + (isAnyOpen ? '<button class="hud-btn focus-open-btn" onclick="showTab(\'focus\')">⚠ CHOOSE A FOCUS →</button>'
             : '<div class="obj-status">Nothing more to choose for now</div>');
     }
-    return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link focus-summary" onclick="showTab(\'focus\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
+    return '<div class="obj-sub">FOCUS</div><div class="obj-row focus-link focus-summary" onclick="showTab(\'strategy\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
         + '<div class="focus-summary-text"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
         + '<div class="obj-status">' + seasonsText(current.seasonsLeft) + ' left</div>' + barHtml(1 - current.seasonsLeft / current.focus.seasons, 'gold') + '</div></div>';
 }
@@ -1777,7 +1842,7 @@ function focusEffectLinesHtml(focus, lineClass) {
 function renderFocus() {
     const element = document.getElementById('focus-body');
     const tree = focusTreeOf(world, world.player.id);
-    if (!tree) { element.innerHTML = '<p class="dom-empty">This role has no focus tree yet. Its course is its doctrine, in STRATEGY.</p>'; return; }
+    if (!tree) { element.innerHTML = ''; return; }
     const actor = player();
     const entries = listFocuses(world, world.player.id);
     const entryById = {};
@@ -1883,8 +1948,15 @@ window.focusAbandon = function () {
 // ═══════════════════════════════════════════
 //  CHRONICLE: the history as it unfolded
 // ═══════════════════════════════════════════
+let chronicleSubTab = 'history';
+window.showChronicleTab = function (subTab) { chronicleSubTab = subTab; playSound('select'); renderChronicle(); };
 function renderChronicle() {
-    const element = document.getElementById('chronicle-body');
+    document.getElementById('chronicle-body').innerHTML = '<div class="sub-tab-bar">'
+        + '<button class="sub-tab' + (chronicleSubTab === 'history' ? ' active' : '') + '" onclick="showChronicleTab(\'history\')">THE HISTORY</button>'
+        + '<button class="sub-tab' + (chronicleSubTab === 'acts' ? ' active' : '') + '" onclick="showChronicleTab(\'acts\')">THE LAST SEASONS — EVERY ACT</button>'
+        + '</div>' + (chronicleSubTab === 'history' ? chronicleHistoryHtml() : actionLogHtml());
+}
+function chronicleHistoryHtml() {
     const kindLabels = { event: 'EVENT', regime: 'REGIME', war: 'WAR', diplomacy: 'DIPLOMACY', ending: 'END', milestone: 'MILESTONE', doctrine: 'DOCTRINE', focus: 'FOCUS' };
     const entries = world.log.filter(function (entry) {
         if (!kindLabels[entry.kind]) return false;
@@ -1904,7 +1976,7 @@ function renderChronicle() {
             + (gameEvent ? '<div class="chron-desc">' + escapeHtml(gameEvent.desc) + (gameEvent.basis ? ' <span class="tone-neutral">Grounded in: ' + escapeHtml(gameEvent.basis) + '</span>' : '') + '</div><div class="chron-desc tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>' : '')
             + '</div></div>';
     }
-    element.innerHTML = html + (entries.length ? '' : '<div class="empty-state">Nothing has happened yet. End a season.</div>');
+    return html + (entries.length ? '' : '<div class="empty-state">Nothing has happened yet. End a season.</div>');
 }
 
 // ═══════════════════════════════════════════
@@ -1944,7 +2016,7 @@ function powerSectionHtml() {
     const income = incomeOf(world, world.player.id);
     const project = actor.research.techId
         ? TECH_BY_ID[actor.research.techId].name + ' ' + Math.round(actor.research.progress) + '/' + researchCostForActor(world, world.player.id, actor.research.techId)
-        : 'none — open the TECH TREE';
+        : 'none — open TECH';
     return '<div class="dom-section-title">POWER</div><div class="dom-stats">'
         + statHtml('POWER POINTS', Math.floor(actor.powerPoints), '', termHoverText('powerPoints'))
         + statHtml('INCOME / SEASON', '+' + Math.round(income.net), 'dom-pos', 'Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
@@ -1959,7 +2031,9 @@ function powerSectionHtml() {
         + '</div>';
 }
 
-function countrySectionsHtml(country, ideologyForIdeals) {
+// actionsOf(categories, title): the action buttons of a section, on the player's own DOMESTIC board only.
+function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
+    function sectionActions(categories, title) { return actionsOf ? actionsOf(categories, title) : ''; }
     const ideal = IDEAL_POLICIES[ideologyForIdeals] || IDEAL_POLICIES[country.regime];
     // The definition of a number, and what moves it in this country now.
     function hoverWithCauses(termId, causeKey) {
@@ -1983,7 +2057,7 @@ function countrySectionsHtml(country, ideologyForIdeals) {
         + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
             'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the capability of the AI at work here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
         + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' / yr', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
-        + '</div>';
+        + '</div>' + sectionActions(['society'], 'SOCIETY — WHAT YOU CAN DO');
     html += '<div class="dom-section-title">ECONOMY &amp; POWER</div><div class="dom-stats">'
         + statHtml('GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B', '', termHoverText('gdp'))
         + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg', 'Growth of the economy over the last year. THIS SEASON, as growth a year: ' + (country.causes ? causesText(country.causes.gdpGrowth, 9) : ''))
@@ -1993,13 +2067,13 @@ function countrySectionsHtml(country, ideologyForIdeals) {
         + statHtml('LITERACY', percent(country.literacy))
         + statHtml('MILITARY', Math.round(country.military))
         + statHtml('POPULATION', Math.round(country.population) + 'M')
-        + '</div>';
+        + '</div>' + sectionActions(['economy'], 'ECONOMY — WHAT YOU CAN DO') + sectionActions(['military'], 'ARMY — WHAT YOU CAN DO');
     html += '<div class="dom-section-title">STANDING POLICIES (your ideology\'s ideal in brackets)</div><div class="dom-stats">'
         + statHtml('AI POLICY', country.aiPolicy.toFixed(2) + ' (' + ideal.aiPolicy + ')', '', termHoverText('aiPolicy'))
         + statHtml('WELFARE / UBI', country.welfare.toFixed(2) + ' (' + ideal.welfare + ')')
         + statHtml('SURVEILLANCE', Math.round(country.surveillance) + ' (' + ideal.surveillance + ')', '', termHoverText('surveillance'))
         + statHtml('INTERNET OPENNESS', country.internetOpenness.toFixed(2) + ' (' + ideal.internetOpenness + ')')
-        + '</div>';
+        + '</div>' + sectionActions(['policy'], 'POLICIES — WHAT YOU CAN DO');
     html += '<div class="dom-section-title">WHAT PEOPLE BELIEVE</div><table class="ldg-table"><tbody>'
         + Object.keys(country.politics).sort(function (first, second) { return country.politics[second] - country.politics[first]; })
             .map(function (ideology) { return barRowHtml('🗳️', regimeLabel(ideology), country.politics[ideology]); }).join('')
@@ -2028,6 +2102,7 @@ function warsSectionHtml() {
             html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(displayName(world, war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
                 + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
         }
+        html += warOptionsOf(war).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
     }
     for (const reparation of reparations) {
         html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(displayName(world, reparation.payerId) + ' pays ' + displayName(world, reparation.receiverId)) + '</span>'
@@ -2046,8 +2121,19 @@ function renderDomestic() {
     if (actorType === 'corporation') html += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
     if (actorType === 'nsa') html += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
     html += '</div></div>';
-    html += powerSectionHtml() + factionsHtml() + scoreSectionHtml();
-    if (actorType === 'state') html += countrySectionsHtml(actor, world.player.ideology);
+    const DOMESTIC_PLACE_CATEGORIES = ['society', 'economy', 'military', 'policy', 'regime'];
+    const otherCategories = Object.keys(CATEGORY_TITLES).filter(function (category) { return !DOMESTIC_PLACE_CATEGORIES.includes(category); });
+    html += powerSectionHtml();
+    if (actorType === 'state') {
+        html += factionsHtml() + boardActionsHtml('domestic', ['regime'], 'THE REGIME — WHAT YOU CAN DO')
+            + countrySectionsHtml(actor, world.player.ideology, function (categories, title) { return boardActionsHtml('domestic', categories, title); })
+            + boardActionsHtml('domestic', otherCategories, 'ALSO AT HOME')
+            + '<div class="obj-status" style="margin-bottom:24px">To regulate, nationalize or ban one corporation or movement in your country, open it in the <span class="focus-link" onclick="showTab(\'ledger\')"><b>LEDGER</b></span>.</div>';
+    } else {
+        html += '<div class="dom-section-title">' + (actorType === 'corporation' ? 'THE COMPANY' : 'THE MOVEMENT') + ' — WHAT YOU CAN DO AT HOME (in a country: click it on EARTH)</div>'
+            + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>');
+    }
+    html += scoreSectionHtml();
     if (actorType === 'corporation') {
         const markets = Object.keys(actor.shares).filter(function (countryId) { return actor.shares[countryId] >= 0.3; })
             .map(function (countryId) { return { country: world.countries[countryId], share: actor.shares[countryId], revenue: actor.shares[countryId] / 100 * world.countries[countryId].gdp }; })
@@ -2090,7 +2176,7 @@ function renderLedger() {
         + '<button class="sub-tab" id="lst-corps" onclick="showLedgerTab(\'corps\')">CORPORATIONS</button>'
         + '<button class="sub-tab" id="lst-nonstates" onclick="showLedgerTab(\'nonstates\')">MOVEMENTS</button>'
         + '<button class="sub-tab" id="lst-terms" onclick="showLedgerTab(\'terms\')">WHAT THE NUMBERS MEAN</button>'
-        + '</div><div id="ldg-content" style="overflow-x:auto"></div>';
+        + '</div><div class="obj-status" style="margin-bottom:10px">Click a row to open it: its numbers, and what you can do to it.</div><div id="ldg-content" style="overflow-x:auto"></div>';
     if (ledgerDetail) renderLedgerDetail();
     else showLedgerTab(ledgerSubTab);
 }
@@ -2253,15 +2339,20 @@ window.showLedgerDetail = function (detailType, detailId) {
     renderLedgerDetail();
 };
 
+// What the player can do to a corporation or a movement of the ledger.
+function ledgerEntryActionsHtml(entryId) {
+    const options = actionOptionsFor([entryId]).filter(function (option) { return guideAllowsAction(option.action.id); });
+    if (!options.length) return '';
+    return '<div class="ldg-actions"><div class="ldg-act-hdr">ACTIONS</div><div class="ldg-act-row">' + options.map(function (option) { return actionButtonHtml(option, 'ldg-act-btn'); }).join('') + '</div></div>';
+}
 function renderLedgerDetail() {
     const element = document.getElementById('ldg-content');
     if (!element) return;
     const back = '<button class="ldg-back" onclick="showLedgerTab(\'' + ledgerSubTab + '\')">← BACK</button>';
     if (ledgerDetail.type === 'country') {
         const country = world.countries[ledgerDetail.id];
-        const options = country.id === world.player.id
-            ? listAvailableActions(world, world.player.id).filter(function (option) { return option.action.targets === 'self'; })
-            : actionOptionsFor([country.id]).filter(function (option) { return option.action.targets !== 'self'; });
+        const isOwnCountry = country.id === world.player.id;
+        const options = isOwnCountry ? [] : actionOptionsFor([country.id]).filter(function (option) { return option.action.targets !== 'self' && guideAllowsAction(option.action.id); });
         const corporations = Object.values(world.corporations).filter(function (corporation) { return (corporation.shares[country.id] || 0) >= 0.5; })
             .sort(function (first, second) { return second.shares[country.id] - first.shares[country.id]; });
         element.innerHTML = back + '<div class="ldg-det-layout"><div class="ldg-det-main">'
@@ -2272,7 +2363,8 @@ function renderLedgerDetail() {
             + corporations.map(function (corporation) { return '<tr><td>' + corporation.icon + '</td><td>' + corporation.name + (corporation.bannedIn[country.id] ? ' (banned)' : '') + '</td><td class="ldg-num">' + corporation.shares[country.id].toFixed(1) + '%</td></tr>'; }).join('')
             + '</tbody></table></div>'
             + '<div class="ldg-det-side"><div class="ldg-actions"><div class="ldg-act-hdr">ACTIONS</div><div class="ldg-act-row">'
-            + options.map(function (option) { return actionButtonHtml(option, 'ldg-act-btn'); }).join('') + '</div></div></div></div>';
+            + (isOwnCountry ? '<button class="hud-btn" onclick="showTab(\'domestic\')">YOUR COUNTRY — ACT IN DOMESTIC</button>'
+                : options.map(function (option) { return actionButtonHtml(option, 'ldg-act-btn'); }).join('') || '<div class="stat-na">Nothing you can do here right now.</div>') + '</div></div></div></div>';
     } else if (ledgerDetail.type === 'corp') {
         const corporation = world.corporations[ledgerDetail.id];
         const rows = Object.keys(corporation.shares).filter(function (countryId) { return corporation.shares[countryId] >= 0.3; })
@@ -2281,6 +2373,7 @@ function renderLedgerDetail() {
             .map(function (entry) { return '<tr><td>' + entry.country.flag + '</td><td>' + entry.country.name + '</td><td class="ldg-num">' + entry.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(entry.share / 100 * entry.country.gdp) + '</td></tr>'; }).join('');
         element.innerHTML = back + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + corporation.icon + '</span><div><div class="ldg-det-name">' + corporation.name + '</div>'
             + '<span class="ldg-dim">' + corporation.sector + ' · home ' + displayName(world, corporation.home) + ' · ' + corporation.techs.length + ' techs</span></div></div>'
+            + ledgerEntryActionsHtml(corporation.id)
             + '<table class="ldg-table"><thead><tr><th></th><th>COUNTRY</th><th class="ldg-num">SHARE</th><th class="ldg-num">$B</th></tr></thead><tbody>' + rows + '</tbody></table>';
     } else {
         const nonStateActor = world.nonStateActors[ledgerDetail.id];
@@ -2288,16 +2381,14 @@ function renderLedgerDetail() {
             .sort(function (first, second) { return second.followers[nonStateActor.id] - first.followers[nonStateActor.id]; })
             .map(function (country) { return barRowHtml(country.flag, country.name, country.followers[nonStateActor.id]); }).join('');
         element.innerHTML = back + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + nonStateActor.icon + '</span><div><div class="ldg-det-name">' + nonStateActor.name + '</div>'
-            + '<span class="ldg-dim">' + escapeHtml(nonStateActor.goal) + '</span></div></div><table class="ldg-table"><tbody>' + rows + '</tbody></table>';
+            + '<span class="ldg-dim">' + escapeHtml(nonStateActor.goal) + '</span></div></div>' + ledgerEntryActionsHtml(nonStateActor.id) + '<table class="ldg-table"><tbody>' + rows + '</tbody></table>';
     }
 }
 
 // ═══════════════════════════════════════════
-//  ACTION LOG BOARD
+//  THE LOG OF ACTS (in the CHRONICLE)
 // ═══════════════════════════════════════════
-function renderActionLog() {
-    const element = document.getElementById('actionlog-body');
-    if (!world) { element.innerHTML = '<div class="empty-state">Start the simulation first.</div>'; return; }
+function actionLogHtml() {
     const kindLabels = { action: 'ACTION', event: 'EVENT', regime: 'REGIME', war: 'WAR', tech: 'TECH', diplomacy: 'DIPLOMACY', ending: 'END', info: 'INFO', milestone: 'MILESTONE', doctrine: 'DOCTRINE', focus: 'FOCUS' };
     const earliestTurn = Math.max(1, world.turn - 5);
     let html = '';
@@ -2314,7 +2405,7 @@ function renderActionLog() {
         }).join('');
         html += '</tbody></table>';
     }
-    element.innerHTML = html || '<div class="empty-state">Nothing has happened yet. End a turn.</div>';
+    return html || '<div class="empty-state">Nothing has happened yet. End a season.</div>';
 }
 
 // ═══════════════════════════════════════════

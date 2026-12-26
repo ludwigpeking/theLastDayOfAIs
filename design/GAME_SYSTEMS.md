@@ -567,9 +567,23 @@ and of the top line, the war strip and ACTIVE CONFLICTS.
 
 ### 19.7 Interface (`main.js`)
 
-- Left panel: WHERE THE WORLD STANDS — the age, the three events, how the world would end today, the seven forks.
-  The ranking of rivals by objective is gone.
-- Actions: what answers the present moment and what the doctrine favours on top (five at most), the rest folded by kind.
+Six tags, each with its own actions (`placeOfAction`). The tags sit under a strip that holds nothing to click, so that
+the pointer does not bring down the menu bar of macOS.
+
+| Tag | Shows | Actions done there |
+|---|---|---|
+| EARTH | The globe; WHERE THE WORLD STANDS (the age, the three events, how the world would end today, the seven forks) | On another country (click it), in a war, and on the world stage (treaties, summits) |
+| STRATEGY | The focus tree, then what your side wants, the turning points, the doctrine | Focuses, doctrine |
+| DOMESTIC | The player's own country or organisation. Clicking one's own country on the globe opens it | The buttons sit under the numbers they change: the regime, society, economy, army, standing policies |
+| TECH | The technology tree | Research, and the actions on research and AI |
+| LEDGER | Every country, corporation and movement | A row opens the entry with what can be done to it (a corporation or movement at home is regulated, nationalized or banned from here) |
+| CHRONICLE | The history; a second page lists every act of the last seasons | — |
+
+- A greyed action says what would unlock it, in the place where it will appear.
+- **A technology says what it leads to** (`engine/techLeads.js`): the technologies it opens, the player's AI capability
+  with it, and each rule of the simulation that names it (actions it opens, what it does in war, to the risk of a
+  takeover, to nuclear use). The season report repeats it when the technology is acquired.
+- In the guided first game the few actions there are stay together on the globe; the boards take over when it ends.
 - Ending: the finale and the seven forks first, then the player's part.
 
 ### 19.8 Targets (`tools/historytest.mjs`, 20 worlds without a player)
