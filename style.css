@@ -1179,3 +1179,25 @@ button.decision-note:hover { background: rgba(255,209,102,0.24); }
     #tc-side #tc-detail { max-height: none; border-top: 0; }
 }
 .aims .dom-stats.paired { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
+
+/* ── DOMESTIC: columns read from left to right, each about one thing, its actions under its numbers ── */
+#board-domestic { display: flex; flex-direction: column; }
+#board-domestic.off { display: none; }
+#dom-body { flex: 1; min-height: 0; }
+.dom-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; align-items: start; height: 100%; }
+.dom-columns.wide-right { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.dom-column { min-width: 0; }
+.dom-columns.wide-right .dom-column { display: flex; flex-direction: column; max-height: 100%; }
+.dom-list { flex: 1; min-height: 0; overflow-y: auto; }
+.dom-list thead th { position: sticky; top: 0; background: #03050c; }
+.dom-column .dom-section-title { margin-top: 14px; font-size: 0.78rem; color: #9fc4de; }
+.dom-column .dom-section-title:first-child { margin-top: 0; }
+.dom-column .dom-hdr { margin-bottom: 10px; }
+.aims .dom-stats.dom-actions { grid-template-columns: 1fr 1fr; margin-top: 2px; }
+.dom-column .act-hdr { margin: 8px 0 4px; }
+.dom-ledger-link { margin-top: 10px; }
+@media (max-width: 1100px) {
+    .dom-columns, .dom-columns.wide-right { grid-template-columns: 1fr; gap: 6px; height: auto; }
+    .dom-columns.wide-right .dom-column { max-height: none; }
+    .dom-list { overflow: visible; }
+}

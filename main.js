@@ -830,7 +830,7 @@ function boardActionsHtml(place, categories, title) {
     const options = ownOptionsAt(place, categories);
     const locked = lockedActionsAt(place, categories);
     if (!options.length && !locked.length) return '';
-    return '<div class="act-hdr">' + title + '</div><div class="dom-stats">'
+    return (title ? '<div class="act-hdr">' + title + '</div>' : '') + '<div class="dom-stats dom-actions">'
         + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
@@ -1214,7 +1214,7 @@ function isFoggedForPlayer(country) {
 function factionsHtml() {
     const factions = playerType() === 'state' ? factionsOf(world, player()) : null;
     if (!factions) return '';
-    let html = '<div class="dom-section-title">THE FACTIONS — they keep ' + percent(factionSkimOf(world, player())) + ' of your power points; every action feeds one</div><div class="dom-stats">';
+    let html = '<div class="dom-section-title">THE FACTIONS OF YOUR REGIME</div><div class="aims-note">They keep ' + percent(factionSkimOf(world, player())) + ' of your power points, and every action feeds one of them.</div><div class="dom-stats">';
     for (const factionId of FACTION_IDS) {
         const faction = factions[factionId];
         const dangerous = faction.strength > 60 && faction.loyalty < 40;
@@ -2084,25 +2084,6 @@ function chronicleHistoryHtml() {
     return html + (entries.length ? '' : '<div class="empty-state">Nothing has happened yet. End a season.</div>');
 }
 
-// ═══════════════════════════════════════════
-//  DOMESTIC BOARD
-// ═══════════════════════════════════════════
-// Packs a board for one screen: every section (its title and what follows it) becomes one block, and the blocks
-// stand side by side in as many columns as the screen has room for (see .packed in style.css).
-function packIntoBlocks(element) {
-    element.classList.add('packed');
-    let block = null;
-    for (const child of Array.from(element.children)) {
-        if (child.classList.contains('dom-hdr') || child.classList.contains('strat-hint') || child.classList.contains('sub-tab-bar')) { block = null; continue; }
-        if (child.classList.contains('dom-section-title') || !block) {
-            block = document.createElement('div');
-            block.className = 'dom-block';
-            element.insertBefore(block, child);
-        }
-        block.appendChild(child);
-    }
-}
-
 function statHtml(label, value, className, tooltip) {
     return '<div class="dom-stat"' + (tooltip ? ' title="' + escapeHtml(tooltip) + '"' : '') + '><span class="dom-k">' + label + '</span><span class="dom-v' + (className ? ' ' + className : '') + '">' + value + '</span></div>';
 }
@@ -2139,7 +2120,7 @@ function powerSectionHtml() {
     const project = actor.research.techId
         ? TECH_BY_ID[actor.research.techId].name + ' ' + Math.round(actor.research.progress) + '/' + researchCostForActor(world, world.player.id, actor.research.techId)
         : 'none — open TECH';
-    return '<div class="dom-section-title">POWER</div><div class="dom-stats">'
+    return '<div class="dom-section-title">POWER POINTS AND RESEARCH</div><div class="dom-stats">'
         + statHtml('POWER POINTS', Math.floor(actor.powerPoints), '', termHoverText('powerPoints'))
         + statHtml('POWER POINTS / SEASON', '+' + Math.round(income.net), 'dom-pos', 'What you are paid every season. Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
         + (income.tribute ? statHtml(playerType() === 'corporation' ? 'RENT FROM CAPTURED GOVERNMENTS' : 'TRIBUTE FROM CLIENTS', '+' + Math.round(income.tribute), 'dom-pos') : '')
@@ -2147,14 +2128,15 @@ function powerSectionHtml() {
         + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
         + statHtml('RESEARCH', escapeHtml(project), '', '+' + Math.round(researchOutputOf(world, world.player.id)) + ' research points per season')
         + statHtml('TECHNOLOGIES', actor.techs.length)
-        + statHtml('LEADING AI IN THE WORLD', Math.round(world.globals.agiProgress) + '%', '', termHoverText('agiProgress'))
-        + statHtml('AI RISK', Math.round(world.globals.aiRisk), '', termHoverText('aiRisk'))
-        + statHtml('WORLD TENSION', Math.round(world.globals.globalTension), '', termHoverText('globalTension'))
         + '</div>';
 }
 
 // actionsOf(categories, title): the action buttons of a section, on the player's own DOMESTIC board only.
 function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
+    const parts = countrySectionPartsOf(country, ideologyForIdeals, actionsOf);
+    return parts.society + parts.economy + parts.policies + parts.beliefs + parts.outlook;
+}
+function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
     function sectionActions(categories, title) { return actionsOf ? actionsOf(categories, title) : ''; }
     const ideal = IDEAL_POLICIES[ideologyForIdeals] || IDEAL_POLICIES[country.regime];
     // The definition of a number, and what moves it in this country now.
@@ -2164,7 +2146,8 @@ function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
     }
     const takeoverRisk = emergenceRiskOf(world, country);
     const capabilityPresent = capabilityPresentIn(world, country);
-    let html = '<div class="dom-section-title">SOCIETY — THE AI TRANSITION</div><div class="dom-stats">'
+    const parts = {};
+    parts.society = '<div class="dom-section-title">SOCIETY — THE AI TRANSITION</div><div class="dom-stats">'
         + statHtml('AI ADOPTION', percent(country.aiAdoption), '', termHoverText('aiAdoption'))
         + statHtml('UNEMPLOYMENT', (100 * country.unemployment).toFixed(1) + '%', country.unemployment > 0.1 ? 'dom-neg' : '', termHoverText('unemployment'))
         + statHtml('INEQUALITY', country.inequality.toFixed(2))
@@ -2179,8 +2162,8 @@ function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
         + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
             'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the capability of the AI at work here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
         + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' / yr', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
-        + '</div>' + sectionActions(['society'], 'SOCIETY — WHAT YOU CAN DO');
-    html += '<div class="dom-section-title">ECONOMY &amp; POWER</div><div class="dom-stats">'
+        + '</div>' + sectionActions(['society'], 'WHAT YOU CAN DO');
+    parts.economy = '<div class="dom-section-title">ECONOMY AND ARMY</div><div class="dom-stats">'
         + statHtml('GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B', '', termHoverText('gdp'))
         + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg', 'Growth of the economy over the last year. THIS SEASON, as growth a year: ' + (country.causes ? causesText(country.causes.gdpGrowth, 9) : ''))
         + statHtml('COMPUTE', percent(country.computeAccess === undefined ? 1 : country.computeAccess), (country.computeAccess || 1) < 0.8 ? 'dom-neg' : '', termHoverText('computeAccess'))
@@ -2189,27 +2172,28 @@ function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
         + statHtml('LITERACY', percent(country.literacy))
         + statHtml('MILITARY', Math.round(country.military))
         + statHtml('POPULATION', Math.round(country.population) + 'M')
-        + '</div>' + sectionActions(['economy'], 'ECONOMY — WHAT YOU CAN DO') + sectionActions(['military'], 'ARMY — WHAT YOU CAN DO');
-    html += '<div class="dom-section-title">STANDING POLICIES (your ideology\'s ideal in brackets)</div><div class="dom-stats">'
+        + '</div>' + sectionActions(['economy'], 'THE ECONOMY — WHAT YOU CAN DO') + sectionActions(['military'], 'THE ARMY — WHAT YOU CAN DO');
+    parts.policies = '<div class="dom-section-title">STANDING POLICIES</div><div class="aims-note">The settings of the state. In brackets: what the ideology in power would set.</div><div class="dom-stats">'
         + statHtml('AI POLICY', country.aiPolicy.toFixed(2) + ' (' + ideal.aiPolicy + ')', '', termHoverText('aiPolicy'))
         + statHtml('WELFARE / UBI', country.welfare.toFixed(2) + ' (' + ideal.welfare + ')')
         + statHtml('SURVEILLANCE', Math.round(country.surveillance) + ' (' + ideal.surveillance + ')', '', termHoverText('surveillance'))
         + statHtml('INTERNET OPENNESS', country.internetOpenness.toFixed(2) + ' (' + ideal.internetOpenness + ')')
-        + '</div>' + sectionActions(['policy'], 'POLICIES — WHAT YOU CAN DO');
-    html += '<div class="dom-section-title">WHAT PEOPLE BELIEVE</div><table class="ldg-table"><tbody>'
+        + '</div>' + sectionActions(['policy'], 'WHAT YOU CAN DO');
+    parts.beliefs = '<div class="dom-section-title">WHAT PEOPLE BELIEVE</div><table class="ldg-table"><tbody>'
         + Object.keys(country.politics).sort(function (first, second) { return country.politics[second] - country.politics[first]; })
             .map(function (ideology) { return barRowHtml('🗳️', regimeLabel(ideology), country.politics[ideology]); }).join('')
         + Object.keys(country.followers).filter(function (nonStateId) { return country.followers[nonStateId] >= 0.005; })
             .sort(function (first, second) { return country.followers[second] - country.followers[first]; })
             .map(function (nonStateId) { return barRowHtml(world.nonStateActors[nonStateId].icon, world.nonStateActors[nonStateId].name, country.followers[nonStateId]); }).join('')
         + '</tbody></table>';
-    const outlook = eventOutlookForCountry(world, gameData.events, country.id).slice(0, 6);
+    const outlook = eventOutlookForCountry(world, gameData.events, country.id).slice(0, 4);
+    parts.outlook = '';
     if (outlook.length) {
-        html += '<div class="dom-section-title">WHAT THE TECHNOLOGIES HERE MAKE LIKELY THIS YEAR</div><div class="dom-stats">'
+        parts.outlook = '<div class="dom-section-title" title="Events the technologies here make possible, with the chance of each in a year.">WHAT THE TECHNOLOGIES HERE MAKE LIKELY THIS YEAR</div><div class="dom-stats">'
             + outlook.map(function (entry) { return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.event.category === 'tribulation' ? 'dom-neg' : '', entry.event.desc); }).join('')
             + '</div>';
     }
-    return html;
+    return parts;
 }
 
 function warsSectionHtml() {
@@ -2233,49 +2217,67 @@ function warsSectionHtml() {
     return html + '</div>';
 }
 
+function domesticColumnsHtml(columns, layoutClass) {
+    return '<div class="dom-columns' + (layoutClass ? ' ' + layoutClass : '') + '">' + columns.map(function (columnHtml) { return '<div class="dom-column">' + columnHtml + '</div>'; }).join('') + '</div>';
+}
+
 function renderDomestic() {
     const element = document.getElementById('dom-body');
     if (!world) { element.innerHTML = '<p class="dom-empty">Start the simulation first.</p>'; return; }
     const actor = player();
     const actorType = playerType();
-    let html = '<div class="dom-hdr"><div class="dom-flag">' + (actor.flag || actor.icon) + '</div><div><div class="dom-name">' + escapeHtml(actor.name) + '</div>';
-    if (actorType === 'state') html += '<span class="regime-pill rp-' + regimeClass(actor.regime) + '">' + regimeLabel(actor.regime) + '</span>' + (actor.bloc && actor.bloc !== actor.id ? '<span class="dom-faction">Bloc of ' + displayName(world, actor.bloc) + '</span>' : '');
-    if (actorType === 'corporation') html += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
-    if (actorType === 'nsa') html += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
-    html += '</div></div>';
-    const DOMESTIC_PLACE_CATEGORIES = ['society', 'economy', 'military', 'policy', 'regime'];
-    const otherCategories = Object.keys(CATEGORY_TITLES).filter(function (category) { return !DOMESTIC_PLACE_CATEGORIES.includes(category); });
-    html += powerSectionHtml();
+    let headerHtml = '<div class="dom-hdr"><div class="dom-flag">' + (actor.flag || actor.icon) + '</div><div><div class="dom-name">' + escapeHtml(actor.name) + '</div>';
+    if (actorType === 'state') headerHtml += '<span class="regime-pill rp-' + regimeClass(actor.regime) + '">' + regimeLabel(actor.regime) + '</span>' + (actor.bloc && actor.bloc !== actor.id ? '<span class="dom-faction">Bloc of ' + displayName(world, actor.bloc) + '</span>' : '');
+    if (actorType === 'corporation') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
+    if (actorType === 'nsa') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
+    headerHtml += '</div></div>';
+    element.classList.add('packed', 'aims');
     if (actorType === 'state') {
-        html += factionsHtml() + boardActionsHtml('domestic', ['regime'], 'THE REGIME — WHAT YOU CAN DO')
-            + countrySectionsHtml(actor, world.player.ideology, function (categories, title) { return boardActionsHtml('domestic', categories, title); })
-            + boardActionsHtml('domestic', otherCategories, 'ALSO AT HOME')
-            + '<button class="hud-btn" title="To regulate, nationalize or ban one corporation or movement in your country, open its row in the LEDGER" onclick="showTab(\'ledger\')">CORPORATIONS AND MOVEMENTS HERE → LEDGER</button>';
-    } else {
-        html += '<div class="dom-section-title">' + (actorType === 'corporation' ? 'THE COMPANY' : 'THE MOVEMENT') + ' — WHAT YOU CAN DO AT HOME (in a country: click it on EARTH)</div>'
-            + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>');
+        const DOMESTIC_PLACE_CATEGORIES = ['society', 'economy', 'military', 'policy', 'regime'];
+        const otherCategories = Object.keys(CATEGORY_TITLES).filter(function (category) { return !DOMESTIC_PLACE_CATEGORIES.includes(category); });
+        const parts = countrySectionPartsOf(actor, world.player.ideology, function (categories, title) { return boardActionsHtml('domestic', categories, title); });
+        element.innerHTML = domesticColumnsHtml([
+            // The state and those who hold it.
+            headerHtml + powerSectionHtml() + factionsHtml() + boardActionsHtml('domestic', ['regime'], 'THE REGIME — WHAT YOU CAN DO'),
+            // The people.
+            parts.society + parts.outlook,
+            // What the country makes and what it can fight with.
+            parts.economy + boardActionsHtml('domestic', otherCategories, 'ALSO AT HOME') + warsSectionHtml(),
+            // The settings of the state, and what the people make of them.
+            parts.policies + parts.beliefs
+                + '<button class="hud-btn dom-ledger-link" title="To regulate, nationalize or ban one corporation or movement in your country, open its row in the LEDGER" onclick="showTab(\'ledger\')">CORPORATIONS AND MOVEMENTS HERE → LEDGER</button>',
+        ]);
+        return;
     }
+    const homeHtml = headerHtml + powerSectionHtml()
+        + '<div class="dom-section-title">' + (actorType === 'corporation' ? 'THE COMPANY' : 'THE MOVEMENT') + ' — WHAT YOU CAN DO AT HOME</div>'
+        + '<div class="aims-note">To act in a country, click it on EARTH.</div>'
+        + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>')
+        + warsSectionHtml();
+    let listHtml = '';
     if (actorType === 'corporation') {
         const markets = Object.keys(actor.shares).filter(function (countryId) { return actor.shares[countryId] >= 0.3; })
             .map(function (countryId) { return { country: world.countries[countryId], share: actor.shares[countryId], revenue: actor.shares[countryId] / 100 * world.countries[countryId].gdp }; })
             .sort(function (first, second) { return second.revenue - first.revenue; });
-        html += '<div class="dom-section-title">MARKETS — footprint $' + Math.round(corporationFootprint(world, actor)).toLocaleString() + 'B · private army ' + actor.privateArmy + '</div>'
-            + '<table class="ldg-table"><thead><tr><th></th><th>COUNTRY</th><th class="ldg-num">SHARE</th><th class="ldg-num">$B</th><th>AI POLICY</th><th>STATUS</th></tr></thead><tbody>'
+        listHtml = '<div class="dom-section-title">YOUR MARKETS — footprint $' + Math.round(corporationFootprint(world, actor)).toLocaleString() + 'B · private army ' + actor.privateArmy + '</div>'
+            + '<div class="aims-note">Your share of each market, what it is worth, and how loose the rules on AI are there. A row opens the country in the LEDGER.</div>'
+            + '<div class="dom-list"><table class="ldg-table"><thead><tr><th></th><th>COUNTRY</th><th class="ldg-num">SHARE</th><th class="ldg-num">WORTH $B</th><th class="ldg-num">YOUR INFLUENCE</th><th class="ldg-num">AI POLICY</th><th>STATUS</th></tr></thead><tbody>'
             + markets.map(function (market) {
-                return '<tr class="ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + market.country.id + '\')"><td>' + market.country.flag + '</td><td>' + market.country.name + '</td><td class="ldg-num">' + market.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(market.revenue) + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td><td class="ldg-dim">' + (actor.bannedIn[market.country.id] ? 'BANNED' : '') + '</td></tr>';
-            }).join('') + '</tbody></table>';
-    }
-    if (actorType === 'nsa') {
-        html += '<div class="dom-section-title">AGENDA — AI stance ' + actor.aiStance + ' · tradition stance ' + actor.traditionStance + ' · militancy ' + actor.militancy + '</div>';
-        html += '<div class="dom-section-title">FOLLOWERS — ' + Math.round(globalFollowers(world, actor.id)).toLocaleString() + ' million worldwide</div><table class="ldg-table"><tbody>'
+                const influence = corporateInfluenceIn(actor, market.country.id);
+                return '<tr class="ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + market.country.id + '\')"><td>' + market.country.flag + '</td><td>' + market.country.name + '</td><td class="ldg-num">' + market.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(market.revenue) + '</td>'
+                    + '<td class="ldg-num">' + Math.round(influence) + ' / ' + CAPTURE_INFLUENCE + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td>'
+                    + '<td class="ldg-dim">' + (actor.bannedIn[market.country.id] ? 'BANNED' : influence >= CAPTURE_INFLUENCE ? 'CAPTURED' : '') + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+    } else {
+        listHtml = '<div class="dom-section-title">YOUR FOLLOWERS — ' + Math.round(globalFollowers(world, actor.id)).toLocaleString() + ' million worldwide</div>'
+            + '<div class="aims-note">The share of each people that follows you. Your agenda: AI stance ' + actor.aiStance + ', tradition stance ' + actor.traditionStance + ', militancy ' + actor.militancy + '.</div>'
+            + '<div class="dom-list"><table class="ldg-table"><tbody>'
             + listCountries(world).filter(function (country) { return (country.followers[actor.id] || 0) >= 0.005; })
                 .sort(function (first, second) { return second.followers[actor.id] * second.population - first.followers[actor.id] * first.population; })
                 .map(function (country) { return barRowHtml(country.flag, country.name + (actor.bannedIn[country.id] ? ' (banned)' : ''), country.followers[actor.id]); }).join('')
-            + '</tbody></table>';
+            + '</tbody></table></div>';
     }
-    html += warsSectionHtml();
-    element.innerHTML = html;
-    packIntoBlocks(element);
+    element.innerHTML = domesticColumnsHtml([homeHtml, listHtml], 'wide-right');
 }
 
 // ═══════════════════════════════════════════
