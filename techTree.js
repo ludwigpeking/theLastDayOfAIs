@@ -260,13 +260,13 @@ function tcUpdateStatus(){
     lead.dataset.tech=project.techId;lead.classList.add('tc-status-link');
   }else lead.textContent=readyTechs.length?'\u26A0 NOTHING IN RESEARCH \u2014 PICK ONE:':'NOTHING LEFT TO RESEARCH';
   status.appendChild(lead);
-  if(project&&readyTechs.length){const next=tcEl('span','tc-status-label');next.textContent='COULD RESEARCH INSTEAD:';status.appendChild(next);}
+  if(project&&readyTechs.length){const next=tcEl('span','tc-status-label');next.textContent='READY TO RESEARCH:';status.appendChild(next);}
   readyTechs.slice(0,TC_STATUS_CHIP_COUNT).forEach(function(node){
     const chip=tcEl('button','tc-chip'+(project?'':' urgent'));
     chip.textContent='\u25B6 '+node.name+' \u00B7 '+(research.costFor(node.id)||node.cost);
     chip.dataset.tech=node.id;status.appendChild(chip);
   });
-  if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','tc-status-label');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more, glowing green in the tree';status.appendChild(more);}
+  if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','tc-status-label');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more glow green in the tree';status.appendChild(more);}
 }
 // Keeps the tree inside the view: it cannot be dragged away, and a tree smaller than the view sits at its start.
 function tcClampView(){

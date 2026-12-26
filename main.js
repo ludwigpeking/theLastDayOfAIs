@@ -1695,6 +1695,7 @@ const BOARD_IDS = ['tech-overlay', 'board-strategy', 'board-domestic', 'board-le
 const ABSORBED_TABS = { focus: 'strategy', actionlog: 'chronicle' };
 window.showTab = function (tab) {
     if (tab === 'actionlog') chronicleSubTab = 'acts';
+    if (tab === 'focus') strategySubTab = 'focuses';
     tab = ABSORBED_TABS[tab] || tab;
     activeTab = tab;
     // The globe's own controls and title show only over the globe.
@@ -1723,10 +1724,41 @@ window.toggleTech = function () { showTab(activeTab === 'tech' ? 'earth' : 'tech
 // ═══════════════════════════════════════════
 //  STRATEGY BOARD
 // ═══════════════════════════════════════════
+const REACH_NOTES = {
+    state: 'How far your word carries beyond your borders. A country that depends on you enough becomes a client and pays tribute every season.',
+    corporation: 'Where your company stands. Influence in a country is built by lobbying, programs and media there. At ' + CAPTURE_INFLUENCE
+        + ' the government is captured: it pays you rent every season, it can no longer break you up or ban you, and its rules on AI loosen year by year.',
+    nsa: 'Where your movement stands. A country where you are strong can take your creed as its own, which raises what you receive every season.',
+};
+// A long explanation, one sentence to a line.
+function sentenceLinesHtml(text) {
+    return String(text || '').split(/(?<=[.;]) +/).filter(Boolean).map(function (sentence) {
+        return '<div class="aims-line">' + escapeHtml(sentence.replace(/;$/, '.').replace(/^[a-z]/, function (letter) { return letter.toUpperCase(); })) + '</div>';
+    }).join('');
+}
+// The doctrine of a player with a focus tree: the one adopted, or the three the directions of the tree lead to.
+function treeDoctrineHtml() {
+    const playerId = world.player.id;
+    const adopted = doctrineOf(world, playerId);
+    const title = '<div class="dom-section-title">YOUR DOCTRINE</div>';
+    if (adopted) {
+        return title + '<div class="aims-note">The standing way your side works. It came with the direction you chose in YOUR COURSE and lasts.</div>'
+            + '<div class="doc-grid">' + doctrineCardHtml(adopted, playerType(), 'sel locked', '', '') + '</div>';
+    }
+    const doctrineById = {};
+    for (const doctrine of doctrinesForActor(world, playerId)) doctrineById[doctrine.id] = doctrine;
+    const directions = focusTreeOf(world, playerId).focuses.filter(function (focus) { return focus.doctrine && doctrineById[focus.doctrine]; });
+    return title + '<div class="aims-note">The standing way your side works. You have none yet: it comes with the direction you choose in the third row of YOUR COURSE.</div>'
+        + directions.map(function (focus) {
+            const doctrine = doctrineById[focus.doctrine];
+            return '<div class="obj-row"><div class="obj-label">' + escapeHtml(focus.name) + ' → ' + escapeHtml(doctrine.name) + '</div>'
+                + '<div class="obj-status">' + escapeHtml(doctrine.description || '') + '</div></div>';
+        }).join('');
+}
 function reachHtml() {
     const playerId = world.player.id;
     const actor = player();
-    let html = '<div class="dom-section-title">YOUR REACH</div><div class="dom-stats">';
+    let html = '<div class="dom-section-title">YOUR REACH</div><div class="aims-note">' + REACH_NOTES[playerType()] + '</div><div class="dom-stats">';
     if (playerType() === 'state') {
         const members = sphereMembersOf(world, playerId).filter(function (member) { return member.id !== playerId; });
         const clients = clientStatesOf(world, playerId);
@@ -1745,9 +1777,9 @@ function reachHtml() {
             .sort(function (first, second) { return second.dependence[playerId] - first.dependence[playerId]; }).slice(0, 6);
         for (const country of courted) html += statHtml(escapeHtml(country.flag + ' ' + country.name.toUpperCase()) + ' — DEPENDENCE', Math.round(country.dependence[playerId]) + ' / 100');
     } else if (playerType() === 'corporation') {
-        html += statHtml('FOOTPRINT (share of world economy)', (100 * footprintShareOf(world, actor)).toFixed(1) + '%')
-            + statHtml('CAPTURED GOVERNMENTS (share of world economy)', (100 * capturedGdpShareOf(world, actor)).toFixed(1) + '%')
-            + statHtml('CAPTURED (pay rent)', capturedCountriesOf(world, actor).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
+        html += statHtml('YOUR FOOTPRINT, of the world economy', (100 * footprintShareOf(world, actor)).toFixed(1) + '%', '', 'Your market share times the economy, summed over every country')
+            + statHtml('ECONOMY UNDER CAPTURED GOVERNMENTS', (100 * capturedGdpShareOf(world, actor)).toFixed(1) + '%', '', 'The share of the world economy ruled by governments you hold')
+            + statHtml('GOVERNMENTS YOU HOLD', capturedCountriesOf(world, actor).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
         const influenced = Object.keys(actor.influence || {}).filter(function (countryId) { return actor.influence[countryId] >= 1 && actor.influence[countryId] < CAPTURE_INFLUENCE; })
             .sort(function (first, second) { return actor.influence[second] - actor.influence[first]; }).slice(0, 8);
         for (const countryId of influenced) html += statHtml(escapeHtml(displayName(world, countryId).toUpperCase()) + ' — INFLUENCE', Math.round(actor.influence[countryId]) + ' / ' + CAPTURE_INFLUENCE);
@@ -1775,35 +1807,41 @@ window.switchDoctrine = function (doctrineId) {
 function renderStrategy() {
     const element = document.getElementById('strategy-body');
     const playerId = world.player.id;
-    if (playerHasFocusTree() && strategySubTab === 'focuses') { element.innerHTML = ''; element.classList.remove('packed'); return; }
+    renderStrategyTabs();
+    if (playerHasFocusTree() && strategySubTab === 'focuses') { element.innerHTML = ''; element.classList.remove('packed', 'aims'); return; }
     const actor = player();
     const evaluation = evaluateObjective(world, playerId);
     const permission = canChangeDoctrine(world, playerId);
-    let html = '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
-        + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>';
-    html += '<div class="strat-hint">' + escapeHtml(evaluation.hint || '') + '</div>';
-    html += '<div class="dom-section-title" title="What your side would call success. Nothing has to be won: the game ends in one of nine finales of the world, whatever you pursue.">WHAT YOUR SIDE WANTS</div>' + conditionsHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml()) + reachHtml();
+    // First column: what the side wants, and how far it is.
+    let wantsHtml = '<div class="dom-section-title">WHAT YOUR SIDE WANTS</div>'
+        + '<div class="aims-note">The motive of your side: a compass, not a task. Nothing has to be won. The game ends in one of the finales of the world, whatever you pursue.</div>'
+        + '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), actor)) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
+        + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>'
+        + conditionsHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml());
+    // Second column: how it is done, and where the side stands in the world.
+    const reachColumnHtml = (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '') + reachHtml();
+    // Third column: the standing. The great events ahead go under the reach.
     const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
-    html += '<div class="dom-section-title">TURNING POINTS — chance per year (each remakes the world once; none ends the game)</div><div class="dom-stats">' + outlook.map(function (entry) {
-        return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
-    }).join('') + '</div>' + scoreSectionHtml();
-    if (playerHasFocusTree()) {
-        const adopted = doctrineOf(world, playerId);
-        html += '<div class="dom-section-title">DOCTRINE — it comes out of your focus tree: the third row of YOUR COURSE adopts one</div><div class="doc-grid">'
-            + (adopted ? doctrineCardHtml(adopted, playerType(), 'sel locked', '', '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>') : '<div class="stat-na">No doctrine yet.</div>') + '</div>';
-        element.innerHTML = html;
-        packIntoBlocks(element);
-        return;
-    }
-    html += '<div class="dom-section-title">DOCTRINES — ' + (permission.allowed ? 'changing course costs ' + permission.cost + ' PP' : escapeHtml(permission.reason)) + '</div><div class="doc-grid">'
-        + doctrinesForActor(world, playerId).map(function (doctrine) {
-            const isCurrent = actor.doctrine === doctrine.id;
-            const footer = isCurrent ? '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>'
-                : permission.allowed ? '<div style="margin-top:10px"><button class="hud-btn" onclick="switchDoctrine(\'' + doctrine.id + '\')">ADOPT (' + permission.cost + ' PP)</button></div>' : '';
-            return doctrineCardHtml(doctrine, playerType(), isCurrent ? 'sel locked' : 'locked', '', footer);
+    let standingHtml = scoreSectionHtml();
+    const turningPointsHtml = '<div class="dom-section-title">TURNING POINTS AHEAD</div>'
+        + '<div class="aims-note">The great events the world is closest to, with the chance of each in a year. Each remakes the world once; none ends the game.</div>'
+        + '<div class="dom-stats paired">' + outlook.map(function (entry) {
+            return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
         }).join('') + '</div>';
-    element.innerHTML = html;
-    packIntoBlocks(element);
+    let doctrineHtml = '';
+    if (playerHasFocusTree()) {
+        wantsHtml += treeDoctrineHtml();
+    } else {
+        doctrineHtml = '<div class="dom-section-title">DOCTRINES — ' + (permission.allowed ? 'changing course costs ' + permission.cost + ' PP' : escapeHtml(permission.reason)) + '</div><div class="doc-grid">'
+            + doctrinesForActor(world, playerId).map(function (doctrine) {
+                const isCurrent = actor.doctrine === doctrine.id;
+                const footer = isCurrent ? '<div class="doc-perk"><b>YOUR DOCTRINE</b></div>'
+                    : permission.allowed ? '<div class="doc-foot"><button class="hud-btn" onclick="switchDoctrine(\'' + doctrine.id + '\')">ADOPT (' + permission.cost + ' PP)</button></div>' : '';
+                return doctrineCardHtml(doctrine, playerType(), isCurrent ? 'sel locked' : 'locked', '', footer);
+            }).join('') + '</div>';
+    }
+    element.classList.add('packed', 'aims');
+    element.innerHTML = '<div class="aims-grid"><div class="aims-column">' + wantsHtml + '</div><div class="aims-column">' + reachColumnHtml + turningPointsHtml + '</div><div class="aims-column">' + standingHtml + '</div></div>' + doctrineHtml;
 }
 
 // ═══════════════════════════════════════════
@@ -1859,7 +1897,7 @@ function focusSummaryHtml() {
                 : '<div class="obj-status">Nothing to choose for now</div>');
             continue;
         }
-        html += title + '<div class="obj-row focus-link focus-summary" onclick="showTab(\'strategy\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
+        html += title + '<div class="obj-row focus-link focus-summary" onclick="showTab(\'focus\')"><div class="focus-summary-icon">' + focusIconHtml(current.focus) + '</div>'
             + '<div class="focus-summary-text"><div class="obj-label">' + escapeHtml(current.focus.name) + '</div>'
             + '<div class="obj-status">' + seasonsText(current.seasonsLeft) + ' left</div>' + barHtml(1 - current.seasonsLeft / current.focus.seasons, 'gold') + '</div></div>';
     }
@@ -1925,10 +1963,13 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
         + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + walkedLinesSvg + selectedLinesSvg + '</svg>' + crossesHtml + nodesHtml + '</div></div>';
 }
 
+function renderStrategyTabs() {
+    document.getElementById('strategy-tabs').innerHTML = playerHasFocusTree() ? strategySubTabsHtml() : '';
+}
 function strategySubTabsHtml() {
     return '<div class="sub-tab-bar">'
         + '<button class="sub-tab' + (strategySubTab === 'focuses' ? ' active' : '') + '" onclick="showStrategyTab(\'focuses\')">THE TWO FOCUS TREES</button>'
-        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">WHAT YOUR SIDE WANTS · DOCTRINE</button>'
+        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">YOUR AIMS AND STANDING</button>'
         + '</div>';
 }
 
@@ -1937,7 +1978,7 @@ function renderFocus() {
     const playerId = world.player.id;
     if (!focusTreeOf(world, playerId)) { element.innerHTML = ''; element.classList.remove('fills-board'); strategySubTab = 'aims'; return; }
     element.classList.toggle('fills-board', strategySubTab === 'focuses');
-    if (strategySubTab !== 'focuses') { element.innerHTML = strategySubTabsHtml(); return; }
+    if (strategySubTab !== 'focuses') { element.innerHTML = ''; return; }
     const actor = player();
     const entriesByTrack = {};
     const entryById = {};
@@ -1984,8 +2025,7 @@ function renderFocus() {
     }
 
     const aiPolicyTree = focusTrackTreeOf(world, playerId, 'aiPolicy');
-    element.innerHTML = strategySubTabsHtml()
-        + '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, FOCUS_ROW_LABELS, FOCUS_COLUMN_COUNT)
+    element.innerHTML = '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, FOCUS_ROW_LABELS, FOCUS_COLUMN_COUNT)
         + focusTreeHtml('aiPolicy', entriesByTrack.aiPolicy, aiPolicyTree.rowLabels, aiPolicyTree.columnCount)
         + '<div class="focus-card">' + cardHtml + '</div></div>'
         + '<div class="focus-foot-note">One focus of each tree is under way at a time. Boxes joined by ✕ close each other for good. AI POLICY opens row by row: with a technology, with the Upheaval, with the Threshold.</div>';
@@ -2081,7 +2121,8 @@ const INDICATOR_LABELS = {
 
 function scoreSectionHtml() {
     const score = computeScore(world, world.player.id);
-    let html = '<div class="dom-section-title">YOUR STANDING — ' + scoreRating(score.score) + ' (' + score.score.toFixed(2) + ')</div><div class="dom-stats">';
+    let html = '<div class="dom-section-title">YOUR STANDING — ' + (Math.abs(score.score) < 0.005 ? 'UNCHANGED' : scoreRating(score.score) + ' (' + score.score.toFixed(2) + ')') + '</div>'
+        + '<div class="aims-note">How your side has changed since 2027, each thing weighed by what your side values. Above zero is a gain.</div><div class="dom-stats paired">';
     for (const indicatorName of Object.keys(score.indicators)) {
         const contribution = (score.weights[indicatorName] || 0) * score.indicators[indicatorName];
         if (Math.abs(score.weights[indicatorName] || 0) < 0.01) continue;

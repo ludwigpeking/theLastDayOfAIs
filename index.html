@@ -111,27 +111,26 @@
     </div>
 
     <div id="tech-overlay" class="off">
+        <!-- one line: what is in research and what could be; the zoom -->
         <div id="tc-hdr">
-            <div id="tc-legend"></div>
-            <div id="tc-polity-pills">
-                <button class="tc-ppill" data-p="dem" onclick="tcSetPolity('dem')">Democracy</button>
-                <button class="tc-ppill" data-p="auth" onclick="tcSetPolity('auth')">Authoritarian</button>
-                <button class="tc-ppill" data-p="corp" onclick="tcSetPolity('corp')">Corporate</button>
-                <button class="tc-ppill" data-p="ns" onclick="tcSetPolity('ns')">Non-State</button>
-            </div>
+            <div id="tc-status"></div>
             <div id="tc-hdr-right">
                 <button class="tc-zbtn" id="tc-zi">+</button>
                 <button class="tc-zbtn" id="tc-zo">−</button>
                 <button class="tc-zbtn" id="tc-zr" title="Fit the tree to the screen and bring the technology in view to the middle">FIT</button>
             </div>
         </div>
-        <div id="tc-status"></div>
-        <!-- what you can do about research and AI -->
-        <div id="tc-actions"></div>
         <div id="tc-main">
-            <div id="tc-wrap"><canvas id="tc-canvas"></canvas></div>
-            <!-- the technology in view: the one clicked, else the one in research -->
-            <div id="tc-detail"></div>
+            <div id="tc-tree-column">
+                <div id="tc-wrap"><canvas id="tc-canvas"></canvas></div>
+                <div id="tc-legend"></div>
+            </div>
+            <div id="tc-side">
+                <!-- the technology in view: the one clicked, else the one in research -->
+                <div id="tc-detail"></div>
+                <!-- what you can do about research and AI -->
+                <div id="tc-actions"></div>
+            </div>
         </div>
     </div>
 
@@ -187,7 +186,7 @@
         <div class="rp-foot"><span class="rp-season" id="report-foot"></span><button class="btn" onclick="closeReport()">CONTINUE</button></div>
     </div>
 
-    <div id="board-strategy" class="board off"><div class="brd-body" id="focus-body"></div><div class="brd-body" id="strategy-body"></div></div>
+    <div id="board-strategy" class="board off"><div id="strategy-tabs"></div><div class="brd-body" id="focus-body"></div><div class="brd-body" id="strategy-body"></div></div>
     <div id="board-domestic" class="board off"><div class="brd-body" id="dom-body"></div></div>
     <div id="board-ledger" class="board off"><div class="brd-body" id="ledger-body"></div></div>
     <div id="board-chronicle" class="board off"><div class="brd-body" id="chronicle-body"></div></div>
