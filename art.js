@@ -2679,6 +2679,351 @@ function scenePanopticonPeace(prefix, randomGenerator) {
     return wrapWideScene(defs, markup + wideVignette(prefix));
 }
 
+// ---------------------------------------------------------------------------
+// Wide scenes for the moments of the world and for the finales that had none of their own
+// ---------------------------------------------------------------------------
+
+// A monolith with nobody near it (drawMonolith stands people around its foot).
+function bareMonolith(centerX, baseY, monolithWidth, monolithHeight, style) {
+    const leftX = centerX - monolithWidth / 2;
+    const rightX = centerX + monolithWidth / 2;
+    const sideWidth = monolithWidth * 0.26;
+    let markup = polygon([leftX, baseY, leftX, baseY - monolithHeight, rightX, baseY - monolithHeight, rightX, baseY], style.body, strokeAttributes(style.line, 0.8));
+    markup += polygon([rightX, baseY, rightX, baseY - monolithHeight, rightX + sideWidth, baseY - monolithHeight * 0.95, rightX + sideWidth, baseY], style.shade);
+    markup += line(rightX, baseY - monolithHeight, rightX, baseY, style.light, 1.1);
+    let latticePath = '';
+    const bandHeight = monolithHeight / 8;
+    for (let bandIndex = 0; bandIndex < 8; bandIndex += 1) {
+        const bandTop = baseY - monolithHeight + bandIndex * bandHeight;
+        latticePath += 'M' + numbers(leftX + 2, bandTop + 2) + 'L' + numbers(rightX - 2, bandTop + bandHeight - 2) +
+            'M' + numbers(rightX - 2, bandTop + 2) + 'L' + numbers(leftX + 2, bandTop + bandHeight - 2);
+    }
+    return markup + strokedPath(latticePath, style.line, 0.5, withOpacity(0.35));
+}
+
+// One dish on its mast, turned by aimDegrees (positive leans the bowl to the right).
+function aimedDish(centerX, baseY, dishScale, aimDegrees, style) {
+    return group('translate(' + numbers(centerX, baseY) + ') scale(' + (Math.round(dishScale * 1000) / 1000) + ')',
+        polygon([-6, 0, -2.5, -30, 2.5, -30, 6, 0], style.body, strokeAttributes(style.line, 0.7)) +
+        rect(-11, -3, 22, 3, style.body) +
+        group('rotate(' + formatNumber(aimDegrees) + ' 0 -32)',
+            strokedPath('M-24 -34L0 -58L24 -34', style.line, 0.7) +
+            filledPath('M-26 -34Q0 -8 26 -34Z', style.body, strokeAttributes(style.line, 1)) +
+            line(-26, -34, 26, -34, style.light, 1, withOpacity(0.7)) +
+            circle(0, -58, 2.2, style.light)));
+}
+
+// The title's horizon, the watcher on the causeway, and the sun gone behind the monolith.
+function sceneThreshold(prefix, randomGenerator) {
+    const horizonY = 236;
+    const sunX = 480;
+    const sunRadius = 94;
+    const monolithHalfWidth = 76;
+    const monolithTopY = 30;
+    const lowColor = mixColors(PALETTE.night, PALETTE.pale, 0.5);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.ink], [0.5, mixColors(PALETTE.night, PALETTE.violet, 0.14)], [0.85, mixColors(PALETTE.night, PALETTE.pale, 0.26)], [1, lowColor]]) +
+        verticalGradient(prefix + 'ground', horizonY, 360, [[0, mixColors(PALETTE.night, PALETTE.pale, 0.2)], [0.5, PALETTE.navy], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'halo', sunX, horizonY - 20, 320, [[0, PALETTE.white, 0.85], [0.3, PALETTE.pale, 0.3], [1, PALETTE.blue, 0]]) +
+        wideVignetteDefinition(prefix) +
+        '<filter id="' + prefix + 'glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>';
+    const humanStyle = motifStyle(mixColors(lowColor, PALETTE.night, 0.86), mixColors(lowColor, PALETTE.night, 0.7), mixColors(lowColor, PALETTE.night, 0.4), mixColors(lowColor, PALETTE.night, 0.55));
+    const machineStyle = motifStyle('#030a18', '#0a1c36', PALETTE.pale, PALETTE.white);
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 150, 0, 960, 190);
+    for (let ringIndex = 1; ringIndex <= 4; ringIndex += 1) {
+        markup += circle(sunX, horizonY, sunRadius + ringIndex * 52, 'none', strokeAttributes(PALETTE.pale, 0.5) + ' stroke-dasharray="' + (ringIndex % 2 === 0 ? '1 13' : '6 22') + '"' + withOpacity(0.16));
+    }
+    markup += circle(sunX, horizonY - 20, 320, 'url(#' + prefix + 'halo)');
+    // what is left of the sun: two white slivers on either side of the slab
+    markup += circle(sunX, horizonY, sunRadius + 8, PALETTE.white, ' filter="url(#' + prefix + 'glow)"' + withOpacity(0.75));
+    markup += circle(sunX, horizonY, sunRadius, PALETTE.white);
+    // the human age on the left has gone cold; the next age on the right is lit
+    markup += placeMotif('towerBlocks', humanStyle, randomGenerator, 230, horizonY + 1, 0.8, false);
+    markup += placeMotif('factory', humanStyle, randomGenerator, 112, horizonY + 1, 1.15, false);
+    markup += placeMotif('colonnade', humanStyle, randomGenerator, 318, horizonY + 1, 0.62, false);
+    markup += placeMotif('serverRacks', machineStyle, randomGenerator, 676, horizonY + 1, 0.6, false);
+    markup += placeMotif('coolingTowers', machineStyle, randomGenerator, 890, horizonY + 1, 0.8, true);
+    markup += placeMotif('neuralLattice', motifStyle('#030a18', '#030a18', PALETTE.pale, PALETTE.white), randomGenerator, 850, 128, 0.9, false);
+    // the monolith in front of the sun, lit only at its edges
+    markup += rect(sunX - monolithHalfWidth, monolithTopY, monolithHalfWidth * 2, horizonY - monolithTopY + 1, PALETTE.ink);
+    markup += strokedPath('M' + numbers(sunX - monolithHalfWidth, horizonY) + 'V' + formatNumber(monolithTopY) + 'H' + formatNumber(sunX + monolithHalfWidth) + 'V' + formatNumber(horizonY),
+        PALETTE.white, 1.3, withOpacity(0.85));
+    let facePath = '';
+    for (let bandIndex = 0; bandIndex < 9; bandIndex += 1) {
+        const bandTop = monolithTopY + 6 + bandIndex * 22;
+        facePath += 'M' + numbers(sunX - monolithHalfWidth + 6, bandTop) + 'L' + numbers(sunX + monolithHalfWidth - 6, bandTop + 20) +
+            'M' + numbers(sunX + monolithHalfWidth - 6, bandTop) + 'L' + numbers(sunX - monolithHalfWidth + 6, bandTop + 20);
+    }
+    markup += strokedPath(facePath, PALETTE.slate, 0.5, withOpacity(0.3));
+    markup += rect(0, horizonY, 960, 124, 'url(#' + prefix + 'ground)');
+    markup += line(0, horizonY, 960, horizonY, PALETTE.white, 0.9, withOpacity(0.55));
+    markup += waterLines(randomGenerator, horizonY, sunX, monolithHalfWidth + 14, mixColors(PALETTE.night, PALETTE.pale, 0.3), PALETTE.white);
+    // the shadow of the slab comes across the water to the watcher
+    markup += polygon([sunX - monolithHalfWidth, horizonY + 1, sunX + monolithHalfWidth, horizonY + 1, sunX + 150, 360, sunX - 150, 360], PALETTE.ink, withOpacity(0.72));
+    markup += filledPath('M0 360V330Q200 312 380 318Q450 320 474 312H486Q510 320 580 322Q760 326 960 340V360Z', PALETTE.ink);
+    markup += strokedPath('M0 330Q200 312 380 318Q450 320 474 312H486Q510 320 580 322Q760 326 960 340', mixColors(PALETTE.night, PALETTE.pale, 0.45), 0.9);
+    markup += standingFigure(sunX, 313, 30, PALETTE.ink);
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The walled garden: wheat under a soft dome, people small and fed, large hands at the edges. No horizon.
+function sceneGarden(prefix, randomGenerator) {
+    const apexX = 480;
+    const apexY = -70;
+    const softGold = '#f2e2a8';
+    const defs = verticalGradient(prefix + 'air', 0, 360, [[0, mixColors(PALETTE.night, PALETTE.teal, 0.16)], [0.55, mixColors(PALETTE.night, PALETTE.gold, 0.26)], [1, mixColors(PALETTE.night, PALETTE.gold, 0.12)]]) +
+        radialGradient(prefix + 'lamp', apexX, apexY + 40, 520, [[0, '#fff4d6', 0.7], [0.45, PALETTE.gold, 0.16], [1, PALETTE.night, 0]]) +
+        verticalGradient(prefix + 'field', 190, 360, [[0, mixColors(PALETTE.night, PALETTE.gold, 0.5)], [1, mixColors(PALETTE.ink, PALETTE.gold, 0.14)]]) +
+        wideVignetteDefinition(prefix);
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'air)') + rect(0, 0, 960, 360, 'url(#' + prefix + 'lamp)');
+    // the dome seen from inside: ribs from the apex, rings around it
+    let ribPath = '';
+    for (let ribIndex = 0; ribIndex <= 16; ribIndex += 1) {
+        const angle = Math.PI * ribIndex / 16;
+        ribPath += 'M' + numbers(apexX, apexY) + 'Q' + numbers(apexX - Math.cos(angle) * 420, apexY + 120, apexX - Math.cos(angle) * 760, 230 - Math.sin(angle) * 40);
+    }
+    for (let ringIndex = 1; ringIndex <= 5; ringIndex += 1) {
+        markup += ellipse(apexX, apexY, ringIndex * 150, ringIndex * 44, 'none', strokeAttributes(softGold, 0.8) + withOpacity(0.2));
+    }
+    markup += strokedPath(ribPath, softGold, 0.9, withOpacity(0.24));
+    markup += circle(apexX, apexY + 8, 26, '#fff4d6', withOpacity(0.5));
+    // the wall that closes the garden
+    const wallColor = mixColors(PALETTE.ink, PALETTE.gold, 0.16);
+    markup += filledPath('M-20 214Q480 152 980 214L980 246Q480 184 -20 246Z', wallColor);
+    markup += strokedPath('M-20 214Q480 152 980 214', softGold, 1, withOpacity(0.6));
+    let buttressPath = '';
+    for (let buttressIndex = 0; buttressIndex <= 24; buttressIndex += 1) {
+        const buttressX = -20 + buttressIndex * 41.7;
+        const curveShare = (buttressX + 20) / 1000;
+        const wallTopY = 214 - 124 * curveShare * (1 - curveShare);
+        buttressPath += 'M' + numbers(buttressX, wallTopY + 3) + 'V' + formatNumber(wallTopY + 30);
+    }
+    markup += flatStrokedPath(buttressPath, mixColors(wallColor, softGold, 0.25), 2.2, withOpacity(0.7));
+    markup += filledPath('M-20 242Q480 180 980 242V360H-20Z', 'url(#' + prefix + 'field)');
+    // the tree in the middle of the garden
+    const branchPaths = [];
+    const leafPositions = [];
+    growBranches(apexX, 268, 0, 44, 5, branchPaths, leafPositions);
+    const treeColor = mixColors(PALETTE.ink, PALETTE.gold, 0.18);
+    for (let depth = 0; depth < branchPaths.length; depth += 1) {
+        markup += strokedPath(branchPaths[depth], treeColor, 1 + depth * 1.1);
+    }
+    markup += dotField(leafPositions, mixColors(mixColors(PALETTE.teal, softGold, 0.5), PALETTE.night, 0.25), 10, withOpacity(0.85));
+    const farWheat = motifStyle(mixColors(PALETTE.night, PALETTE.gold, 0.36), mixColors(PALETTE.night, PALETTE.gold, 0.3), mixColors(PALETTE.night, PALETTE.gold, 0.7), softGold);
+    const nearWheat = motifStyle(mixColors(PALETTE.ink, PALETTE.gold, 0.2), mixColors(PALETTE.ink, PALETTE.gold, 0.14), PALETTE.gold, '#fff1cf');
+    for (let clumpIndex = 0; clumpIndex < 5; clumpIndex += 1) {
+        markup += placeMotif('wheatField', farWheat, randomGenerator, 96 + clumpIndex * 192, 278, 0.62, clumpIndex % 2 === 1);
+    }
+    // people among the wheat: small, standing in pairs, a child between them
+    const peopleColor = mixColors(PALETTE.ink, PALETTE.gold, 0.1);
+    const peoplePositions = [150, 196, 318, 336, 612, 640, 666, 790, 842];
+    for (let personIndex = 0; personIndex < peoplePositions.length; personIndex += 1) {
+        const personHeight = personIndex % 3 === 1 ? 15 : randomBetween(randomGenerator, 22, 27);
+        markup += standingFigure(peoplePositions[personIndex], 290 + randomBetween(randomGenerator, -3, 4), personHeight, peopleColor);
+    }
+    for (let clumpIndex = 0; clumpIndex < 4; clumpIndex += 1) {
+        markup += placeMotif('wheatField', nearWheat, randomGenerator, 120 + clumpIndex * 240, 366, 1.5, clumpIndex % 2 === 0);
+    }
+    // the keepers' hands, open, at the two edges
+    const handStyle = motifStyle(mixColors(PALETTE.ink, PALETTE.gold, 0.12), mixColors(PALETTE.ink, PALETTE.gold, 0.12), mixColors(PALETTE.night, PALETTE.gold, 0.6), '#fff4d6');
+    markup += group('translate(0 380)', singleHand(40, 2, 20, handStyle) + singleHand(920, 2, -20, handStyle));
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The silence: dishes all listening to the same point of the sky, a monolith, a plain. Nobody.
+function sceneSilence(prefix, randomGenerator) {
+    const horizonY = 268;
+    const signalX = 742;
+    const signalY = 58;
+    const ashViolet = mixColors(PALETTE.pale, PALETTE.violet, 0.35);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.ink], [0.6, mixColors(PALETTE.night, PALETTE.violet, 0.12)], [1, mixColors(PALETTE.night, ashViolet, 0.3)]]) +
+        verticalGradient(prefix + 'ground', horizonY, 360, [[0, mixColors(PALETTE.night, ashViolet, 0.16)], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'signal', signalX, signalY, 90, [[0, PALETTE.white, 0.5], [1, ashViolet, 0]]) +
+        wideVignetteDefinition(prefix);
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 60, 0, 960, 200);
+    markup += circle(signalX, signalY, 90, 'url(#' + prefix + 'signal)') + circle(signalX, signalY, 2.6, PALETTE.white) +
+        circle(signalX, signalY, 9, 'none', strokeAttributes(ashViolet, 0.6) + withOpacity(0.7)) + circle(signalX, signalY, 17, 'none', strokeAttributes(ashViolet, 0.5) + ' stroke-dasharray="1 4"' + withOpacity(0.5));
+    markup += rect(0, horizonY, 960, 92, 'url(#' + prefix + 'ground)');
+    markup += line(0, horizonY, 960, horizonY, ashViolet, 0.7, withOpacity(0.45));
+    markup += perspectiveFloor(300, horizonY, mixColors(PALETTE.night, ashViolet, 0.3), 0.35);
+    // a line of pylons going to the horizon, carrying power to nobody
+    const pylonStroke = mixColors(PALETTE.night, ashViolet, 0.32);
+    for (let pylonIndex = 0; pylonIndex < 6; pylonIndex += 1) {
+        const pylonShare = Math.pow(0.7, pylonIndex);
+        markup += group('translate(' + numbers(960 - 40 - pylonIndex * 70 * pylonShare * 1.4, horizonY + 40 * pylonShare) + ')', latticePylon(0, Math.round(pylonShare * 100) / 100, pylonStroke));
+    }
+    // the monolith, far off, its shadow long across the plain
+    const monolithStyle = motifStyle('#04060f', '#0a0c1c', mixColors(PALETTE.slate, ashViolet, 0.4), ashViolet);
+    markup += polygon([286, horizonY + 1, 314, horizonY + 1, 60, 300, 40, 296], PALETTE.ink, withOpacity(0.6));
+    markup += bareMonolith(300, horizonY + 1, 30, 150, monolithStyle);
+    // rows of dishes, nearer and larger, all turned to the same point
+    const dishStyle = motifStyle(mixColors(PALETTE.ink, ashViolet, 0.1), mixColors(PALETTE.ink, ashViolet, 0.2), mixColors(PALETTE.night, ashViolet, 0.6), PALETTE.white);
+    const rows = [{ baseY: horizonY + 8, dishScale: 0.34, pitch: 52 }, { baseY: horizonY + 24, dishScale: 0.52, pitch: 78 }, { baseY: horizonY + 50, dishScale: 0.8, pitch: 118 }, { baseY: horizonY + 98, dishScale: 1.7, pitch: 250 }];
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+        const row = rows[rowIndex];
+        for (let dishX = 380 + (rowIndex % 2) * row.pitch / 2 - row.pitch * 4; dishX < 1000; dishX += row.pitch) {
+            if (Math.abs(dishX - 300) < 40 && rowIndex < 2) continue;
+            markup += aimedDish(dishX, row.baseY, row.dishScale, 34, dishStyle);
+        }
+    }
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The Displacement: the factory stands idle, its people walk the road away; across the plain the new halls are lit.
+function sceneDisplacement(prefix, randomGenerator) {
+    const horizonY = 262;
+    const sunX = 760;
+    const lowColor = mixColors(PALETTE.night, PALETTE.gold, 0.6);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.night], [0.55, mixColors(PALETTE.night, PALETTE.orange, 0.2)], [1, lowColor]]) +
+        verticalGradient(prefix + 'ground', horizonY, 360, [[0, mixColors(PALETTE.night, PALETTE.gold, 0.26)], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'halo', sunX, horizonY, 260, [[0, '#fff1cf', 0.7], [0.3, PALETTE.gold, 0.25], [1, PALETTE.gold, 0]]) +
+        wideVignetteDefinition(prefix);
+    const idleStyle = motifStyle(mixColors(PALETTE.ink, lowColor, 0.12), mixColors(PALETTE.ink, lowColor, 0.22), mixColors(PALETTE.night, lowColor, 0.45), mixColors(PALETTE.ink, lowColor, 0.3));
+    const newStyle = motifStyle(mixColors(lowColor, PALETTE.night, 0.62), mixColors(lowColor, PALETTE.night, 0.45), PALETTE.pale, PALETTE.white);
+    const walkerStyle = motifStyle(PALETTE.ink, '#06101c', mixColors(PALETTE.night, PALETTE.gold, 0.5), PALETTE.gold);
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 40, 0, 960, 110);
+    markup += circle(sunX, horizonY, 260, 'url(#' + prefix + 'halo)') + circle(sunX, horizonY, 40, '#fff1cf');
+    markup += placeMotif('serverRacks', newStyle, randomGenerator, 650, horizonY + 1, 0.75, false);
+    markup += placeMotif('coolingTowers', newStyle, randomGenerator, 870, horizonY + 1, 0.7, true);
+    markup += placeMotif('dishArray', newStyle, randomGenerator, 540, horizonY + 1, 0.5, false);
+    markup += rect(0, horizonY, 960, 98, 'url(#' + prefix + 'ground)');
+    markup += line(0, horizonY, 960, horizonY, '#fff1cf', 0.8, withOpacity(0.45));
+    // the idle works, large and dark, no smoke and no lit window
+    markup += placeMotif('factory', idleStyle, randomGenerator, 210, horizonY + 6, 1.75, false);
+    markup += placeMotif('towerBlocks', idleStyle, randomGenerator, 420, horizonY + 2, 0.7, false);
+    // the road from its gate toward us, and the people on it, with long shadows away from the low sun
+    markup += polygon([300, horizonY + 6, 330, horizonY + 6, 640, 360, 300, 360], mixColors(PALETTE.night, PALETTE.gold, 0.18));
+    markup += strokedPath('M315 ' + formatNumber(horizonY + 8) + 'L470 360', mixColors(PALETTE.night, PALETTE.gold, 0.5), 0.8, ' stroke-dasharray="10 9"' + withOpacity(0.7));
+    markup += placeMotif('walkers', walkerStyle, randomGenerator, 430, 330, 1.25, false);
+    let shadowPath = '';
+    for (let shadowIndex = 0; shadowIndex < 9; shadowIndex += 1) {
+        const footX = 330 + shadowIndex * 24;
+        shadowPath += 'M' + numbers(footX, 331) + 'L' + numbers(footX - 46 - shadowIndex * 3, 338);
+    }
+    markup += strokedPath(shadowPath, PALETTE.ink, 2.4, withOpacity(0.55));
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The Breach: war is back. Ships on the water, a silo open on the shore, drones and searchlights over a red horizon.
+function sceneBreach(prefix, randomGenerator) {
+    const horizonY = 250;
+    const lowColor = mixColors(PALETTE.night, PALETTE.red, 0.5);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.ink], [0.6, mixColors(PALETTE.night, PALETTE.red, 0.16)], [1, lowColor]]) +
+        verticalGradient(prefix + 'sea', horizonY, 360, [[0, mixColors(PALETTE.night, PALETTE.red, 0.2)], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'fire', 170, horizonY, 240, [[0, '#ffb070', 0.55], [0.4, PALETTE.red, 0.2], [1, PALETTE.red, 0]]) +
+        wideVignetteDefinition(prefix);
+    const farStyle = motifStyle(mixColors(lowColor, PALETTE.night, 0.62), mixColors(lowColor, PALETTE.night, 0.45), mixColors(lowColor, PALETTE.pale, 0.2), '#ffb070');
+    const nearStyle = motifStyle('#05070d', '#0d0a10', mixColors(PALETTE.night, PALETTE.red, 0.6), '#ffd0b0');
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 50, 0, 960, 120);
+    markup += circle(170, horizonY, 240, 'url(#' + prefix + 'fire)');
+    // two searchlights crossing in the sky
+    markup += polygon([600, horizonY - 20, 270, 0, 330, 0], PALETTE.pale, withOpacity(0.08)) + polygon([840, horizonY - 60, 520, 0, 570, 0], PALETTE.pale, withOpacity(0.07));
+    markup += placeMotif('droneSwarm', motifStyle(PALETTE.ink, PALETTE.ink, '#1c0a0c', PALETTE.red), randomGenerator, 430, 120, 1.25, false);
+    markup += placeMotif('colonnade', farStyle, randomGenerator, 120, horizonY + 1, 0.55, false);
+    markup += placeMotif('towerBlocks', farStyle, randomGenerator, 300, horizonY + 1, 0.6, false);
+    markup += rect(0, horizonY, 960, 110, 'url(#' + prefix + 'sea)');
+    markup += line(0, horizonY, 960, horizonY, '#ffb070', 0.8, withOpacity(0.45));
+    markup += waterLines(randomGenerator, horizonY, 170, 40, mixColors(PALETTE.night, PALETTE.red, 0.4), '#ffb070');
+    markup += placeMotif('warships', farStyle, randomGenerator, 610, horizonY + 14, 1.25, true);
+    // the near shore: a silo opening, the watchtower, a few people looking out
+    markup += filledPath('M0 360V312Q140 296 260 302Q380 308 460 330Q520 346 560 360Z', PALETTE.ink);
+    markup += strokedPath('M0 312Q140 296 260 302Q380 308 460 330', mixColors(PALETTE.night, PALETTE.red, 0.6), 0.9);
+    markup += placeMotif('missileSilo', nearStyle, randomGenerator, 150, 306, 0.9, false);
+    markup += filledPath('M960 360V318Q860 300 760 306Q700 310 660 360Z', PALETTE.ink);
+    markup += placeMotif('watchtower', nearStyle, randomGenerator, 850, 316, 1, true);
+    markup += standingFigure(330, 305, 18, PALETTE.ink) + standingFigure(346, 307, 15, PALETTE.ink) + standingFigure(364, 309, 17, PALETTE.ink);
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The Reckoning: the house of a state, lit from inside by a cold white light; a lattice where the flag was;
+// the city beside it with its lights going out; the people small in the square, in front of it.
+function sceneReckoning(prefix, randomGenerator) {
+    const horizonY = 252;
+    const houseX = 480;
+    const ashViolet = mixColors(PALETTE.pale, PALETTE.violet, 0.4);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.ink], [0.55, mixColors(PALETTE.night, PALETTE.violet, 0.2)], [1, mixColors(PALETTE.night, ashViolet, 0.24)]]) +
+        verticalGradient(prefix + 'square', horizonY, 360, [[0, mixColors(PALETTE.night, ashViolet, 0.18)], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'door', houseX, horizonY - 40, 260, [[0, PALETTE.white, 0.55], [0.4, ashViolet, 0.16], [1, ashViolet, 0]]) +
+        verticalGradient(prefix + 'beam', horizonY, 360, [[0, PALETTE.white, 0.32], [1, PALETTE.white, 0.02]]) +
+        wideVignetteDefinition(prefix);
+    const litCityStyle = motifStyle(mixColors(PALETTE.ink, PALETTE.violet, 0.12), mixColors(PALETTE.ink, PALETTE.violet, 0.2), mixColors(PALETTE.night, ashViolet, 0.35), PALETTE.gold);
+    const darkCityStyle = motifStyle(mixColors(PALETTE.ink, PALETTE.violet, 0.12), mixColors(PALETTE.ink, PALETTE.violet, 0.2), mixColors(PALETTE.night, ashViolet, 0.35), mixColors(PALETTE.ink, PALETTE.violet, 0.2));
+    const houseStyle = motifStyle('#04050d', '#0a0a1a', mixColors(PALETTE.night, ashViolet, 0.55), PALETTE.white);
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 70, 0, 960, 160);
+    markup += circle(houseX, horizonY - 40, 260, 'url(#' + prefix + 'door)');
+    markup += placeMotif('towerBlocks', litCityStyle, randomGenerator, 150, horizonY + 1, 1.1, false);
+    markup += placeMotif('towerBlocks', litCityStyle, randomGenerator, 290, horizonY + 1, 0.8, true);
+    markup += placeMotif('towerBlocks', darkCityStyle, randomGenerator, 680, horizonY + 1, 0.85, false);
+    markup += placeMotif('towerBlocks', darkCityStyle, randomGenerator, 830, horizonY + 1, 1.15, true);
+    // the white light between the columns, then the house in front of it
+    markup += rect(houseX - 100, horizonY - 110, 200, 92, PALETTE.white, withOpacity(0.88));
+    markup += placeMotif('colonnade', houseStyle, randomGenerator, houseX, horizonY + 1, 1.6, false);
+    markup += placeMotif('neuralLattice', motifStyle('#04050d', '#04050d', ashViolet, PALETTE.white), randomGenerator, houseX, horizonY - 168, 0.8, false);
+    markup += rect(0, horizonY, 960, 108, 'url(#' + prefix + 'square)');
+    markup += line(0, horizonY, 960, horizonY, ashViolet, 0.7, withOpacity(0.5));
+    markup += perspectiveFloor(houseX, horizonY, mixColors(PALETTE.night, ashViolet, 0.3), 0.4);
+    markup += polygon([houseX - 100, horizonY + 1, houseX + 100, horizonY + 1, houseX + 260, 360, houseX - 260, 360], 'url(#' + prefix + 'beam)');
+    // the people in the square: some face the house, some have turned away
+    markup += placeMotif('crowd', motifStyle(PALETTE.ink, '#06070f', ashViolet, PALETTE.white), randomGenerator, houseX - 20, 330, 1.05, false);
+    let shadowPath = '';
+    for (let shadowIndex = 0; shadowIndex < 12; shadowIndex += 1) {
+        const footX = houseX - 120 + shadowIndex * 22;
+        shadowPath += 'M' + numbers(footX, 331) + 'L' + numbers(footX + (footX - houseX) * 0.5, 356);
+    }
+    markup += strokedPath(shadowPath, PALETTE.ink, 3, withOpacity(0.6));
+    markup += standingFigure(200, 300, 16, PALETTE.ink) + standingFigure(214, 302, 12, PALETTE.ink) + standingFigure(780, 304, 17, PALETTE.ink);
+    // ash in the air
+    const ashPositions = [];
+    for (let ashIndex = 0; ashIndex < 70; ashIndex += 1) {
+        ashPositions.push(randomBetween(randomGenerator, 0, 960), randomBetween(randomGenerator, 0, 340));
+    }
+    markup += dotField(ashPositions, ashViolet, 1.6, withOpacity(0.35));
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
+// The Last Years: a red sun half gone into the water, a great hourglass almost run through, people on the causeway.
+function sceneLastYears(prefix, randomGenerator) {
+    const horizonY = 248;
+    const sunX = 640;
+    const sunColor = mixColors(PALETTE.red, PALETTE.orange, 0.4);
+    const lowColor = mixColors(PALETTE.night, PALETTE.orange, 0.42);
+    const defs = verticalGradient(prefix + 'sky', 0, horizonY, [[0, PALETTE.ink], [0.6, mixColors(PALETTE.night, PALETTE.red, 0.2)], [1, lowColor]]) +
+        verticalGradient(prefix + 'ground', horizonY, 360, [[0, mixColors(PALETTE.night, PALETTE.red, 0.24)], [0.5, PALETTE.navy], [1, PALETTE.ink]]) +
+        radialGradient(prefix + 'halo', sunX, horizonY, 230, [[0, sunColor, 0.45], [1, sunColor, 0]]) +
+        wideVignetteDefinition(prefix);
+    const farStyle = motifStyle(mixColors(lowColor, PALETTE.night, 0.65), mixColors(lowColor, PALETTE.night, 0.5), mixColors(lowColor, PALETTE.pale, 0.2), '#ffd9a8');
+    const glassStyle = motifStyle('#05060c', mixColors(PALETTE.navy, PALETTE.red, 0.16), mixColors(PALETTE.night, '#ffd9a8', 0.55), '#ffd9a8');
+    let markup = rect(0, 0, 960, 360, 'url(#' + prefix + 'sky)');
+    markup += starDots(randomGenerator, 90, 0, 960, 140);
+    markup += circle(sunX, horizonY, 230, 'url(#' + prefix + 'halo)');
+    markup += filledPath('M' + numbers(sunX - 70, horizonY) + 'A70 70 0 0 1 ' + numbers(sunX + 70, horizonY) + 'Z', sunColor);
+    let bandY = horizonY - 34;
+    let bandThickness = 1.4;
+    while (bandY < horizonY) {
+        markup += rect(sunX - 72, bandY, 144, bandThickness, mixColors(lowColor, PALETTE.night, 0.4));
+        bandY += bandThickness + 7;
+        bandThickness += 1.4;
+    }
+    markup += placeMotif('colonnade', farStyle, randomGenerator, 110, horizonY + 1, 0.7, false);
+    markup += placeMotif('broadcastMast', farStyle, randomGenerator, 880, horizonY + 1, 0.8, false);
+    markup += rect(0, horizonY, 960, 112, 'url(#' + prefix + 'ground)');
+    markup += line(0, horizonY, 960, horizonY, '#ffd9a8', 0.8, withOpacity(0.4));
+    markup += waterLines(randomGenerator, horizonY, sunX, 70, mixColors(PALETTE.night, PALETTE.red, 0.4), sunColor);
+    markup += filledPath('M0 360V326Q200 308 380 314Q520 318 600 314Q760 318 960 334V360Z', PALETTE.ink);
+    markup += strokedPath('M0 326Q200 308 380 314Q520 318 600 314Q760 318 960 334', mixColors(PALETTE.night, '#ffd9a8', 0.45), 0.9);
+    // the glass is almost run through: a generator that always answers low keeps the upper bulb nearly empty
+    markup += placeMotif('hourglass', glassStyle, function almostEmpty() { return 0.02; }, 330, 318, 2.1, false);
+    const watcherPositions = [470, 492, 540, 556, 610, 700];
+    for (let watcherIndex = 0; watcherIndex < watcherPositions.length; watcherIndex += 1) {
+        markup += standingFigure(watcherPositions[watcherIndex], 316, watcherIndex === 3 ? 13 : randomBetween(randomGenerator, 20, 25), PALETTE.ink);
+    }
+    return wrapWideScene(defs, markup + wideVignette(prefix));
+}
+
 const ENDING_SCENES = {
     victory: sceneVictory,
     defeat: sceneDefeat,
@@ -2687,13 +3032,50 @@ const ENDING_SCENES = {
     butlerian_accord: sceneButlerianAccord,
     great_collapse: sceneGreatCollapse,
     corporate_dominion: sceneCorporateDominion,
-    panopticon_peace: scenePanopticonPeace
+    panopticon_peace: scenePanopticonPeace,
+    threshold: sceneThreshold,
+    garden: sceneGarden,
+    silence: sceneSilence,
+    displacement: sceneDisplacement,
+    breach: sceneBreach,
+    reckoning: sceneReckoning,
+    last_years: sceneLastYears
 };
 
 export function endingArtSvg(endingKey) {
     const knownKey = Object.prototype.hasOwnProperty.call(ENDING_SCENES, endingKey) ? endingKey : 'time';
     const seed = hashString('ending|' + knownKey);
     return ENDING_SCENES[knownKey]('en' + seed.toString(36), createRandomGenerator(seed));
+}
+
+// The nine finales of the world, each with a picture of its own.
+const SCENE_KEY_BY_FINALE = {
+    last_day: 'silicon_ascendancy',
+    garden: 'garden',
+    silence: 'silence',
+    ruin: 'great_collapse',
+    accord: 'butlerian_accord',
+    company_world: 'corporate_dominion',
+    glass_world: 'panopticon_peace',
+    free_world: 'victory',
+    divided_world: 'time'
+};
+
+// The five moments that stop the game, each with a picture no other moment uses.
+const SCENE_KEY_BY_MOMENT = {
+    displacement: 'displacement',
+    breach: 'breach',
+    threshold: 'threshold',
+    reckoning: 'reckoning',
+    last_years: 'last_years'
+};
+
+export function finaleArtSvg(finaleId) {
+    return endingArtSvg(SCENE_KEY_BY_FINALE[finaleId] || 'time');
+}
+
+export function momentArtSvg(momentId) {
+    return endingArtSvg(SCENE_KEY_BY_MOMENT[momentId] || 'threshold');
 }
 
 export function titleArtSvg() {
