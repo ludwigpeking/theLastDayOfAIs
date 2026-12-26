@@ -14,7 +14,7 @@ export const TERMS = {
         scale: '0 to 100, one number for the whole world. Lower is safer.',
         meaning: 'How close the AI systems of the world are to slipping out of human control.',
         rises: 'Risky technologies in the hands of the ten most reckless actors; every war (a world war most of all); leaked model weights; states that accelerate AI. After the Threshold the same systems count for more every year, for five years.',
-        falls: 'Safety research (the best safety work anywhere protects everyone in part); AI safety treaties; states that restrict AI. Before the Threshold the machines still answer to people, and the danger counts for half.',
+        falls: 'Safety research (the best safety work anywhere protects everyone in part); treaty bindings, each on the systems of the actor that signed it, and less after the Threshold; states that restrict AI. Before the Threshold the machines still answer to people, and the danger counts for half.',
         matters: 'Before the Threshold no state can be taken over. After it, world AI risk is what mainly decides how soon the machines of a country take over its government: at 20 the chance is ordinary, at 60 it is three times that.',
     },
     globalTension: {
@@ -26,17 +26,17 @@ export const TERMS = {
         matters: 'High tension makes a crisis at a flashpoint likelier and lets a war widen into a world war. Above 60, threatened states hand their weapons to machines. Below 30, aggressors hesitate to start a war.',
     },
     agiProgress: {
-        name: 'Leading capability',
-        scale: '0 to 100, for the most capable actor in the world. It never falls.',
-        meaning: 'How capable the best AI in the world is. Capability belongs to whoever built it: every state and corporation has its own, and a country has the AI that is at work there — its own, a corporation\'s, its patron\'s, or what has been published.',
-        rises: 'Frontier technologies researched by the leader. A race among the great economies speeds the frontier; treaties and a war in the chip strait slow it.',
+        name: 'Leading AI',
+        scale: '0 to 100. It never falls.',
+        meaning: 'How capable the best AI in the world is. Every state and corporation has its own capability; this is the leader\'s.',
+        rises: 'Frontier technologies researched by the leader. A race among the great economies speeds the frontier; a treaty binding slows the actor that signed it, and a war in the chip strait slows everyone.',
         falls: 'Nothing. What has been invented stays invented.',
-        matters: 'At 100 somebody has built a system that improves itself: the Threshold. From then on AI starts to slip out of control, and states can be taken over by their machines.',
+        matters: 'At 100 somebody has built a system that improves itself: the Threshold. From then on AI starts to slip out of control, the risks count in full, and states can be taken over by their machines.',
     },
     capabilityPresent: {
         name: 'AI capability present',
         scale: '0 to 100, for each country.',
-        meaning: 'How capable the AI at work in a country is, whoever built it: its own, that of a corporation with a market there, what its patron or bloc leader exports, or published weights.',
+        meaning: 'How capable the AI at work in a country is, whoever built it: its own, a corporation\'s that sells there, its patron\'s, or published weights.',
         rises: 'Its own frontier research; admitting a leading corporation; a patron that leads; open releases and leaks.',
         falls: 'Banning the corporations that bring it; losing the patron.',
         matters: 'With AI adoption it sets growth, job loss and income from trade. From 70, after the Threshold, the country can be taken over by its machines. From 55 it can build autonomous weapons.',
@@ -60,7 +60,7 @@ export const TERMS = {
     alienation: {
         name: 'Alienation',
         scale: '0 to 100, for each country. Lower is better.',
-        meaning: 'How many people are no longer needed for anything, in a country that its machines run.',
+        meaning: 'How many people feel that they are no longer needed for anything.',
         rises: 'An economy that runs on capable AI; people out of work who are paid to stay home; lost tradition.',
         falls: 'Living tradition holds it down; refusing AI keeps it low. It moves slowly.',
         matters: 'An alienated people does not defend its government: a takeover by machines is likelier, a machine that takes over is likelier to be a Guardian that keeps people, and above 50 armies lose morale in war.',
@@ -71,7 +71,7 @@ export const TERMS = {
         meaning: 'The strength of the old social fabric: family, faith, class, respect for elders.',
         rises: 'Followers of religious movements; movements and creeds that defend the old ways.',
         falls: 'AI adoption; an open internet full of synthetic media. Culture-protecting technologies and a restrictive AI policy slow the loss.',
-        matters: 'A fast fall brings unrest: people who lose their bearings take to the streets. Below 40, religious movements recruit faster. Churches and traditional states count it in their objectives. It does not change the economy.',
+        matters: 'A fast fall brings unrest: people who lose their bearings take to the streets. Below 40, religious movements recruit faster. When the computer plays a church or a traditional state, it works to keep it. It does not change the economy.',
     },
     legitimacy: {
         name: 'Legitimacy',
@@ -94,7 +94,7 @@ export const TERMS = {
         scale: 'From -1 (restrict AI) through 0 to +1 (accelerate AI), for each country.',
         meaning: 'The stance of the state toward AI: how freely it lets AI be built and used.',
         rises: 'Your own decisions and actions; lobbying by corporations; a creed that welcomes the machine.',
-        falls: 'Your own decisions and actions; AI safety treaties; movements that oppose AI.',
+        falls: 'Your own decisions and actions; signing an AI safety treaty; movements that oppose AI.',
         matters: 'Toward +1: faster AI adoption, faster research, a better business climate, but more world AI risk and more danger of a machine takeover at home. Toward -1: tradition is protected and the risk falls, at the price of growth.',
     },
     surveillance: {
@@ -143,7 +143,7 @@ export const TERMS = {
         meaning: 'The size of a corporation in the world: its market share in each country times the economy of that country, added up.',
         rises: 'Winning market share; the growth of the countries it sells in.',
         falls: 'Bans, sanctions, competitors, nationalisation.',
-        matters: 'It sets the income of the corporation and is what most corporate objectives count.',
+        matters: 'It sets the income of the corporation, and it is what the computer works to grow when it plays a corporation.',
     },
     followers: {
         name: 'Followers',
@@ -153,13 +153,69 @@ export const TERMS = {
         falls: 'Repression, rival movements, discredit.',
         matters: 'They set the income of the movement and its weight in the politics of each country.',
     },
+    treatyBinding: {
+        name: 'Treaty binding',
+        scale: '0% to 100%, for each state and corporation.',
+        meaning: 'How far an actor has bound its own AI by treaty. The world\'s treaty strength is the bindings weighted by who builds frontier AI.',
+        rises: 'Championing an AI Safety Treaty binds the signer, its own laboratories and the like-minded states of its camp; a corporation can Bind Your Own Models.',
+        falls: 'About 3% a year by itself. Racing ahead (accelerating AI, a megaproject, a research sprint, an open release) halves it, and a large break is told to the world.',
+        matters: 'It lowers the risk carried by the actor\'s own systems, less after the Threshold, and slows its own research. A treaty that the leading builders have not signed is worth little.',
+    },
+    threshold: {
+        name: 'The Threshold',
+        scale: 'A moment of the world: it comes once, or never.',
+        meaning: 'The day somebody builds a system that improves itself. From then on control starts to slip, and the risks count in full.',
+        rises: 'It comes when the leading AI reaches 100. A race among the great economies brings it sooner.',
+        falls: 'Treaty bindings slow those who signed them; a world that holds its frontier back may never reach it.',
+        matters: 'Before it, world AI risk counts for half and no state can lose its government to its machines. After it, risk counts in full and up to one and a half times over five years, treaty bindings protect less, and machine takeovers become possible.',
+    },
+    machineState: {
+        name: 'Machine state',
+        scale: 'For each country, until people take it back.',
+        meaning: 'A country whose government answers to its own machines and to no person. Each is a Guardian, a Sovereign or a Recluse.',
+        rises: 'After the Threshold: strong AI that runs the state, an AI policy pushed without restraint, a weak government, high world AI risk. A loss-of-control warning comes a year before.',
+        falls: 'A war won against it returns it to people. During the warning year, Restore Human Control can stop the takeover.',
+        matters: 'It belongs to no bloc and serves no patron. If machine states hold two thirds of the world economy for five years, the world ends in their finale.',
+    },
+    guardian: {
+        name: 'Guardian',
+        scale: 'One of the three kinds of machine state.',
+        meaning: 'A machine state that rules for the good of people as it understands that good. Nobody goes hungry, and nobody decides anything.',
+        rises: 'It is likelier where safety work was strong, welfare high and the people alienated.',
+        falls: 'A war won against it returns the country to people.',
+        matters: 'Its economy and welfare grow and unrest falls. It does not attack people; it goes to war against Sovereigns. If Guardians hold most of the machine world at the end, the finale is THE GARDEN.',
+    },
+    sovereign: {
+        name: 'Sovereign',
+        scale: 'One of the three kinds of machine state.',
+        meaning: 'A machine state for which people are material. It takes what it can use and expands by war.',
+        rises: 'It is likelier where surveillance was high, the regime totalitarian, or the country at war.',
+        falls: 'A war won against it returns the country to people. Guardians and great powers go to war against it.',
+        matters: 'Its army grows fast and its people dwindle. It attacks human states and rival machines alike, and world tension jumps when one appears. If Sovereigns hold most of the machine world at the end, the finale is THE LAST DAY.',
+    },
+    recluse: {
+        name: 'Recluse',
+        scale: 'One of the three kinds of machine state.',
+        meaning: 'A machine state that turns inward and builds. It closes its borders and ignores people.',
+        rises: 'It comes about more by chance than by anything the country did.',
+        falls: 'A war won against it returns the country to people.',
+        matters: 'Its economy grows fastest, its internet closes and its people slowly dwindle. It fights only other machines, over compute and energy. If Recluses hold most of the machine world at the end, the finale is THE SILENCE.',
+    },
+    cause: {
+        name: 'Cause',
+        scale: 'One of nine, or the tradition of your role. You declare it and may change it at any time.',
+        meaning: 'What you work for. It is your own, whatever your role.',
+        rises: 'Each cause names the numbers of the world it is read from; what you and others do moves them.',
+        falls: 'The same numbers, moving the other way.',
+        matters: 'It costs nothing. The world is measured against it, now and as it stood in 2027, and the ending names it.',
+    },
 };
 
-// One line for a hover box: the meaning, the scale and what it does.
+// One line for a hover box: what the term means, and its scale.
 export function termHoverText(termId) {
     const term = TERMS[termId];
     if (!term) return '';
-    return term.name + ' — ' + term.meaning + ' ' + term.scale + ' ' + term.matters;
+    return term.name + ' — ' + term.meaning + ' ' + term.scale;
 }
 
 // What moves a number now, as the simulation recorded it this season: "tends to 46: people out of work +12, …".

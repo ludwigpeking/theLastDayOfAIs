@@ -36,66 +36,77 @@ function causeNumbersOf(world) {
 }
 
 // measure: [number name, label, 'higher' | 'lower' (which way is good for the cause), how the number is written]
+// warningText: told to the player once, when the world turns against the cause.
 export const CAUSES = [
     {
         id: 'human_hands', name: 'Human hands',
         text: 'Whatever else happens, people keep the switch. Machines stay tools: none governs a country, and the risk they carry is brought down.',
-        measures: [['machineShare', 'World economy under machine rule', 'lower', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText], ['treatyLevel', 'Strength of the AI treaties', 'higher', percentText]],
+        measures: [['machineShare', 'World economy under machine rule', 'lower', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.machineShare < 0.1; },
+        warningText: 'A state has passed to its machines, and part of the world\'s economy now answers to nobody. This is what you said you would prevent.',
     },
     {
         id: 'free_world', name: 'A free world',
         text: 'Most people live under governments they can remove. You work for that, in your own country or in others.',
         measures: [['freePopulationShare', 'People under governments they can remove', 'higher', percentText], ['autocracyPopulationShare', 'People under governments they cannot remove', 'lower', percentText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.freePopulationShare >= 0.6 && numbers.machineShare < 0.2; },
+        warningText: 'Fewer of the world\'s people can remove their governments than when you began. The free world is shrinking while you watch.',
     },
     {
         id: 'restraint', name: 'Stop at the threshold',
         text: 'The machine that improves itself should not be built, or should be put away. A slower world, and a human one.',
-        measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'Strength of the AI treaties', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
+        measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.hasAccord && numbers.meanAiPolicy <= -0.15; },
+        warningText: 'The world pushes its machines harder than when you began, and the treaties bind less of what it builds. The threshold is coming closer, not going away.',
     },
     {
         id: 'abundance', name: 'The machine age, for everyone',
         text: 'Build it, and share what it makes. The machines do the work; nobody is thrown away by them.',
         measures: [['aiAdoption', 'Work done by AI, mean of the world', 'higher', percentText], ['unemployment', 'Unemployment, mean of the world', 'lower', percentText], ['alienation', 'Alienation, mean of the world', 'lower', wholeText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.aiAdoption >= 0.5 && numbers.unemployment <= 0.08 && numbers.machineShare < 0.2; },
+        warningText: 'The machines take work faster than anyone shares what they make. You wanted the machines without the idle, and the world is getting the idle.',
     },
     {
         id: 'old_ways', name: 'Keep the old ways',
         text: 'Family, faith, craft and place outlast the machines. People still know what they are for.',
         measures: [['tradition', 'Tradition, mean of the world', 'higher', wholeText], ['alienation', 'Alienation, mean of the world', 'lower', wholeText]],
         holds: function (numbers, startNumbers) { return !numbers.isRuined && numbers.tradition >= 0.9 * startNumbers.tradition && numbers.machineShare < 0.2; },
+        warningText: 'The old ways are thinning faster than they are kept. In more places every year, people no longer know what they are for.',
     },
     {
         id: 'peace', name: 'No great war',
         text: 'The powers argue about their machines without burning the world. No world war, no nuclear strike.',
         measures: [['tension', 'World tension', 'lower', wholeText], ['worldWars', 'World wars', 'lower', wholeText], ['nuclearStrikes', 'Nuclear strikes', 'lower', wholeText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.worldWars === 0 && numbers.nuclearStrikes === 0; },
+        warningText: 'The world is closer to a great war than when you began. The powers are counting their missiles again.',
     },
     {
         id: 'order', name: 'Order',
         text: 'A world that is watched is a world that holds together. Governments that see everything and are not removed.',
         measures: [['autocracyPopulationShare', 'People under governments they cannot remove', 'higher', percentText], ['autocracySurveillance', 'Surveillance in those states', 'higher', wholeText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.autocracyPopulationShare >= 0.6 && numbers.machineShare < 0.2; },
+        warningText: 'The governments that watch and cannot be removed rule fewer people than when you began. The order you wanted is coming apart.',
     },
     {
         id: 'company_world', name: 'The company world',
         text: 'States are slow; companies build. The world is run by those who own the machines.',
         measures: [['corporateHold', 'World economy under governments held by corporations', 'higher', percentText], ['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'higher', policyText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.corporateHold >= 0.3; },
+        warningText: 'Governments are slipping out of the companies\' hands, and the states are taking back what they sold.',
     },
     {
         id: 'succession', name: 'Hand it over',
         text: 'People have governed badly. Let machines that care for them do it instead.',
         measures: [['guardianShare', 'World economy under machines that care for people', 'higher', percentText], ['machineShare', 'World economy under machine rule', 'higher', percentText]],
         holds: function (numbers) { return !numbers.isRuined && numbers.guardianShare >= 0.3 && numbers.guardianShare >= numbers.machineShare / 2; },
+        warningText: 'The machines that care for people are losing ground, to people or to machines that do not care. This is not the handing-over you wanted.',
     },
     {
         id: 'own_side', name: 'The tradition of your role',
-        text: 'What a player of your role is expected to want. The computer follows it when it plays this role.',
+        text: 'What the computer works for when it plays your role.',
         measures: [],
         holds: function () { return false; },
+        warningText: 'Your role is further from what it has always worked for than when you began.',
     },
 ];
 export const CAUSE_BY_ID = {};

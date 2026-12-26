@@ -457,7 +457,7 @@ const NONSTATE_OBJECTIVES = {
                     progress: peaceHolds ? 1 : 0.6 * clamp(quietYears / 3, 0, 1) + 0.3 * clamp(1 - (world.wars.length - 1) / 3, 0, 1), met: peaceHolds,
                     status: (world.worldWar ? 'a world war is being fought' : quietYears.toFixed(1) + ' quiet year(s)') + ', ' + world.wars.length + ' war(s) raging',
                 },
-                fallingCondition('calm', 'Global tension at or below 40', tension, 60, 40, 'tension ' + Math.round(tension)),
+                fallingCondition('calm', 'World tension at or below 40', tension, 60, 40, 'tension ' + Math.round(tension)),
                 risingCondition('sangha', 'Seven percent of humanity on the path', share, baseline.followerShares.buddhist, 0.07, percentText(share, 1)),
             ];
         },
@@ -501,7 +501,7 @@ const NONSTATE_OBJECTIVES = {
     green: {
         title: 'THE GREAT PAUSE',
         summary: 'Humanity stops the machine in time: AI is restricted worldwide and the risk recedes.',
-        hint: 'Your movement grows with every layoff. Protests and lobbying pull AI policy down; sabotage slows adoption but brings bans. If the world signs the Butlerian Accord, you have won outright.',
+        hint: 'Your movement grows with every layoff. Protests and lobbying pull AI policy down; sabotage slows adoption but brings bans. If the world signs the Butlerian Accord, your cause is written into law.',
         conditions: function (world) {
             const baseline = world.victoryBaseline;
             const aiPolicy = gdpWeightedMeanOf(world, 'aiPolicy');

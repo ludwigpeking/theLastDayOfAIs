@@ -283,7 +283,7 @@ export const DOCTRINES = [
             { id: 'imitators', label: 'Three anarcho-liberal states', measure: function (world) {
                 return ratioProgress(listCountries(world).filter(function (country) { return country.regime === 'alib'; }).length, 3);
             } },
-            { id: 'calm', label: 'Global tension 25 or less', measure: function (world) { return clamp((60 - world.globals.globalTension) / 35, 0, 1); } },
+            { id: 'calm', label: 'World tension 25 or less', measure: function (world) { return clamp((60 - world.globals.globalTension) / 35, 0, 1); } },
         ],
     },
     // ── Corporation ──

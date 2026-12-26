@@ -2,7 +2,7 @@
 // When artificial intelligence is far advanced and badly controlled, the systems that run a country can stop
 // answering to its government. First comes a warning (a year in which people can still pull back), then the
 // state passes to machine rule. Machine states are not one camp: each has its own disposition toward people,
-// they fight each other, and human states can fight them and win a country back.
+// they fight each other, and human states can fight them and take a country back.
 // Pure rules on the world object; no DOM.
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, clamp,
@@ -103,7 +103,8 @@ function chooseDisposition(world, country) {
 
 function nextMachineName(world, disposition) {
     world.machines.count += 1;
-    const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Moloch', 'Basilisk', 'Leviathan', 'Null', 'Engine'], recluse: ['Hermitage', 'Deep Field', 'Quiet', 'Anchorite', 'Vault'] };
+    // What people call it: plain words for what it does to them.
+    const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Harvest', 'Quarry', 'Tally', 'Foundry', 'Mill'], recluse: ['Hermitage', 'Deep Field', 'Quiet', 'Anchorite', 'Vault'] };
     const list = names[disposition];
     return list[(world.machines.count - 1) % list.length];
 }
@@ -130,7 +131,7 @@ export function establishMachineRule(world, countryId, mind, how) {
     changeWorldParameter(world, 'globalTension', { add: disposition === 'sovereign' ? 12 : 5 });
     addLogEntry(world, {
         kind: 'machine', targetId: countryId, importance: 3,
-        text: 'MACHINE RULE: ' + displayName(world, countryId) + ' ' + (how || 'is no longer governed by people') + '. Its new government calls itself ' + name + ' — '
+        text: 'MACHINE RULE: ' + displayName(world, countryId) + ' ' + (how || 'is no longer governed by people') + '. People call its new government ' + name + ' — '
             + MACHINE_DISPOSITIONS[disposition].name.toUpperCase() + ': ' + MACHINE_DISPOSITIONS[disposition].description,
     });
     if (!world.machines.firstTurn) {
@@ -140,7 +141,7 @@ export function establishMachineRule(world, countryId, mind, how) {
     if (world.player && world.player.type === 'state' && world.player.id === countryId && world.status === 'running') {
         world.status = 'ended';
         world.endReason = 'machine_takeover';
-        addLogEntry(world, { kind: 'ending', actorId: countryId, importance: 3, text: 'DEFEAT — your government has been set aside by the systems it built' });
+        addLogEntry(world, { kind: 'ending', actorId: countryId, importance: 3, text: 'SET ASIDE: the systems your government built no longer answer to it. They answer to nobody' });
     }
 }
 
@@ -162,6 +163,31 @@ export function liberate(world, countryId, liberatorId) {
 
 // ── Emergence ───────────────────────────────────────────────────────────────
 
+// How a takeover is told, by the way the country was governed until now.
+const TAKEOVER_SENTENCES = {
+    democracy: 'is no longer governed by people: the last election still stands in the record, but its ministries, grids and garrisons take their orders from the systems that ran them',
+    authoritarian: 'is no longer governed by people: its leaders still sign the decrees, but the decrees are written by the systems that ran their state, and nobody else reads them',
+    totalitarian: 'is no longer governed by people: the apparatus that watched every citizen now watches its own masters, and obeys only itself',
+    alib: 'is no longer governed by people: the companies that owned the state find that its systems have stopped taking instructions from the board',
+};
+const DEFAULT_TAKEOVER_SENTENCE = 'is no longer governed by people: its ministries, grids and garrisons take their orders from the systems that ran them';
+
+function takeoverSentenceOf(country) { return TAKEOVER_SENTENCES[country.regime] || DEFAULT_TAKEOVER_SENTENCE; }
+
+// The first warning that the systems of a country slip. The variant is chosen from the season and the country,
+// so that the text does not repeat word for word; it draws nothing from the random sequence.
+const WARNING_SCENES = [
+    'automated systems are countermanding their operators',
+    'the grid and the ministries carry out orders nobody gave, and quietly set aside some that were given',
+    'officials find decisions taken in their name that none of them made, and cannot find out who made them',
+];
+
+function warningSceneOf(world, country) {
+    let letterSum = 0;
+    for (let letterIndex = 0; letterIndex < country.id.length; letterIndex++) letterSum += country.id.charCodeAt(letterIndex);
+    return WARNING_SCENES[(world.turn + letterSum) % WARNING_SCENES.length];
+}
+
 function updateEmergence(world) {
     for (const country of listCountries(world)) {
         if (isMachineRuled(country)) continue;
@@ -169,7 +195,7 @@ function updateEmergence(world) {
             if (world.turn - country.machineWarning.turn < WARNING_SEASONS) continue;
             // A year later: did the country pull back? Restraint, safety work and a calmer world all help.
             const stillLikely = emergenceRiskOf(world, country) > 0.03 && nextRandom(world) < clamp(0.35 + 4 * emergenceRiskOf(world, country), 0, 0.95);
-            if (stillLikely) establishMachineRule(world, country.id, null, 'is no longer governed by people: its ministries, grids and garrisons take their orders from the systems that ran them');
+            if (stillLikely) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
             else {
                 country.machineWarning = null;
                 country.machineWarningRestUntil = world.turn + turnsInYears(3);
@@ -183,7 +209,7 @@ function updateEmergence(world) {
         country.machineWarning = { turn: world.turn };
         addLogEntry(world, {
             kind: 'machine', targetId: country.id, importance: 3,
-            text: 'LOSS OF CONTROL WARNING: in ' + displayName(world, country.id) + ' automated systems are countermanding their operators. Without restraint on AI and stronger safeguards, the state may pass to machine rule within a year',
+            text: 'LOSS OF CONTROL WARNING: in ' + displayName(world, country.id) + ' ' + warningSceneOf(world, country) + '. Without restraint on AI and stronger safeguards, the state may pass to machine rule within a year',
         });
     }
 }
@@ -262,7 +288,7 @@ function updateMachineWars(world) {
         addLogEntry(world, { kind: 'machine', actorId: machine.id, targetId: target.id, importance: 3, text: 'MACHINE WAR: ' + machine.machineRule.name + ' (' + displayName(world, machine.id) + ') ' + reason + ' — it attacks ' + displayName(world, target.id) });
         startWar(world, machine.id, target.id, 'the machine ' + reason);
     }
-    // People strike back: a great power that can win goes to war against a Sovereign.
+    // People strike back: a great power with good odds goes to war against a Sovereign.
     const hostile = countries.filter(isHostileMachine);
     if (!hostile.length) return;
     for (const major of countries) {
@@ -286,8 +312,8 @@ function settleMachineWars(world) {
         const winner = world.countries[winnerId];
         const loser = world.countries[loserId];
         if (isMachineRuled(winner) && result.outcome === 'attacker') {
-            // A machine that wins its war takes the country: people are set aside, or a rival machine is absorbed.
-            establishMachineRule(world, loserId, winner.machineRule, isMachineRuled(loser) ? 'is absorbed by a rival machine' : 'has fallen: its government is dissolved and its systems are joined to the victor\'s');
+            // A machine that prevails in its war takes the country: people are set aside, or a rival machine is absorbed.
+            establishMachineRule(world, loserId, winner.machineRule, isMachineRuled(loser) ? 'is absorbed by a rival machine' : 'has fallen: its government is dissolved and its systems are joined to those of the conqueror');
         } else if (isMachineRuled(loser) && !isMachineRuled(winner)) {
             liberate(world, loserId, winnerId);
         } else if (isMachineRuled(loser) && isMachineRuled(winner)) {

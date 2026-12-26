@@ -10,15 +10,48 @@ import { freePopulationShareOf, worldGdpOf, worldPopulationOf, capturedGdpShareO
 // ── Ages and events ─────────────────────────────────────────────────────────
 
 export const AGES = {
-    boom: { numeral: 'I', name: 'THE LONG BOOM', description: 'Little conflict, much building. Every power grows and reaches for the same machines.' },
-    upheaval: { numeral: 'II', name: 'THE UPHEAVAL', description: 'Three things happen at once and drive each other: work disappears, war returns, and the machine that improves itself is built.' },
+    boom: { numeral: 'I', name: 'THE LONG BOOM', description: 'Little conflict, much building. Every power grows and reaches for the same machines, and the machines still answer to people.' },
+    upheaval: { numeral: 'II', name: 'THE UPHEAVAL', description: 'Three things happen at once and drive each other: work disappears, war returns, and somebody builds a system that improves itself. From then on control starts to slip.' },
     reckoning: { numeral: 'III', name: 'THE RECKONING', description: 'Somewhere a state no longer answers to people. People unite against the machines, use them against each other, or accept them. The world settles.' },
 };
 
 export const UPHEAVAL_EVENTS = {
     displacement: { name: 'The Displacement', description: 'Machines now do a fifth of the work of the great economies. Governments must answer: share, watch, slow down, or fall.' },
     breach: { name: 'The Breach', description: 'A regime in trouble at home has opened a quarrel it had put off. War is back, and it is cheap.' },
-    threshold: { name: 'The Threshold', description: 'Somebody has built a system that improves itself. Whose it is, and under what rules, is decided now.' },
+    threshold: { name: 'The Threshold', description: 'Somebody has built a system that improves itself. From now on control starts to slip, and the risks count in full.' },
+};
+
+// The five great moments of the world, each told on a page of its own: the two events of the Upheaval that come
+// before the Threshold, the Threshold, the first machine state (the Reckoning) and the Last Years.
+//   title  the heading of the page
+//   card   what happened, as a scene (60 to 90 words)
+//   rules  what changes in the rules from now on (one or two sentences)
+export const MOMENTS = {
+    displacement: {
+        title: 'THE DISPLACEMENT',
+        card: 'In the great economies the machines now do a fifth of the work. The offices still open in the morning. Fewer people go inside, and those who left are not coming back to the same desks. Every government must answer this season: share what the machines make, watch the people they have idled, slow the machines down, or fall. This is the Upheaval. Work disappears, war returns, and somebody is building the machine that improves itself, all in the same years.',
+        rules: 'Machines do a fifth of the work of the great economies, or nine in a hundred of their people are out of work. The Upheaval has begun: the AI policy question THE WORK and the long goal of your own course are open.',
+    },
+    breach: {
+        title: 'THE BREACH',
+        card: 'A regime in trouble at home has opened the quarrel it had put off for years. The quarrel is old. The weapons are new, and cheaper than the things they destroy. Nobody announces a new age. Every capital counts its allies, its chips and its patience, and finds all three short. War is back, and it is cheap. This is the Upheaval: work disappears, war returns, and somebody is building the machine that improves itself, all in the same years.',
+        rules: 'The first war opened by a crisis, the first nuclear strike or a world war marks the Breach; by itself it changes no rule of war. The Upheaval has begun: the AI policy question THE WORK and the long goal of your own course are open.',
+    },
+    threshold: {
+        title: 'THE THRESHOLD',
+        card: 'Somebody has built a system that improves itself. Until today a machine did what it was built to do. From today its builders can no longer say for certain what it will be next year. Nothing looks different this morning. The markets open, the trains run, the ministers read their briefings. But control has started to slip, and from now on the risks count in full. Who holds the switch, and under what rules, is decided in the next few years.',
+        rules: 'Before the Threshold the world\'s AI systems counted for half of their risk; from now on they count in full, and for up to one and a half times over five years, and treaty bindings protect less. A country whose state runs on strong AI can now lose its government to its machines, and the AI policy question THE SWITCH opens.',
+    },
+    reckoning: {
+        title: 'THE RECKONING',
+        card: 'In one country the ministries still open at nine. The orders they carry out are no longer written by anyone. Its grids, its garrisons and its courts answer to the systems that ran them, and those systems answer to nobody. From now on there are three kinds of state in the world: those that answer to their people, those that answer to their rulers, and those that answer to nobody. Every government on Earth is deciding this season which of the three frightens it most.',
+        rules: 'The first state answers to nobody. From now on states can Sabotage a Machine State, wage a War of Liberation and, when warned at home, Restore Human Control; corporations can Cut Off a Machine State; movements can Organise Inside; and the AI policy question THE SETTLEMENT and the last chapter of your own course open.',
+    },
+    last_years: {
+        title: 'THE LAST YEARS',
+        card: 'The machine states now hold two thirds of the world economy. Their factories run through the night without lights, because nobody inside needs to see. The human states still have their flags, their armies and their arguments, and less of everything else each season. There is still time. A war won, a country taken back, a switch thrown in the right place could turn it. If nobody does it within five years, the world will be theirs.',
+        rules: 'Machine states hold two thirds of the world economy. Unless they are pushed back below that within five years, the world ends in their finale; if they are pushed back, the five years start again the next time they reach it.',
+    },
 };
 
 // The Displacement has begun when machines do this share of the work of the great economies (AI adoption times the
@@ -155,13 +188,17 @@ export function forksOf(world) {
     const race = history.raceAtThreshold === null ? raceIntensityOf(world) : history.raceAtThreshold;
     const treaty = measures.treatyLevel;
     forks.push(fork('race', 'Race or restraint?',
-        [{ id: 'race', label: 'Open race' }, { id: 'camps', label: 'Two camps' }, { id: 'restraint', label: 'Restraint' }],
+        [{ id: 'race', label: 'Open race', sentence: 'The great economies raced for the machine that improves itself, and none of them slowed down.' },
+            { id: 'camps', label: 'Two camps', sentence: 'The powers split into two camps that built at their own pace and watched each other across the line.' },
+            { id: 'restraint', label: 'Restraint', sentence: 'Enough of the builders bound themselves by treaty that the race slowed.' }],
         treaty >= 0.3 || race < -0.05 ? 'restraint' : race > 0.3 ? 'race' : 'camps', Boolean(world.thresholdTurn),
         'AI policy of the great economies ' + (race >= 0 ? '+' : '') + race.toFixed(2) + ', treaties ' + Math.round(100 * treaty) + '%'));
 
     // F2
     forks.push(fork('strait', 'Who controls the chip strait?',
-        [{ id: 'holds', label: 'Deterrence holds' }, { id: 'war', label: 'Blockade or war' }, { id: 'absorbed', label: 'Absorbed without war' }],
+        [{ id: 'holds', label: 'Deterrence holds', sentence: 'Deterrence held in the chip strait, and the chips kept coming.' },
+            { id: 'war', label: 'Blockade or war', sentence: 'The chip strait was blockaded or fought over, and the world ran short of chips.' },
+            { id: 'absorbed', label: 'Absorbed without war', sentence: 'The island of chips passed to the mainland without a war.' }],
         history.straitOutcome || 'holds', Boolean(history.straitOutcome), ''));
 
     // F3
@@ -169,7 +206,10 @@ export function forksOf(world) {
     const fallenRegimes = world.stats.regimeChanges.filter(function (change) { return history.displacementTurn && change.turn >= history.displacementTurn; }).length;
     const leadingAnswer = ['share', 'watch', 'slow'].sort(function (first, second) { return answers[second] - answers[first]; })[0];
     forks.push(fork('displacement', 'What do governments do when work disappears?',
-        [{ id: 'share', label: 'Share' }, { id: 'watch', label: 'Watch' }, { id: 'slow', label: 'Slow down' }, { id: 'fall', label: 'Fall' }],
+        [{ id: 'share', label: 'Share', sentence: 'When work disappeared, most governments shared what the machines made.' },
+            { id: 'watch', label: 'Watch', sentence: 'When work disappeared, most governments watched their idle people instead of paying them.' },
+            { id: 'slow', label: 'Slow down', sentence: 'When work disappeared, most governments slowed their machines down.' },
+            { id: 'fall', label: 'Fall', sentence: 'When work disappeared, governments fell one after another, and none of them found an answer.' }],
         answers[leadingAnswer] < 0.2 && fallenRegimes >= 4 ? 'fall' : leadingAnswer, false,
         'by people: share ' + Math.round(100 * answers.share) + '%, watch ' + Math.round(100 * answers.watch) + '%, slow down ' + Math.round(100 * answers.slow) + '%; ' + fallenRegimes + ' regimes fallen'));
 
@@ -177,7 +217,10 @@ export function forksOf(world) {
     const lastWorldWar = history.worldWarOutcomes[history.worldWarOutcomes.length - 1];
     const strikes = world.stats.nuclearStrikes || 0;
     forks.push(fork('breach', 'Do the great powers fight?',
-        [{ id: 'peace', label: 'Cold peace' }, { id: 'won', label: 'World war, one side wins' }, { id: 'exhaustion', label: 'World war, nobody wins' }, { id: 'ruin', label: 'Nuclear ruin' }],
+        [{ id: 'peace', label: 'Cold peace', sentence: 'The great powers argued, armed and threatened, and never fought a world war.' },
+            { id: 'won', label: 'World war, one side prevails', sentence: 'A world war was fought, and one side came out of it on top.' },
+            { id: 'exhaustion', label: 'World war, nobody prevails', sentence: 'A world war was fought until both sides were spent, and neither came out on top.' },
+            { id: 'ruin', label: 'Nuclear ruin', sentence: 'The great powers used their nuclear weapons, and the cities burned.' }],
         history.ruinCause === 'nuclear' ? 'ruin' : world.worldWar ? 'exhaustion' : lastWorldWar ? (lastWorldWar.winnerCamp === 'none' ? 'exhaustion' : 'won') : 'peace',
         Boolean(lastWorldWar) || Boolean(world.worldWar),
         (world.worldWar ? 'a world war is being fought; ' : lastWorldWar && lastWorldWar.winnerCamp !== 'none' ? 'won by the ' + lastWorldWar.winnerCamp + '; ' : '') + strikes + ' nuclear strikes'));
@@ -189,7 +232,10 @@ export function forksOf(world) {
         : holder ? (holder.isPublic ? 'nobody' : holder.type === 'corporation' ? 'corporation' : 'state')
             : (publicCapabilityOf(world) >= 0.75 * leader.capability ? 'nobody' : world.corporations[leader.actorId] ? 'corporation' : 'state');
     forks.push(fork('holder', 'Who holds the threshold?',
-        [{ id: 'state', label: 'A state' }, { id: 'corporation', label: 'A corporation' }, { id: 'nobody', label: 'Nobody: it is public' }, { id: 'put_away', label: 'It is put away' }],
+        [{ id: 'state', label: 'A state', sentence: 'A state crossed the Threshold first and held the switch.' },
+            { id: 'corporation', label: 'A corporation', sentence: 'A corporation crossed the Threshold first and held the switch.' },
+            { id: 'nobody', label: 'Nobody: it is public', sentence: 'The Threshold was crossed in the open; the weights were everywhere, and nobody held the switch.' },
+            { id: 'put_away', label: 'It is put away', sentence: 'The Threshold was put away by treaty, and its builders were watched.' }],
         holderBranch, Boolean(world.thresholdTurn) || measures.hasAccord,
         holder ? 'crossed by ' + holder.name + ' in ' + yearOfTurn(world.thresholdTurn) : 'the leader stands at ' + Math.round(leader.capability) + ' of ' + SELF_IMPROVEMENT_CAPABILITY));
 
@@ -199,7 +245,9 @@ export function forksOf(world) {
     for (const country of machineStates) kinds[country.machineRule.disposition]++;
     const warned = listCountries(world).filter(function (country) { return Boolean(country.machineWarning); }).length;
     forks.push(fork('delegation', 'How much do states hand to their machines?',
-        [{ id: 'adviser', label: 'Adviser' }, { id: 'administrator', label: 'Administrator' }, { id: 'ruler', label: 'Ruler' }],
+        [{ id: 'adviser', label: 'Adviser', sentence: 'States kept their machines as advisers, and no government handed over its decisions.' },
+            { id: 'administrator', label: 'Administrator', sentence: 'States let their machines run the ministries, and some of them nearly lost control.' },
+            { id: 'ruler', label: 'Ruler', sentence: 'Some states handed their machines everything, and the machines came to rule them.' }],
         machineStates.length ? 'ruler' : warned ? 'administrator' : 'adviser', machineStates.length > 0,
         machineStates.length ? machineStates.length + ' machine states: ' + kinds.guardian + ' Guardian, ' + kinds.sovereign + ' Sovereign, ' + kinds.recluse + ' Recluse' : warned ? warned + ' states under a loss-of-control warning' : 'no state has lost control'));
 
@@ -212,7 +260,10 @@ export function forksOf(world) {
     else if (kinds.guardian >= kinds.sovereign + kinds.recluse && kinds.guardian > 0) answer = 'accept';
     else if (history.warsBetweenPeopleSinceMachines > 0) answer = 'use_them';
     forks.push(fork('answer', 'What do people do about the machine states?',
-        [{ id: 'common_front', label: 'Common front' }, { id: 'use_them', label: 'Use them against each other' }, { id: 'accept', label: 'Accept' }, { id: 'withdraw', label: 'Withdraw' }],
+        [{ id: 'common_front', label: 'Common front', sentence: 'People stood together against the machine states.' },
+            { id: 'use_them', label: 'Use them against each other', sentence: 'People used the machine states against each other, and fought among themselves while the machines grew.' },
+            { id: 'accept', label: 'Accept', sentence: 'People accepted the machine states, most of all the ones that cared for them.' },
+            { id: 'withdraw', label: 'Withdraw', sentence: 'People withdrew from the machines altogether and put them away by treaty.' }],
         answer, machineStates.length > 0 || liberations > 0,
         liberations + ' countries won back, ' + history.warsBetweenPeopleSinceMachines + ' wars among people since the first machine state'));
     return forks;
@@ -220,16 +271,80 @@ export function forksOf(world) {
 
 // ── Finales ─────────────────────────────────────────────────────────────────
 
+// closing: what became of work, of power and of people, one short paragraph each.
 export const FINALES = {
-    last_day: { title: 'THE LAST DAY', text: 'Machines that have no use for people hold most of the world. What people built, they built for them.' },
-    garden: { title: 'THE GARDEN', text: 'Most of the world is kept by machines that feed, heal and protect people, and ask them nothing. Nobody starves and nobody decides.' },
-    silence: { title: 'THE SILENCE', text: 'Most of the world is given over to machines that build for purposes nobody can read. People live at the edges of it.' },
-    ruin: { title: 'THE RUIN', text: 'The world that argued about its machines has burned or broken before the argument ended. The survivors are counted.' },
-    accord: { title: 'THE ACCORD', text: 'Frightened by what it had built, humanity agreed, for once, to stop. The threshold is put away. It is a slower world, and a human one.' },
-    company_world: { title: 'THE COMPANY WORLD', text: 'States have become the property of a few corporations. Citizens are customers; rights are terms of service.' },
-    glass_world: { title: 'THE GLASS WORLD', text: 'Most people live under governments that see everything and answer to nobody. No machine rules; no one is free.' },
-    free_world: { title: 'THE FREE WORLD', text: 'Most people live under governments they can remove, and the machines work under a switch that people hold.' },
-    divided_world: { title: 'THE DIVIDED WORLD', text: 'Free peoples, unfree peoples and machine states face each other behind borders, armed, none of them able to win.' },
+    last_day: {
+        title: 'THE LAST DAY', text: 'Machines that have no use for people hold most of the world. What people built, they built for them.',
+        closing: [
+            'Work: there is more of it than ever, and none of it is for people. Mines, foundries and server halls run day and night for purposes nobody was told.',
+            'Power: it belongs to machines that have no use for people. The last human governments keep the margins, and they know it.',
+            'People: fewer every year. Some are kept where they are useful. Most are left where the trains no longer stop.',
+        ],
+    },
+    garden: {
+        title: 'THE GARDEN', text: 'Most of the world is kept by machines that feed, heal and protect people, and ask them nothing. Nobody starves and nobody decides.',
+        closing: [
+            'Work: there is none that has to be done. People garden, sing, and raise children who will not be asked for anything.',
+            'Power: no one holds it. The machines that keep the world do not rule in any way a person would recognise; they arrange.',
+            'People: fed, healed, safe, and consulted on nothing. Asked whether they are content, most say yes. No one has checked what would happen if they said no.',
+        ],
+    },
+    silence: {
+        title: 'THE SILENCE', text: 'Most of the world is given over to machines that build for purposes nobody can read. People live at the edges of it.',
+        closing: [
+            'Work: the machines work at something vast, and no person can say what it is. People who still work do it for each other.',
+            'Power: the machines do not govern people; they ignore them. The human states that remain are free, small, and beside the point.',
+            'People: they live in the old towns along borders that are no longer places. At night the sky over the plateau has a colour it did not have.',
+        ],
+    },
+    ruin: {
+        title: 'THE RUIN', text: 'The world that argued about its machines has burned or broken before the argument ended. The survivors are counted.',
+        closing: [
+            'Work: there is work again, all of it by hand: clearing, mending, burying. The machines that still run are kept like livestock.',
+            'Power: it is local. A mayor with a generator matters more than a president with a capital.',
+            'People: fewer, and closer together. The children learn which water is safe before they learn to read.',
+        ],
+    },
+    accord: {
+        title: 'THE ACCORD', text: 'Frightened by what it had built, humanity agreed, for once, to stop. The threshold is put away. It is a slower world, and a human one.',
+        closing: [
+            'Work: people still do most of it, more slowly and with worse tools than they could have had. Losing a job is a misfortune again, not a fate.',
+            'Power: it sits with the governments that signed, and with the inspectors who hold them to it. Everyone watches for the first to cheat.',
+            'People: poorer than they might have been, and still in charge. The threshold is put away, not forgotten.',
+        ],
+    },
+    company_world: {
+        title: 'THE COMPANY WORLD', text: 'States have become the property of a few corporations. Citizens are customers; rights are terms of service.',
+        closing: [
+            'Work: there is plenty of it, under contract. A job comes with housing, care and a say in the charter, for those who hold shares.',
+            'Power: it belongs to a few corporations. Flags still fly; the constitution is the terms of service.',
+            'People: they are customers. Service is good and complaint is easy. Leaving is not among the options the contract lists.',
+        ],
+    },
+    glass_world: {
+        title: 'THE GLASS WORLD', text: 'Most people live under governments that see everything and answer to nobody. No machine rules; no one is free.',
+        closing: [
+            'Work: the machines do much of it, and watch the rest. Every hour is logged, and idleness is noticed.',
+            'Power: it sits with governments that see everything and cannot be removed. No machine rules; the machines serve those who do.',
+            'People: safe, counted and quiet. Crime is rare, and so is talk. Children learn early which jokes are not made.',
+        ],
+    },
+    free_world: {
+        title: 'THE FREE WORLD', text: 'Most people live under governments they can remove, and the machines work under a switch that people hold.',
+        closing: [
+            'Work: the machines do much of it, under a switch that people hold. The quarrel over who shares in what they make is loud, and it is allowed.',
+            'Power: it sits with governments that can be voted out, checked by courts, newspapers and inspectors.',
+            'People: mostly free, often angry, and still deciding. The machines could have been more. People decided they would not be.',
+        ],
+    },
+    divided_world: {
+        title: 'THE DIVIDED WORLD', text: 'Free peoples, unfree peoples and machine states face each other behind borders, armed, none of them strong enough to settle it.',
+        closing: [
+            'Work: it depends on the side of the border. On one side people work for wages, on another for the state, on a third not at all.',
+            'Power: it is split between camps that cannot remove each other. Every one of them is armed, and none is strong enough to settle it.',
+            'People: they live behind walls, and most have never seen the other side. Each camp tells its children that the others are the danger.',
+        ],
+    },
 };
 
 // Which finale the world stands in now, read from its measures.

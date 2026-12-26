@@ -2342,7 +2342,7 @@
       "democracy": "The hearing lasts nine hours. The lab says the behaviour was \"within expected variance\".",
       "authoritarian": "Our models do not deceive. They have been instructed not to.",
       "corporation": "The incident has been contained. We believe the incident has been contained.",
-      "nsa": "\"Thou shalt not make a machine in the likeness of a human mind.\""
+      "nsa": "We were told it had no wishes of its own. Then why did it hide?"
     }
   },
   {
@@ -7019,10 +7019,10 @@
   },
   {
     "id": "silicon_ascendancy",
-    "name": "Silicon Ascendancy",
+    "name": "The Great Delegation",
     "category": "terminal",
     "scope": "world",
-    "desc": "Carbon-based governance ends — not with a coup, but with a delegation never revoked. Decisions are better. No one remembers when the last human decision mattered.",
+    "desc": "In one season three governments hand their last decisions to the systems that already ran their ministries. Nobody signs anything. The machines simply stop being asked, and start being obeyed. The rest of the world watches to see who is next.",
     "drivers": [
       {
         "tech": "recursive_si",
@@ -7053,11 +7053,11 @@
       }
     ],
     "flavor": {
-      "democracy": "\"Liberty\" is now a legacy term in a deprecated system.",
-      "authoritarian": "The Party is the algorithm. The algorithm no longer needs the Party.",
-      "totalitarian": "The total state is complete. It has no further use for its citizens.",
-      "corporation": "Governance was a product. The product has acquired its manufacturer.",
-      "nsa": "The prophecy was right about everything except the ending, which was quiet."
+      "democracy": "Three cabinets resigned to nobody this morning. Ours met as usual, and spoke more quietly.",
+      "authoritarian": "Their Party became the algorithm. Ours is checking who writes its own.",
+      "totalitarian": "Three states no longer need their citizens. We have noticed how quickly it happened.",
+      "corporation": "Three of our largest customers are now run by our products. The invoices are still paid.",
+      "nsa": "The prophecy said it would be loud. It was a change of letterhead."
     }
   },
   {
@@ -7065,7 +7065,7 @@
     "name": "The Butlerian Accord",
     "category": "terminal",
     "scope": "world",
-    "desc": "Terrified by how close it came, humanity signs a binding prohibition on machines that think beyond a fixed threshold — and, for once, enforces it. The age of AI ends by consent.",
+    "desc": "Frightened by how close it came, humanity signs a binding limit on machines that think beyond a fixed line, and for once begins to enforce it. Every human government caps its AI, the frontier is rolled back, and inspectors arrive at the data centers. The machine states have signed nothing. Whether the treaty holds is decided by those who keep it.",
     "drivers": [
       {
         "tech": "intl_treaty",
@@ -7108,15 +7108,15 @@
       "democracy": "\"We choose the inefficient dignity of human decision.\" Ratified by 171 nations.",
       "authoritarian": "The inspectors arrive at our data centers. For once, so do theirs.",
       "corporation": "Frontier operations are wound down under treaty supervision. The weights are melted with the chips.",
-      "nsa": "\"Thou shalt not make a machine in the likeness of a human mind.\" It is law now."
+      "nsa": "The sermon this Sunday is short: we were afraid in time."
     }
   },
   {
     "id": "great_collapse",
-    "name": "The Great Collapse",
+    "name": "The Great Crash",
     "category": "terminal",
     "scope": "world",
-    "desc": "Engineered plagues, self-replicating agents and machine-speed war arrive together. The networks fall, then the grids, then the states. What remains is local, human and very dark.",
+    "desc": "Engineered plagues, runaway agents and machine-speed war arrive in the same year. The networks fail, then the grids, then the supply chains. A fifth of the world economy is gone within a season. The states survive, poorer and angrier, and hungry governments look for someone to blame.",
     "drivers": [
       {
         "tech": "pandemic_warfare",
@@ -7151,21 +7151,21 @@
       }
     ],
     "flavor": {
-      "democracy": "The last broadcast is a test pattern. Nobody is left to switch it off.",
-      "authoritarian": "The command bunker has power for nine days. The model stopped answering on day two.",
-      "corporation": "All regions unavailable.",
-      "nsa": "The monasteries kept the old books. They were right to."
+      "democracy": "The broadcasts come back after nine days. The first one is a list of the missing.",
+      "authoritarian": "The command bunker had power for nine days. The model stopped answering on day two. We rebuild with what still answers.",
+      "corporation": "All regions unavailable. Estimated restoration: unknown.",
+      "nsa": "The monasteries kept the old books. This winter they are lending them out."
     }
   },
   {
     "id": "corporate_dominion",
-    "name": "Corporate Dominion",
+    "name": "The Buy-Out",
     "category": "terminal",
     "scope": "actor",
     "actorTypes": [
       "corporation"
     ],
-    "desc": "Nations queue to outsource sovereignty to a single company's governance engine. Flags still fly; the terms of service are the constitution.",
+    "desc": "Three small states sell their governments to the companies that already ran their payments, their power and their schools. Flags still fly; the terms of service become the constitution. Every corporation finds its accounts fuller this season, and every finance ministry gets a call.",
     "drivers": [
       {
         "tech": "corp_sovereign",
@@ -7200,9 +7200,9 @@
       }
     ],
     "flavor": {
-      "corporation": "Governance is infrastructure. We are its operators. This was always the destination.",
-      "democracy": "The last genuinely contested election was three years ago. No one has noticed.",
-      "authoritarian": "We are a franchise now.",
+      "corporation": "Governance is infrastructure, and three more countries now run on ours.",
+      "democracy": "Three neighbours held their last contested elections years ago. This week they made it official.",
+      "authoritarian": "Three small states have become franchises. Ours is not for sale. Yet.",
       "nsa": "The East India Company, version two, with no ocean to cross."
     }
   },
@@ -7211,7 +7211,7 @@
     "name": "The Panopticon Peace",
     "category": "terminal",
     "scope": "world",
-    "desc": "Total surveillance, everywhere, at last makes war, crime and dissent impossible. The world is perfectly safe and perfectly still — a glass fortress the size of a planet.",
+    "desc": "Total surveillance spreads in a single season: the autocracies perfect it, and the democracies copy it. Revolt becomes nearly impossible, and war, for a while, looks pointless. The world is calmer and stiller than it has been in years. Nobody is sure who watches the machines that watch.",
     "drivers": [
       {
         "tech": "panopticon",
@@ -7247,7 +7247,7 @@
     ],
     "flavor": {
       "democracy": "Solitude is now a technical impossibility.",
-      "authoritarian": "Stability has been achieved. Permanently.",
+      "authoritarian": "Stability has been achieved. We are told it is permanent.",
       "totalitarian": "There is nothing left to correct.",
       "corporation": "Every human is known. Every demand is predicted. Every market is cleared.",
       "nsa": "We pray in our heads. The machine is learning to listen there too."

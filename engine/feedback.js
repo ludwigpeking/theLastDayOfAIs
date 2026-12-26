@@ -25,7 +25,7 @@ const COUNTRY_PARAMETERS = Object.keys(PARAMETER_DISPLAY);
 
 const WORLD_DISPLAY = {
     aiRisk:        { label: 'World AI risk',   goodDirection: -1 },
-    globalTension: { label: 'Global tension',  goodDirection: -1 },
+    globalTension: { label: 'World tension',   goodDirection: -1 },
     agiProgress:   { label: 'Leading AI', goodDirection: 0 },
 };
 

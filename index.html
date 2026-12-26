@@ -16,7 +16,7 @@
     <div class="box">
         <div class="art-wide art-title" id="title-art"></div>
         <div class="game-title">THE LAST DAY OF AIs</div>
-        <div class="game-sub">A Geopolitical Simulation of the AGI Transition</div>
+        <div class="game-sub">2027 to 2055, as the machines arrive. Nine ways the world can end, and a cause of your own.</div>
         <div id="story-text"></div>
         <button class="btn btn-green" onclick="enterFullScreen(); showScreen('role')">CHOOSE YOUR ROLE</button>
         <button class="btn" onclick="enterFullScreen(); openSaves()">LOAD GAME</button>
@@ -39,25 +39,25 @@
             <div class="role-card" id="rc-major" onclick="pickRole('major')">
                 <div class="ico">🏛️</div>
                 <h3>Major Power Leader</h3>
-                <p>Lead the USA, China, India or the EU. A democracy fights for a cause it shares with every other democracy: most of humanity living free, and AI in human hands. An autocracy must build a sphere before its own factions eat it.</p>
+                <p>Lead the USA, China, India or the EU. You command an army, a camp of client states, sanctions, and the laboratories that build your machines. You decide how fast they are built and who may use them. What you work for is yours to declare: a free world, order, a halt at the threshold, or something else.</p>
                 <div class="tags"><span class="tag">War</span><span class="tag">Diplomacy</span><span class="tag">AI Policy</span><span class="tag">Sanctions</span></div>
             </div>
             <div class="role-card" id="rc-minor" onclick="pickRole('minor')">
                 <div class="ico">🏴</div>
                 <h3>Minor State Leader</h3>
-                <p>The weak win by leverage. Manoeuvre and secrecy work better for you against a giant than its size says. A small democracy wins as the ally the free world could not do without; a small autocracy by climbing to second place in someone else’s order.</p>
+                <p>Lead one of the smaller states. You cannot outspend a giant, but manoeuvre, secrecy and the right patron weigh more than your size. Choose whose camp you stand in, or play the giants against each other. The cause you work for is your own.</p>
                 <div class="tags"><span class="tag">Survival</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
             </div>
             <div class="role-card" id="rc-tech" onclick="pickRole('tech')">
                 <div class="ico">💻</div>
                 <h3>Big Tech CEO</h3>
-                <p>Dominion: own an eighth of the world economy and capture the governments meant to regulate you.</p>
+                <p>Run one of the companies that build the machines. Sell your models into markets, lobby or buy the governments meant to regulate you, raise a private army, or bind your own models by treaty. How far you race, and what for, is yours to declare.</p>
                 <div class="tags"><span class="tag">Markets</span><span class="tag">Lobbying</span><span class="tag">AI Race</span><span class="tag">Private Army</span></div>
             </div>
             <div class="role-card" id="rc-nsa" onclick="pickRole('nsa')">
                 <div class="ico">🕯️</div>
                 <h3>Non-State Actor</h3>
-                <p>Eight movements, eight different victories — or convert the ruler of a great power. Find sanctuary, wait for the crisis, back the winner of a war.</p>
+                <p>Lead one of eight movements: a church, a network, an army without a state. Preach and organise, find sanctuary, wait for the crisis, back one side of a war, or convert the ruler of a great power. Your cause need not be your movement’s own.</p>
                 <div class="tags"><span class="tag">Ideology</span><span class="tag">Influence</span><span class="tag">Disruption</span></div>
             </div>
         </div>
@@ -86,12 +86,12 @@
     </div>
     <div id="tab-bar">
         <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')" title="The world: act on other countries and on the world stage">EARTH</button>
-        <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')" title="Your course: the focus tree, your doctrine, what your side wants">STRATEGY</button>
+        <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')" title="Your course: the focus trees, your doctrine, and your cause">STRATEGY</button>
         <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')" title="At home: economy, society, policies, the regime, the army — and what you can do about each">DOMESTIC</button>
         <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')" title="Research: the technology tree, what each technology leads to, and your actions on research and AI">TECH</button>
         <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')" title="Every country, corporation and movement in one table; open a row to act on it">LEDGER</button>
         <button class="tab-btn"        id="tb-chronicle" onclick="showTab('chronicle')" title="The history so far, and every act of the last seasons">CHRONICLE</button>
-        <!-- always in view, whatever the tab: research, AGI progress, power points -->
+        <!-- always in view, whatever the tab: research, leading AI, power points -->
         <div id="status-bar">
             <button id="status-research" onclick="showTab('tech')"></button>
             <div id="agi-wrap">
