@@ -1,7 +1,7 @@
 // Research: output per actor, available techs, completion and diffusion.
 import { TECHS } from './techData.js';
 import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techMechanics.js';
-import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance } from './world.js';
+import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance, lastingFactorOf } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { researchRegimeFactor } from './factions.js';
 import { frontierPaceOf, isFrontierTech } from './capability.js';
@@ -37,7 +37,7 @@ export function annualResearchOutputOf(world, actorId) {
     }
     // No lab can absorb unlimited compute: output saturates around the cost of a frontier technology.
     const saturatedOutput = output < 3000 ? output : 3000 + 3000 * (1 - Math.exp(-(output - 3000) / 3000));
-    return saturatedOutput * suppression;
+    return saturatedOutput * suppression * lastingFactorOf(actor, 'research');
 }
 
 export function techIsAvailableTo(world, actorId, techId) {

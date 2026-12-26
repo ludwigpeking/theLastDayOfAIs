@@ -593,14 +593,14 @@ export function endTurn(world, gameData, options) {
     // What the season did to the player: changes, milestones, objective.
     if (playerId) {
         const milestones = world.status === 'running' ? updateMilestones(world, playerId) : [];
-        const completedFocus = world.status === 'running' ? advanceFocus(world, playerId) : null;
+        const completedFocuses = world.status === 'running' ? advanceFocus(world, playerId) : [];
         const objectiveAfter = evaluateObjective(world, playerId);
         world.turnReport = {
             turn: resolvedTurn, season: resolvedSeason,
             changes: changesAboutPlayer(world, diffStates(world, stateBefore, captureState(world))),
             income: incomeOf(world, playerId),
             milestones: milestones,
-            completedFocusId: completedFocus ? completedFocus.id : null,
+            completedFocusIds: completedFocuses.map(function (focus) { return focus.id; }),
             objectiveProgressBefore: objectiveBefore ? objectiveBefore.progress : 0,
             objectiveProgressAfter: objectiveAfter ? objectiveAfter.progress : 0,
         };

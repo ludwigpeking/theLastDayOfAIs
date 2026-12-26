@@ -2,10 +2,19 @@
 // company or movement really has, takes a few seasons, and leaves something lasting behind. Some focuses close
 // each other for good: choosing is the point. The trees themselves are in focusTrees.js.
 //
-//   actor.focus = { currentId, seasonsDone, completed: { focusId: turn }, modifiers: { ... } }
+// Every player walks two trees at once, one focus of each under way:
+//   'course'    the tree written for this one country, company or movement (focusTrees.js)
+//   'aiPolicy'  what it does about AI itself, the same questions for every player of its kind (focusTreesAiPolicy.js)
+//
+//   actor.focus = { currentId, seasonsDone, completed: { focusId: turn }, modifiers: { ... },
+//                   aiPolicy: { currentId, seasonsDone, completed } }
+// The first three fields are the course; what both trees leave behind is kept together in modifiers.
 //
 // A player who has a tree does not pick a doctrine at the start: a focus of the tree's third row adopts one.
 import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, seasonalFactor } from './world.js';
+import { TECH_BY_ID } from './techMechanics.js';
+import { ageOf, AGES } from './history.js';
+import { AI_POLICY_TREES } from './focusTreesAiPolicy.js';
 import { COUNTRY_PARAMETER_BOUNDS, WORLD_PARAMETER_BOUNDS } from './schema.js';
 import { researchOutputOf } from './research.js';
 import { evaluateObjective } from './victory.js';
@@ -13,7 +22,10 @@ import { DOCTRINE_BY_ID } from './doctrines.js';
 import { ACTIONS } from './actions.js';
 import { FOCUS_TREES } from './focusTrees.js';
 
-export { FOCUS_TREES };
+export { FOCUS_TREES, AI_POLICY_TREES };
+
+export const FOCUS_TRACK_IDS = ['course', 'aiPolicy'];
+export const FOCUS_TRACK_NAMES = { course: 'YOUR COURSE', aiPolicy: 'AI POLICY' };
 
 // ── How each effect is named to the player ──────────────────────────────────
 // One-time changes to a country. scale: what the stored number is multiplied by to be shown; lowerIsBetter: tone.
@@ -33,6 +45,13 @@ const COUNTRY_CHANGE_LABELS = {
 const WORLD_CHANGE_LABELS = {
     globalTension: { label: 'World tension', lowerIsBetter: true },
     aiRisk:        { label: 'World AI risk', lowerIsBetter: true },
+};
+// Factors that stay for good. higherIsBetter: tone; text: how the change is put.
+const LASTING_FACTOR_LABELS = {
+    research:     { label: 'Research output', higherIsBetter: true, stateOnly: false },
+    aiGrowth:     { label: 'Growth of the economy from AI', higherIsBetter: true, stateOnly: true },
+    takeoverRisk: { label: 'Risk of a machine takeover of your country', higherIsBetter: false, stateOnly: true },
+    alienation:   { label: 'Alienation of your people tends', higherIsBetter: false, stateOnly: true },
 };
 const SEASONAL_CHANGE_LABELS = {
     legitimacy: { label: 'Legitimacy' },
@@ -65,15 +84,39 @@ function findFocus(tree, focusId) {
     return tree.focuses.find(function (focus) { return focus.id === focusId; }) || null;
 }
 
+// The tree of one track for an actor who is playing with focuses, or null.
+export function focusTrackTreeOf(world, actorId, trackId) {
+    if (!focusTreeOf(world, actorId)) return null;
+    return trackId === 'aiPolicy' ? AI_POLICY_TREES[actorTypeOf(world, actorId)] || null : FOCUS_TREES[actorId];
+}
+
+// Where the actor stands in one track: { currentId, seasonsDone, completed }. A game saved before the second
+// tree existed gets an empty one.
+function trackStateOf(actor, trackId) {
+    if (trackId !== 'aiPolicy') return actor.focus;
+    if (!actor.focus.aiPolicy) actor.focus.aiPolicy = { currentId: null, seasonsDone: 0, completed: {} };
+    return actor.focus.aiPolicy;
+}
+
+// A focus of either tree of the actor, with the track it belongs to: { focus, trackId } or null.
+export function findFocusOf(world, actorId, focusId) {
+    for (const trackId of FOCUS_TRACK_IDS) {
+        const tree = focusTrackTreeOf(world, actorId, trackId);
+        const focus = tree ? findFocus(tree, focusId) : null;
+        if (focus) return { focus: focus, trackId: trackId };
+    }
+    return null;
+}
+
 function newModifiers() {
-    return { costFactors: {}, effectFactors: {}, chanceBonuses: {}, unlockedActionIds: [], growthPerYear: 0, militaryGrowthPerYear: 0, perSeason: {} };
+    return { costFactors: {}, effectFactors: {}, chanceBonuses: {}, unlockedActionIds: [], growthPerYear: 0, militaryGrowthPerYear: 0, perSeason: {}, lastingFactors: {} };
 }
 
 // Gives the actor a tree to walk. Called when a game starts for a player who has one.
 export function beginFocusTree(world, actorId) {
     const actor = getActor(world, actorId);
     if (!actor || !FOCUS_TREES[actorId]) return false;
-    actor.focus = { currentId: null, seasonsDone: 0, completed: {}, modifiers: newModifiers() };
+    actor.focus = { currentId: null, seasonsDone: 0, completed: {}, modifiers: newModifiers(), aiPolicy: { currentId: null, seasonsDone: 0, completed: {} } };
     return true;
 }
 
@@ -103,7 +146,13 @@ export function focusEffectLines(focus) {
     }
     if (focus.growthPerYear) add('Economy ' + signedText(100 * focus.growthPerYear, 1) + '% a year, for good', focus.growthPerYear > 0);
     if (focus.militaryGrowthPerYear) add('Army ' + signedText(100 * focus.militaryGrowthPerYear, 0) + '% a year, for good', focus.militaryGrowthPerYear > 0);
-    if (focus.incomeBonus) add('Income ' + signedText(100 * focus.incomeBonus, 0) + '%, for good', focus.incomeBonus > 0);
+    if (focus.incomeBonus) add('Power points every season ' + signedText(100 * focus.incomeBonus, 0) + '%, for good', focus.incomeBonus > 0);
+    const lastingFactors = focus.lastingFactors || {};
+    for (const factorName of Object.keys(lastingFactors)) {
+        const entry = LASTING_FACTOR_LABELS[factorName];
+        const factor = lastingFactors[factorName];
+        add(entry.label + ' ' + (factor >= 1 ? '+' : '−') + percentText(factor - 1) + ', for good', entry.higherIsBetter ? factor >= 1 : factor < 1);
+    }
     const costFactors = focus.costFactors || {};
     for (const actionId of Object.keys(costFactors)) {
         add(ACTION_LABEL_BY_ID[actionId] + ' costs ' + percentText(costFactors[actionId] - 1) + (costFactors[actionId] < 1 ? ' less' : ' more'), costFactors[actionId] < 1);
@@ -125,6 +174,24 @@ export function focusEffectLines(focus) {
 
 // Whether the focus asks for something of the world beyond other focuses, and whether that holds now.
 function conditionOf(world, actorId, focus) {
+    if (focus.requiresAnyTech) {
+        const actor = getActor(world, actorId);
+        const names = focus.requiresAnyTech.map(function (techId) { return '“' + TECH_BY_ID[techId].name + '”'; });
+        return {
+            met: focus.requiresAnyTech.some(function (techId) { return actor.techs.includes(techId); }),
+            text: 'the technology ' + names.join(' or ') + ' (research it on the TECH board)',
+        };
+    }
+    if (focus.requiresAge) {
+        const ageId = ageOf(world).id;
+        return { met: ageId === focus.requiresAge || ageId === 'reckoning', text: 'the world to enter the age of ' + AGES[focus.requiresAge].name };
+    }
+    if (focus.requiresThreshold) {
+        return {
+            met: Boolean(world.thresholdTurn) || ageOf(world).id === 'reckoning',
+            text: 'the Threshold: somebody in the world builds a machine that improves itself',
+        };
+    }
     if (!focus.objectiveProgress) return { met: true, text: '' };
     const evaluation = evaluateObjective(world, actorId);
     const progress = evaluation ? evaluation.progress : 0;
@@ -136,11 +203,11 @@ function conditionOf(world, actorId, focus) {
 
 // Every focus of the actor's tree with where it stands:
 //   status 'done' | 'current' | 'available' | 'locked' (something is still needed) | 'closed' (given up for good)
-export function listFocuses(world, actorId) {
-    const tree = focusTreeOf(world, actorId);
+export function listFocuses(world, actorId, trackId) {
+    const tree = focusTrackTreeOf(world, actorId, trackId || 'course');
     if (!tree) return [];
     const actor = getActor(world, actorId);
-    const state = actor.focus;
+    const state = trackStateOf(actor, trackId || 'course');
     function isTaken(focusId) { return Boolean(state.completed[focusId]) || state.currentId === focusId; }
     function nameOf(focusId) { return findFocus(tree, focusId).name; }
     return tree.focuses.map(function (focus) {
@@ -162,10 +229,10 @@ export function listFocuses(world, actorId) {
     });
 }
 
-export function currentFocusOf(world, actorId) {
-    const tree = focusTreeOf(world, actorId);
+export function currentFocusOf(world, actorId, trackId) {
+    const tree = focusTrackTreeOf(world, actorId, trackId || 'course');
     if (!tree) return null;
-    const state = getActor(world, actorId).focus;
+    const state = trackStateOf(getActor(world, actorId), trackId || 'course');
     if (!state.currentId) return null;
     const focus = findFocus(tree, state.currentId);
     return { focus: focus, seasonsLeft: Math.max(0, focus.seasons - state.seasonsDone) };
@@ -173,28 +240,31 @@ export function currentFocusOf(world, actorId) {
 
 // ── Choosing ────────────────────────────────────────────────────────────────
 
-// Starts a focus. A focus already under way is abandoned: its seasons and its price are lost.
+// Starts a focus. A focus already under way in the same tree is abandoned: its seasons and its price are lost.
 export function startFocus(world, actorId, focusId) {
-    const tree = focusTreeOf(world, actorId);
-    if (!tree) return { ok: false, text: 'you have no focus tree' };
+    if (!focusTreeOf(world, actorId)) return { ok: false, text: 'you have no focus tree' };
     const actor = getActor(world, actorId);
-    const entry = listFocuses(world, actorId).find(function (candidate) { return candidate.focus.id === focusId; });
-    if (!entry) return { ok: false, text: 'no such focus' };
+    const found = findFocusOf(world, actorId, focusId);
+    if (!found) return { ok: false, text: 'no such focus' };
+    const trackState = trackStateOf(actor, found.trackId);
+    const entry = listFocuses(world, actorId, found.trackId).find(function (candidate) { return candidate.focus.id === focusId; });
     if (entry.status !== 'available') return { ok: false, text: entry.status === 'current' ? 'already under way' : entry.status === 'done' ? 'already completed' : entry.reason };
     const cost = entry.focus.cost || 0;
     if (actor.powerPoints < cost) return { ok: false, text: 'needs ' + cost + ' power points' };
     actor.powerPoints -= cost;
-    actor.focus.currentId = focusId;
-    actor.focus.seasonsDone = 0;
-    addLogEntry(world, { kind: 'focus', actorId: actorId, importance: 1, text: actor.name + ' sets its course: “' + entry.focus.name + '”' });
+    trackState.currentId = focusId;
+    trackState.seasonsDone = 0;
+    addLogEntry(world, { kind: 'focus', actorId: actorId, importance: 1, text: actor.name + (found.trackId === 'aiPolicy' ? ' decides about AI: “' : ' sets its course: “') + entry.focus.name + '”' });
     return { ok: true, text: 'Focus: ' + entry.focus.name, cost: cost };
 }
 
-export function abandonFocus(world, actorId) {
+export function abandonFocus(world, actorId, trackId) {
     const actor = getActor(world, actorId);
-    if (!actor || !actor.focus || !actor.focus.currentId) return false;
-    actor.focus.currentId = null;
-    actor.focus.seasonsDone = 0;
+    if (!actor || !actor.focus) return false;
+    const trackState = trackStateOf(actor, trackId || 'course');
+    if (!trackState.currentId) return false;
+    trackState.currentId = null;
+    trackState.seasonsDone = 0;
     return true;
 }
 
@@ -233,14 +303,17 @@ function foldLastingEffects(actor, focus) {
     for (const key of Object.keys(focus.perSeason || {})) modifiers.perSeason[key] = (modifiers.perSeason[key] || 0) + focus.perSeason[key];
     modifiers.growthPerYear += focus.growthPerYear || 0;
     modifiers.militaryGrowthPerYear += focus.militaryGrowthPerYear || 0;
+    if (!modifiers.lastingFactors) modifiers.lastingFactors = {};
+    for (const factorName of Object.keys(focus.lastingFactors || {})) modifiers.lastingFactors[factorName] = (modifiers.lastingFactors[factorName] || 1) * focus.lastingFactors[factorName];
     if (focus.incomeBonus) actor.incomeBonus = (actor.incomeBonus || 0) + focus.incomeBonus;
 }
 
-function completeFocus(world, actorId, focus) {
+function completeFocus(world, actorId, focus, trackId) {
     const actor = getActor(world, actorId);
-    actor.focus.completed[focus.id] = world.turn;
-    actor.focus.currentId = null;
-    actor.focus.seasonsDone = 0;
+    const trackState = trackStateOf(actor, trackId);
+    trackState.completed[focus.id] = world.turn;
+    trackState.currentId = null;
+    trackState.seasonsDone = 0;
     applyOneTimeChanges(world, actorId, focus);
     foldLastingEffects(actor, focus);
     if (focus.doctrine) {
@@ -262,31 +335,41 @@ function applySeasonalEffects(world, actorId) {
     }
 }
 
-// One season passes for the actor's tree. Returns the focus completed this season, or null.
+// One season passes for both trees of the actor. Returns the focuses completed this season (none, one or two).
 export function advanceFocus(world, actorId) {
-    const tree = focusTreeOf(world, actorId);
-    if (!tree) return null;
+    if (!focusTreeOf(world, actorId)) return [];
     const actor = getActor(world, actorId);
     applySeasonalEffects(world, actorId);
-    if (!actor.focus.currentId) return null;
-    const focus = findFocus(tree, actor.focus.currentId);
-    actor.focus.seasonsDone += 1;
-    if (actor.focus.seasonsDone < focus.seasons) return null;
-    completeFocus(world, actorId, focus);
-    return focus;
+    const completedFocuses = [];
+    for (const trackId of FOCUS_TRACK_IDS) {
+        const tree = focusTrackTreeOf(world, actorId, trackId);
+        const trackState = trackStateOf(actor, trackId);
+        if (!tree || !trackState.currentId) continue;
+        const focus = findFocus(tree, trackState.currentId);
+        trackState.seasonsDone += 1;
+        if (trackState.seasonsDone < focus.seasons) continue;
+        completeFocus(world, actorId, focus, trackId);
+        completedFocuses.push(focus);
+    }
+    return completedFocuses;
 }
 
 // For bots and command-line tools: takes a direction as soon as one is open (it brings the doctrine), otherwise the
 // first open focus, top row first, left to right.
 export function chooseFocusAutomatically(world, actorId) {
     const actor = getActor(world, actorId);
-    if (!focusTreeOf(world, actorId) || actor.focus.currentId) return null;
-    const open = listFocuses(world, actorId).filter(function (entry) { return entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints; });
-    function rankOf(focus) { return focus.doctrine ? -1 : focus.row; }
-    open.sort(function (first, second) { return rankOf(first.focus) - rankOf(second.focus) || first.focus.column - second.focus.column; });
-    if (!open.length) return null;
-    startFocus(world, actorId, open[0].focus.id);
-    return open[0].focus;
+    if (!focusTreeOf(world, actorId)) return null;
+    let firstStarted = null;
+    for (const trackId of FOCUS_TRACK_IDS) {
+        if (trackStateOf(actor, trackId).currentId) continue;
+        const open = listFocuses(world, actorId, trackId).filter(function (entry) { return entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints; });
+        function rankOf(focus) { return focus.doctrine ? -1 : focus.row; }
+        open.sort(function (first, second) { return rankOf(first.focus) - rankOf(second.focus) || first.focus.column - second.focus.column; });
+        if (!open.length) continue;
+        startFocus(world, actorId, open[0].focus.id);
+        firstStarted = firstStarted || open[0].focus;
+    }
+    return firstStarted;
 }
 
 // ── Checking the trees (run by tools/validate-focuses.mjs) ──────────────────
@@ -294,11 +377,14 @@ export function chooseFocusAutomatically(world, actorId) {
 export function validateFocusTrees(world) {
     const problems = [];
     const stateOnlyKeys = Object.keys(COUNTRY_CHANGE_LABELS).concat(['militaryFactor']);
-    for (const actorId of Object.keys(FOCUS_TREES)) {
-        const tree = FOCUS_TREES[actorId];
-        const actor = getActor(world, actorId);
-        if (!actor) { problems.push(actorId + ': no such actor'); continue; }
-        const actorType = actorTypeOf(world, actorId);
+    const checkedTrees = Object.keys(FOCUS_TREES).map(function (actorId) {
+        return { actorId: actorId, tree: FOCUS_TREES[actorId], actorType: getActor(world, actorId) ? actorTypeOf(world, actorId) : null };
+    }).concat(Object.keys(AI_POLICY_TREES).map(function (actorType) { return { actorId: 'AI policy of a ' + actorType, tree: AI_POLICY_TREES[actorType], actorType: actorType }; }));
+    for (const checked of checkedTrees) {
+        const actorId = checked.actorId;
+        const tree = checked.tree;
+        const actorType = checked.actorType;
+        if (!actorType) { problems.push(actorId + ': no such actor'); continue; }
         const knownActionIds = ACTIONS[actorType].map(function (action) { return action.id; });
         const focusIds = tree.focuses.map(function (focus) { return focus.id; });
         const takenCells = {};
@@ -327,6 +413,12 @@ export function validateFocusTrees(world) {
                 if (key === 'followersFactor' && actorType !== 'nsa') problems.push(where + key + ' is for movements only');
             }
             for (const key of Object.keys(focus.perSeason || {})) if (!SEASONAL_CHANGE_LABELS[key]) problems.push(where + 'unknown seasonal change ' + key);
+            for (const factorName of Object.keys(focus.lastingFactors || {})) {
+                if (!LASTING_FACTOR_LABELS[factorName]) problems.push(where + 'unknown lasting factor ' + factorName);
+                else if (LASTING_FACTOR_LABELS[factorName].stateOnly && actorType !== 'state') problems.push(where + factorName + ' is for states only');
+            }
+            for (const techId of focus.requiresAnyTech || []) if (!TECH_BY_ID[techId]) problems.push(where + 'unknown technology ' + techId);
+            if (focus.requiresAge && !AGES[focus.requiresAge]) problems.push(where + 'unknown age ' + focus.requiresAge);
             if ((focus.perSeason || focus.growthPerYear || focus.militaryGrowthPerYear) && actorType !== 'state') problems.push(where + 'lasting changes to a country are for states only');
         }
     }

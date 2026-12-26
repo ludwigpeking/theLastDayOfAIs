@@ -6,7 +6,7 @@
 // Pure rules on the world object; no DOM.
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, clamp,
-    seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation,
+    seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation, lastingFactorOf,
 } from './world.js';
 import { nextRandom } from './random.js';
 import { startWar, warOdds, forceRegimeChange } from './politics.js';
@@ -83,7 +83,9 @@ export function emergenceRiskOf(world, country) {
     const lessonsLearned = 1 / (1 + 1.5 * machineStatesOf(world).length);
     // An alienated people does not notice, or does not mind, who governs.
     const indifference = 1 + (country.alienation || 0) / 200;
-    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned * indifference, 0, 0.5);
+    // What the country decided about AI in its focus tree.
+    const policy = lastingFactorOf(country, 'takeoverRisk');
+    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned * indifference * policy, 0, 0.5);
 }
 
 function chooseDisposition(world, country) {

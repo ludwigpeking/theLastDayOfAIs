@@ -73,98 +73,174 @@ const TC_DOM_META={
 };
 const TC_PL={dem:'Democracy',auth:'Authoritarian',corp:'Corporate',ns:'Non-State'};
 
-const TC_MAX_TIER=Math.max(...TECHS.map(n=>n.tier));
-const TC_MAX_COL =Math.max(...TECHS.map(n=>n.col));
-const TC_NT=TC_MAX_TIER+1, TC_NC=TC_MAX_COL+1;
-const TC_BW=114,TC_BH=62,TC_EW=380,TC_EH=434,TC_GX=12,TC_GY=16,TC_PAD=40;
+// ── The tree runs from left to right: a column for each tier, a row for each line of work ──
+const TC_TIER_COUNT=Math.max(...TECHS.map(function(node){return node.tier;}))+1;
+const TC_ROW_COUNT=Math.max(...TECHS.map(function(node){return node.col;}))+1;
+const TC_BOX_WIDTH=138,TC_BOX_HEIGHT=36,TC_COLUMN_GAP=38,TC_ROW_GAP=7,TC_PADDING=14,TC_HEADER_HEIGHT=20;
+const TC_COLUMN_STEP=TC_BOX_WIDTH+TC_COLUMN_GAP,TC_ROW_STEP=TC_BOX_HEIGHT+TC_ROW_GAP;
+const TC_TREE_WIDTH=2*TC_PADDING+TC_TIER_COUNT*TC_COLUMN_STEP-TC_COLUMN_GAP;
+const TC_TREE_HEIGHT=TC_HEADER_HEIGHT+2*TC_PADDING+TC_ROW_COUNT*TC_ROW_STEP-TC_ROW_GAP;
 const TC_DPR=window.devicePixelRatio||1;
 // The colour that means "you can research this now", in the tree and in the status line above it.
 const TC_READY_COLOR='#00e69a';
-// Height of the strip at the foot of a box that says what can be done with it.
-const TC_STRIP_HEIGHT=16;
+// The colour of the thread: what is still to be researched on the way to the technology in view.
+const TC_THREAD_COLOR='#ffd166';
+const TC_WALKED_COLOR='#00d4aa';
+const TC_OPENS_COLOR='#7fc0ff';
 // How many technologies the status line names before it says "and more".
-const TC_STATUS_CHIP_COUNT=8;
+const TC_STATUS_CHIP_COUNT=6;
+// The tree is never shrunk below this: under it the labels cannot be read, and the tree is moved instead.
+const TC_MINIMUM_SCALE=0.85,TC_MAXIMUM_SCALE=2;
+const TC_TIER_NUMERALS=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
 
 let speakUtter=null;
-let tcCV=null,tcCtx=null,tcWrap=null,tcCardLayer=null;
+let tcCV=null,tcCtx=null,tcWrap=null,tcDetail=null;
 let tcCP='dem',tcSelNode=null;
-// Height of the blown-up box of the selected technology: measured from its content each time one is selected.
-let tcExpandedHeight=TC_EH;
-let tcT={x:16,y:16,s:1},tcDrag=false,tcDS={x:0,y:0},tcTS={x:0,y:0},tcInited=false;
+let tcT={x:0,y:0,s:1},tcDrag=false,tcDS={x:0,y:0},tcTS={x:0,y:0},tcInited=false;
+// The technology the view was last centred on, so that it moves only when the thread changes.
+let tcCentredTechId=null;
+// The height of the view the tree was last fitted to: when the rows above the tree grow or shrink, it is fitted again.
+let tcFittedViewHeight=0;
 
-function tcLayout(){
-  const st=tcSelNode?tcSelNode.tier:-1,sc=tcSelNode?tcSelNode.col:-1;
-  const cw=[],th=[];
-  for(let c=0;c<TC_NC;c++) cw.push(c===sc?TC_EW:TC_BW);
-  for(let t=0;t<TC_NT;t++) th.push(t===st?tcExpandedHeight:TC_BH);
-  const cx=[TC_PAD]; for(let c=1;c<TC_NC;c++) cx.push(cx[c-1]+cw[c-1]+TC_GX);
-  const ty=[TC_PAD]; for(let t=1;t<TC_NT;t++) ty.push(ty[t-1]+th[t-1]+TC_GY);
-  return {cw,th,cx,ty,W:cx[TC_NC-1]+cw[TC_NC-1]+TC_PAD,H:ty[TC_NT-1]+th[TC_NT-1]+TC_PAD};
+function tcBoxOf(node){return{x:TC_PADDING+node.tier*TC_COLUMN_STEP,y:TC_HEADER_HEIGHT+TC_PADDING+node.col*TC_ROW_STEP,w:TC_BOX_WIDTH,h:TC_BOX_HEIGHT};}
+function tcAncestorsOf(techId){
+  const found=new Set();
+  function walk(id){if(found.has(id))return;found.add(id);(TC_NM[id]?TC_NM[id].pre:[]).forEach(walk);}
+  walk(techId);found.delete(techId);return found;
 }
-function tcR(n,L){return{x:L.cx[n.col],y:L.ty[n.tier],w:L.cw[n.col],h:L.th[n.tier]};}
-function tcNX(n,L){const r=tcR(n,L);return r.x+r.w/2;}
-function tcAnc(id){const v=new Set();function w(i){if(v.has(i))return;v.add(i);(TC_NM[i]?.pre||[]).forEach(w);}w(id);v.delete(id);return v;}
-function tcDes(id){const v=new Set();function w(i){if(v.has(i))return;v.add(i);TECHS.forEach(n=>{if(n.pre.includes(i))w(n.id);});}TECHS.forEach(n=>{if(n.pre.includes(id))w(n.id);});return v;}
-function tcRr(x,y,w,h,r){tcCtx.beginPath();tcCtx.moveTo(x+r,y);tcCtx.lineTo(x+w-r,y);tcCtx.quadraticCurveTo(x+w,y,x+w,y+r);tcCtx.lineTo(x+w,y+h-r);tcCtx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);tcCtx.lineTo(x+r,y+h);tcCtx.quadraticCurveTo(x,y+h,x,y+h-r);tcCtx.lineTo(x,y+r);tcCtx.quadraticCurveTo(x,y,x+r,y);tcCtx.closePath();}
+function tcChildrenOf(techId){return TECHS.filter(function(node){return node.pre.includes(techId);});}
+function tcRoundedRect(x,y,w,h,r){tcCtx.beginPath();tcCtx.moveTo(x+r,y);tcCtx.lineTo(x+w-r,y);tcCtx.quadraticCurveTo(x+w,y,x+w,y+r);tcCtx.lineTo(x+w,y+h-r);tcCtx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);tcCtx.lineTo(x+r,y+h);tcCtx.quadraticCurveTo(x,y+h,x,y+h-r);tcCtx.lineTo(x,y+r);tcCtx.quadraticCurveTo(x,y,x+r,y);tcCtx.closePath();}
+
+// The technology the tree is read from: the one clicked, else the one in research, else the cheapest that could be begun.
+function tcFocusNode(){
+  if(tcSelNode)return tcSelNode;
+  const project=research.currentProject();
+  if(project&&TC_NM[project.techId])return TC_NM[project.techId];
+  return tcReadyTechs()[0]||null;
+}
+// What is still to be researched before the technology, earliest first.
+function tcMissingBefore(techId){
+  return Array.from(tcAncestorsOf(techId)).map(function(id){return TC_NM[id];})
+    .filter(function(node){return node&&!research.isResearched(node.id);})
+    .sort(function(first,second){return first.tier-second.tier||first.col-second.col;});
+}
+
+// A line from a technology to one it opens: out of the right side, into the left side, with square corners. A line
+// that crosses more than one column travels in the gap between two rows, so that it never runs through a box.
+function tcTraceEdge(parent,child){
+  const from=tcBoxOf(parent),to=tcBoxOf(child);
+  const startX=from.x+from.w,startY=from.y+from.h/2,endX=to.x,endY=to.y+to.h/2;
+  const channelBeforeChild=endX-TC_COLUMN_GAP/2;
+  tcCtx.beginPath();tcCtx.moveTo(startX,startY);
+  if(child.tier-parent.tier<=1){
+    tcCtx.lineTo(channelBeforeChild,startY);tcCtx.lineTo(channelBeforeChild,endY);
+  }else{
+    const channelAfterParent=startX+TC_COLUMN_GAP/2;
+    const laneY=child.col>=parent.col?to.y-TC_ROW_GAP/2:to.y+to.h+TC_ROW_GAP/2;
+    tcCtx.lineTo(channelAfterParent,startY);tcCtx.lineTo(channelAfterParent,laneY);
+    tcCtx.lineTo(channelBeforeChild,laneY);tcCtx.lineTo(channelBeforeChild,endY);
+  }
+  tcCtx.lineTo(endX-1,endY);tcCtx.stroke();
+  tcCtx.beginPath();tcCtx.moveTo(endX-6,endY-3.5);tcCtx.lineTo(endX,endY);tcCtx.lineTo(endX-6,endY+3.5);tcCtx.closePath();tcCtx.fill();
+}
+function tcStrokeEdge(parent,child,color,lineWidth){
+  tcCtx.strokeStyle=color;tcCtx.fillStyle=color;tcCtx.lineWidth=lineWidth;tcCtx.lineJoin='round';
+  tcTraceEdge(parent,child);
+}
+// The name of a technology on at most two lines of the box.
+function tcNameLines(name,widthLimit){
+  const lines=[];let line='';
+  name.split(' ').forEach(function(word){
+    const candidate=line?line+' '+word:word;
+    if(tcCtx.measureText(candidate).width<=widthLimit)line=candidate;else{if(line)lines.push(line);line=word;}
+  });
+  if(line)lines.push(line);
+  if(lines.length>2){
+    let last=lines.slice(1).join(' ');
+    while(last.length>1&&tcCtx.measureText(last+'\u2026').width>widthLimit)last=last.slice(0,-1);
+    return [lines[0],last+'\u2026'];
+  }
+  return lines;
+}
 
 function tcDraw(){
   if(!tcCV)return;
-  const L=tcLayout(),{W,H,cx,ty,cw,th}=L;
-  tcCV.width=W*TC_DPR;tcCV.height=H*TC_DPR;tcCV.style.width=W+'px';tcCV.style.height=H+'px';
-  tcCtx.scale(TC_DPR,TC_DPR);tcCtx.clearRect(0,0,W,H);
-  const anc=tcSelNode?tcAnc(tcSelNode.id):new Set(),des=tcSelNode?tcDes(tcSelNode.id):new Set();
-  for(let t=0;t<TC_NT;t++){tcCtx.fillStyle=t%2===0?'rgba(0,0,0,0.22)':'rgba(0,0,0,0.10)';tcCtx.fillRect(0,ty[t]-TC_GY/2,W,th[t]+TC_GY);}
-  TECHS.forEach(node=>{node.pre.forEach(pid=>{
-    const par=TC_NM[pid];if(!par)return;
-    const x1=tcNX(par,L),y1=tcR(par,L).y+tcR(par,L).h,x2=tcNX(node,L),y2=tcR(node,L).y,lY=y1+(y2-y1)*0.45;
-    let ec='rgba(200,200,200,0.2)',lw=0.8;
-    if(tcSelNode){const s=tcSelNode.id;
-      if(pid===s||node.id===s){ec='rgba(255,255,255,0.9)';lw=2;}
-      else if(anc.has(pid)&&anc.has(node.id)){ec='rgba(255,255,255,0.5)';lw=1.5;}
-      else if(des.has(pid)&&des.has(node.id)){ec='rgba(255,255,255,0.5)';lw=1.5;}
-      else if(anc.has(node.id)||anc.has(pid)||des.has(node.id)||des.has(pid)){ec='rgba(255,255,255,0.28)';lw=1;}
-      else{ec='rgba(80,80,80,0.12)';lw=0.5;}}
-    tcCtx.strokeStyle=ec;tcCtx.lineWidth=lw;tcCtx.lineJoin='round';
-    tcCtx.beginPath();tcCtx.moveTo(x1,y1+1);
-    if(Math.abs(x1-x2)<2){tcCtx.lineTo(x2,y2-1);}else{tcCtx.lineTo(x1,lY);tcCtx.lineTo(x2,lY);tcCtx.lineTo(x2,y2-1);}
-    tcCtx.stroke();tcCtx.fillStyle=ec;tcCtx.beginPath();tcCtx.moveTo(x2-3.5,y2-1);tcCtx.lineTo(x2+3.5,y2-1);tcCtx.lineTo(x2,y2+6);tcCtx.closePath();tcCtx.fill();
+  if(tcWrap.clientHeight&&tcWrap.clientHeight!==tcFittedViewHeight)tcFitView();
+  tcCV.width=TC_TREE_WIDTH*TC_DPR;tcCV.height=TC_TREE_HEIGHT*TC_DPR;tcCV.style.width=TC_TREE_WIDTH+'px';tcCV.style.height=TC_TREE_HEIGHT+'px';
+  tcCtx.setTransform(TC_DPR,0,0,TC_DPR,0,0);tcCtx.clearRect(0,0,TC_TREE_WIDTH,TC_TREE_HEIGHT);
+  const focusNode=tcFocusNode();
+  const ancestors=focusNode?tcAncestorsOf(focusNode.id):new Set();
+  const childIds=new Set(focusNode?tcChildrenOf(focusNode.id).map(function(node){return node.id;}):[]);
+  function isOnThread(techId){return Boolean(focusNode)&&(techId===focusNode.id||ancestors.has(techId));}
+
+  // The tiers: a band and a numeral for each.
+  for(let tier=0;tier<TC_TIER_COUNT;tier++){
+    const bandX=TC_PADDING+tier*TC_COLUMN_STEP-TC_COLUMN_GAP/2;
+    tcCtx.fillStyle=tier%2===0?'rgba(255,255,255,0.035)':'rgba(255,255,255,0.012)';
+    tcCtx.fillRect(bandX,0,TC_COLUMN_STEP,TC_TREE_HEIGHT);
+    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='700 11px "Space Mono",monospace';tcCtx.textAlign='center';
+    tcCtx.fillText(TC_TIER_NUMERALS[tier]||String(tier+1),bandX+TC_COLUMN_STEP/2,TC_HEADER_HEIGHT-4);
+  }
+
+  // Lines. Faint: each step from one tier to the next. On top: the thread to the technology in view, and what it opens.
+  TECHS.forEach(function(node){node.pre.forEach(function(parentId){
+    const parent=TC_NM[parentId];
+    if(!parent||node.tier-parent.tier!==1||(isOnThread(node.id)&&isOnThread(parentId)))return;
+    tcStrokeEdge(parent,node,'rgba(170,190,210,0.16)',1);
   });});
-  TECHS.forEach(node=>{
-    const{x,y,w,h}=tcR(node,L);
-    const iS=tcSelNode&&tcSelNode.id===node.id,isA=tcSelNode&&anc.has(node.id),isD=tcSelNode&&des.has(node.id),isDm=tcSelNode&&!iS&&!isA&&!isD,isNo=node.access[tcCP]===false;
-    const isDone=research.isResearched(node.id);
-    const isResearching=tcIsResearching(node.id);
-    const canDo=node.pre.every(research.isResearched);
-    const isReady=canDo&&!isDone&&!isResearching&&!isNo;
-    const dom=TC_DOM_META[node.domain];
-    let bgF,bC,bW,tC;
-    if(iS){bgF='rgba(10,10,10,0.95)';bC=dom.bg;bW=2;tC=dom.bg;}
-    else if(isNo){bgF='rgba(30,30,30,0.65)';bC='rgba(80,80,80,0.5)';bW=0.75;tC='rgba(90,90,90,0.9)';}
-    else if(isDm){bgF='rgba(20,20,20,0.5)';bC='rgba(60,60,60,0.4)';bW=0.5;tC='rgba(70,70,70,0.9)';}
-    else if(isDone){bgF=dom.bg+'55';bC=isA||isD?dom.bg:dom.bg+'88';bW=isA||isD?2:1;tC='#e8eef4';}
-    else if(isResearching){bgF='rgba(14,30,58,0.96)';bC='#4a9eff';bW=3;tC='#fff';}
-    else if(isReady){bgF=dom.bg;bC=TC_READY_COLOR;bW=3;tC='#000';}
-    else{bgF='rgba(22,26,34,0.92)';bC=isA||isD?dom.bg+'cc':dom.bg+'44';bW=isA||isD?1.5:0.8;tC=dom.bg+'99';}
-    const showsReady=isReady&&!iS&&!isDm,showsProject=isResearching&&!iS;
-    tcRr(x,y,w,h,5);tcCtx.fillStyle=bgF;tcCtx.fill();
-    if(bW>0){if(showsReady){tcCtx.shadowColor=TC_READY_COLOR;tcCtx.shadowBlur=16;}tcCtx.strokeStyle=bC;tcCtx.lineWidth=bW;tcCtx.stroke();tcCtx.shadowBlur=0;}
-    let stripText='';
-    if(showsReady){stripText='\u25B6 RESEARCH';tcCtx.fillStyle='#00603f';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,w-4,TC_STRIP_HEIGHT);}
-    else if(showsProject){
+  if(focusNode){
+    tcChildrenOf(focusNode.id).forEach(function(child){tcStrokeEdge(focusNode,child,TC_OPENS_COLOR+'aa',1.5);});
+    // Walked lines first, the lines still to be walked on top of them.
+    [true,false].forEach(function(drawsWalked){
+      TECHS.forEach(function(node){
+        if(!isOnThread(node.id))return;
+        node.pre.forEach(function(parentId){
+          const parent=TC_NM[parentId];if(!parent)return;
+          const isWalked=research.isResearched(parentId)&&research.isResearched(node.id);
+          if(isWalked!==drawsWalked)return;
+          if(isWalked)tcStrokeEdge(parent,node,TC_WALKED_COLOR+'99',1.5);else tcStrokeEdge(parent,node,TC_THREAD_COLOR,2.5);
+        });
+      });
+    });
+  }
+
+  // Boxes.
+  TECHS.forEach(function(node){
+    const box=tcBoxOf(node),domain=TC_DOM_META[node.domain];
+    const isFocus=Boolean(focusNode)&&focusNode.id===node.id,isThread=isOnThread(node.id),isOpened=childIds.has(node.id);
+    const isClosed=node.access[tcCP]===false;
+    const isDone=research.isResearched(node.id),isResearching=tcIsResearching(node.id);
+    const isReady=!isDone&&!isResearching&&!isClosed&&node.pre.every(research.isResearched);
+    let fill,border,borderWidth,textColor;
+    if(isClosed){fill='rgba(26,26,30,0.7)';border='rgba(90,90,90,0.45)';borderWidth=1;textColor='rgba(120,120,125,0.95)';}
+    else if(isDone){fill=domain.bg+'40';border=domain.bg+'aa';borderWidth=1;textColor='#e8eef4';}
+    else if(isResearching){fill='rgba(14,30,58,0.96)';border='#4a9eff';borderWidth=2.5;textColor='#ffffff';}
+    else if(isReady){fill=domain.bg;border=TC_READY_COLOR;borderWidth=2.5;textColor='#000000';}
+    else{fill='rgba(20,24,32,0.95)';border=domain.bg+'55';borderWidth=1;textColor=domain.bg+'cc';}
+    if(isThread&&!isDone&&!isResearching&&!isReady&&!isClosed){border=TC_THREAD_COLOR;borderWidth=2;textColor='#ffe9b0';}
+    if(isOpened&&!isDone&&!isReady&&!isClosed){border=TC_OPENS_COLOR;borderWidth=1.5;}
+    tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.fillStyle=fill;tcCtx.fill();
+    if(isResearching){
       const project=tcGetResearch(node.id),projectCost=research.costFor(node.id)||node.cost;
       const doneShare=projectCost>0?Math.min(1,project.progress/projectCost):1;
-      stripText='RESEARCHING '+Math.round(100*doneShare)+'%';
-      tcCtx.fillStyle='rgba(74,158,255,0.25)';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,w-4,TC_STRIP_HEIGHT);
-      tcCtx.fillStyle='#2f7fe0';tcCtx.fillRect(x+2,y+h-TC_STRIP_HEIGHT-2,(w-4)*doneShare,TC_STRIP_HEIGHT);
+      tcCtx.save();tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.clip();
+      tcCtx.fillStyle='rgba(47,127,224,0.55)';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
     }
-    if(stripText){tcCtx.textAlign='center';tcCtx.font='700 11px "Space Mono",monospace';tcCtx.fillStyle='#fff';tcCtx.fillText(stripText,x+w/2,y+h-TC_STRIP_HEIGHT/2+2);}
-    if(isDone&&!iS&&!isDm){tcCtx.textAlign='right';tcCtx.font='700 12px "Space Mono",monospace';tcCtx.fillStyle=dom.bg;tcCtx.fillText('\u2713',x+w-5,y+13);}
-    if(!iS){tcCtx.textAlign='center';tcCtx.font='400 11px "Space Mono",monospace';tcCtx.fillStyle=tC;
-      const lmw=w-12,raw=[node.name],wr=[];
-      raw.forEach(r=>{if(tcCtx.measureText(r).width<=lmw){wr.push(r);}else{const words=r.split(' ');let cur='';words.forEach(ww=>{const t2=cur?cur+' '+ww:ww;if(tcCtx.measureText(t2).width<=lmw)cur=t2;else{if(cur)wr.push(cur);cur=ww;}});if(cur)wr.push(cur);}});
-      const lh=14,th2=(wr.length-1)*lh,sy=y+(h-(stripText?TC_STRIP_HEIGHT:0))/2-th2/2+4;wr.forEach((ln,i)=>tcCtx.fillText(ln,x+w/2,sy+i*lh));}
+    tcRoundedRect(box.x,box.y,box.w,box.h,4);
+    if(isReady){tcCtx.shadowColor=TC_READY_COLOR;tcCtx.shadowBlur=10;}
+    tcCtx.strokeStyle=border;tcCtx.lineWidth=borderWidth;tcCtx.stroke();tcCtx.shadowBlur=0;
+    if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle='#ffffff';tcCtx.lineWidth=2;tcCtx.stroke();}
+    // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
+    tcCtx.fillStyle=isClosed?'rgba(90,90,90,0.6)':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
+    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'700':'400')+' 11px "Space Mono",monospace';tcCtx.fillStyle=textColor;
+    const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=13;
+    const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+4;
+    lines.forEach(function(line,index){tcCtx.fillText(line,box.x+box.w/2+2,firstBaseline+index*lineHeight);});
   });
   tcUpdateStatus();
+  // The view follows the thread: when the technology in view changes, it is brought to the middle.
+  const focusId=focusNode?focusNode.id:null;
+  if(focusId!==tcCentredTechId){tcCentredTechId=focusId;if(focusId)tcCenterOn(focusId);}
 }
 // The technologies that can be started now: every prerequisite held, open to the polity, not yet researched, not in progress.
 function tcReadyTechs(){
@@ -192,16 +268,27 @@ function tcUpdateStatus(){
   });
   if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','tc-status-label');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more, glowing green in the tree';status.appendChild(more);}
 }
-// Brings one technology to the middle of the view (its top to the top, when its opened box is taller than the view).
+// Keeps the tree inside the view: it cannot be dragged away, and a tree smaller than the view sits at its start.
+function tcClampView(){
+  if(!tcWrap)return;
+  const viewWidth=tcWrap.clientWidth,viewHeight=tcWrap.clientHeight;
+  const drawnWidth=TC_TREE_WIDTH*tcT.s,drawnHeight=TC_TREE_HEIGHT*tcT.s;
+  tcT.x=drawnWidth<=viewWidth?0:Math.min(0,Math.max(viewWidth-drawnWidth,tcT.x));
+  tcT.y=drawnHeight<=viewHeight?0:Math.min(0,Math.max(viewHeight-drawnHeight,tcT.y));
+}
+// Brings one technology to the middle of the view.
 function tcCenterOn(techId){
   const node=TC_NM[techId];if(!node||!tcWrap)return;
-  const box=tcR(node,tcLayout()),viewWidth=tcWrap.clientWidth,viewHeight=tcWrap.clientHeight,TC_VIEW_MARGIN=16;
-  tcT.x=viewWidth/2-(box.x+box.w/2)*tcT.s;
-  const centredTop=viewHeight/2-box.h*tcT.s/2;
-  tcT.y=(centredTop<TC_VIEW_MARGIN?TC_VIEW_MARGIN:centredTop)-box.y*tcT.s;
+  const box=tcBoxOf(node);
+  tcT.x=tcWrap.clientWidth/2-(box.x+box.w/2)*tcT.s;
+  tcT.y=tcWrap.clientHeight/2-(box.y+box.h/2)*tcT.s;
   tcApplyT();
 }
-function tcApplyT(){if(!tcCV)return;const tf=`translate(${tcT.x}px,${tcT.y}px) scale(${tcT.s})`;tcCV.style.transform=tf;tcCV.style.transformOrigin='0 0';tcCardLayer.style.transform=tf;tcCardLayer.style.transformOrigin='0 0';}
+function tcApplyT(){
+  if(!tcCV)return;
+  tcClampView();
+  tcCV.style.transform='translate('+tcT.x+'px,'+tcT.y+'px) scale('+tcT.s+')';tcCV.style.transformOrigin='0 0';
+}
 
 function tcEl(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
 // One pronounced number with its caption under it.
@@ -211,14 +298,26 @@ function tcNumberTile(valueText, caption, valueColor, captionColor){
   tile.appendChild(value);tile.appendChild(label);return tile;
 }
 function tcSectionLabel(text, color){const label=tcEl('div','tc-nc-label');label.textContent=text;label.style.color=color;return label;}
+// A row of technology names, each a button that brings that technology into view.
+function tcTechLinks(nodes){
+  const row=tcEl('div','tc-nc-links');
+  nodes.forEach(function(node){
+    const link=tcEl('button','tc-chip'+(research.isResearched(node.id)?' held':''));
+    link.textContent=(research.isResearched(node.id)?'\u2713 ':'')+node.name;
+    link.onclick=function(clickEvent){clickEvent.stopPropagation();tcSelectTech(node.id);};
+    row.appendChild(link);
+  });
+  return row;
+}
 
-// The selected technology, blown up in place inside the tree. Everything is shown in the box, without scrolling.
+// The technology in view, in the panel beside the tree: what it needs, the button to research it, what it gives and what it leads to.
 function tcUpdateCard(){
-  if(!tcCardLayer)return;tcCardLayer.innerHTML='';if(!tcSelNode)return;
-  const selectedNode=tcSelNode,domain=TC_DOM_META[selectedNode.domain],effects=selectedNode.effects[tcCP];
+  if(!tcDetail)return;tcDetail.innerHTML='';
+  const selectedNode=tcFocusNode();
+  if(!selectedNode)return;
+  const domain=TC_DOM_META[selectedNode.domain],effects=selectedNode.effects[tcCP];
   const lightColor=domain.bg,strongColor=domain.textDark;
-  const box=tcR(selectedNode,tcLayout());
-  const card=tcEl('div','tc-node-card');card.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.w+'px;background:rgba(10,10,10,0.97);';
+  const card=tcEl('div','tc-node-card');
   const inner=tcEl('div','tc-nc-inner');card.appendChild(inner);
 
   const hasAllPrerequisites=selectedNode.pre.every(research.isResearched),isDone=research.isResearched(selectedNode.id),access=selectedNode.access[tcCP];
@@ -229,12 +328,63 @@ function tcUpdateCard(){
   const progressPercent=researchCost>0?Math.min(100,Math.round(progressPoints/researchCost*100)):100;
 
   const topRow=tcEl('div','tc-nc-toprow'),tag=tcEl('span','tc-nc-tag'),cost=tcEl('span','tc-nc-cost');
-  tag.textContent=domain.label;tag.style.background=lightColor;tag.style.color=strongColor;
+  tag.textContent=domain.label+' \u00B7 tier '+(TC_TIER_NUMERALS[selectedNode.tier]||selectedNode.tier+1);tag.style.background=lightColor;tag.style.color=strongColor;
   cost.textContent=researchCost+' research pts';cost.style.color=lightColor;
   topRow.appendChild(tag);topRow.appendChild(cost);inner.appendChild(topRow);
   const title=tcEl('div','tc-nc-title');title.textContent=selectedNode.name;title.style.color=lightColor;inner.appendChild(title);
+
+  // The research button comes first, so that it is never below the fold.
+  let buttonState='cant',buttonText='';
+  const missing=tcMissingBefore(selectedNode.id);
+  if(isDone){buttonState='done';buttonText='\u2713 RESEARCHED';}
+  else if(activeProject){buttonState='progress';buttonText='RESEARCHING\u2026 '+progressPercent+'% ('+Math.round(progressPoints)+'/'+researchCost+') \u2014 click to cancel';}
+  else if(access===false){buttonState='cant';buttonText='NO ACCESS FOR YOUR POLITY';}
+  else if(!hasAllPrerequisites){buttonState='cant';buttonText=missing.length+' TECHNOLOG'+(missing.length===1?'Y':'IES')+' TO RESEARCH FIRST';}
+  else{buttonState='can';buttonText='START RESEARCH ('+researchCost+')';}
+  const currentProject=research.currentProject();
+  if(activeProject||isDone){
+    const bar=tcEl('div','tc-nc-progbar'),fill=tcEl('div','');
+    fill.style.cssText='width:'+(isDone?100:progressPercent)+'%;height:100%;background:'+(isDone?'#4ade80':'#4a9eff')+';';
+    bar.appendChild(fill);inner.appendChild(bar);
+  }
+  const researchButton=tcEl('button','tc-nc-research '+buttonState);researchButton.textContent=buttonText;
+  researchButton.onclick=function(clickEvent){
+    clickEvent.stopPropagation();
+    if(buttonState==='can')tcResearch(selectedNode.id,researchCost);
+    else if(buttonState==='progress')tcCancelResearch(selectedNode.id);
+  };
+  inner.appendChild(researchButton);
+  if(buttonState==='can'&&currentProject){
+    const switchNote=tcEl('div','tc-nc-tech');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#fbbf24';inner.appendChild(switchNote);
+  }
+
+  // The thread: what stands between you and this technology, earliest first. The first of them can be begun now.
+  if(!isDone&&missing.length){
+    inner.appendChild(tcSectionLabel('The way there \u2014 research in this order',TC_THREAD_COLOR));
+    inner.appendChild(tcTechLinks(missing));
+  }else if(selectedNode.pre.length){
+    inner.appendChild(tcSectionLabel('Built on',lightColor+'99'));
+    inner.appendChild(tcTechLinks(selectedNode.pre.map(function(id){return TC_NM[id];}).filter(Boolean)));
+  }
+
   const description=tcEl('div','tc-nc-desc');description.textContent=selectedNode.desc;description.style.color=lightColor+'dd';inner.appendChild(description);
-  const technicalDetail=tcEl('div','tc-nc-tech');technicalDetail.textContent=selectedNode.tech;technicalDetail.style.color=lightColor+'88';inner.appendChild(technicalDetail);
+
+  // What it leads to: the technologies it opens, your AI capability with it, and the rules of the game that name it.
+  const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
+  const opened=tcChildrenOf(selectedNode.id);
+  if(opened.length||(leads&&(leads.lines.length||leads.capabilityText))){
+    inner.appendChild(tcSectionLabel('Leads to',TC_OPENS_COLOR));
+    const leadList=tcEl('div','tc-nc-events');
+    function addLead(markText,text,markColor){
+      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',''),body=tcEl('span','');
+      mark.textContent=markText;mark.style.color=markColor;body.textContent=text;body.style.color=lightColor+'dd';
+      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
+    }
+    if(leads&&leads.capabilityText)addLead('AI',leads.capabilityText,'#4ade80');
+    if(leads)leads.lines.forEach(function(line){addLead('\u2192',line,'#fbbf24');});
+    if(leadList.children.length)inner.appendChild(leadList);
+    if(opened.length)inner.appendChild(tcTechLinks(opened));
+  }
 
   // What it gives you: three large numbers.
   inner.appendChild(tcSectionLabel('Gives you \u2014 as '+TC_PL[tcCP],lightColor+'99'));
@@ -264,28 +414,12 @@ function tcUpdateCard(){
     inner.appendChild(worldRow);
   }
 
-  // What it leads to: the technologies it opens, your AI capability with it, and the rules of the game that name it.
-  const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
-  if(leads&&(leads.opens.length||leads.lines.length||leads.capabilityText)){
-    inner.appendChild(tcSectionLabel('Leads to',lightColor+'99'));
-    const leadList=tcEl('div','tc-nc-events');
-    function addLead(markText,text,markColor){
-      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',''),body=tcEl('span','');
-      mark.textContent=markText;mark.style.color=markColor;body.textContent=text;body.style.color=lightColor+'dd';
-      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
-    }
-    if(leads.capabilityText)addLead('AI',leads.capabilityText,'#4ade80');
-    leads.lines.forEach(function(line){addLead('\u2192',line,'#fbbf24');});
-    if(leads.opens.length)addLead('\u25B6','Opens: '+leads.opens.join(' \u00B7 '),'#7fc0ff');
-    inner.appendChild(leadList);
-  }
-
-  // Events it makes more likely: the four most likely, each with its yearly chance.
+  // Events it makes more likely: the three most likely, each with its yearly chance.
   const drivenEvents=research.drivenEvents(selectedNode.id).slice().sort(function(first,second){return second.probability-first.probability;});
   if(drivenEvents.length){
     inner.appendChild(tcSectionLabel('Makes these events likelier (chance per year)',lightColor+'99'));
     const eventList=tcEl('div','tc-nc-events');
-    const TC_SHOWN_EVENT_COUNT=4;
+    const TC_SHOWN_EVENT_COUNT=3;
     drivenEvents.slice(0,TC_SHOWN_EVENT_COUNT).forEach(function(drivenEvent){
       const row=tcEl('div','tc-nc-event'),chance=tcEl('b',''),name=tcEl('span','');
       chance.textContent=Math.round(drivenEvent.probability*100)+'%';chance.style.color='#f87171';name.textContent=drivenEvent.name;name.style.color=lightColor+'dd';
@@ -295,40 +429,11 @@ function tcUpdateCard(){
     inner.appendChild(eventList);
   }
 
+  const technicalDetail=tcEl('div','tc-nc-tech');technicalDetail.textContent=selectedNode.tech;technicalDetail.style.color=lightColor+'88';inner.appendChild(technicalDetail);
   const accessLine=tcEl('div','tc-nc-tech');
   accessLine.textContent='Open to: '+['dem','auth','corp','ns'].map(function(polityKey){const polityAccess=selectedNode.access[polityKey];return TC_PL[polityKey]+' '+(polityAccess===true?'\u2713':polityAccess==='partial'?'(costlier)':'\u2717');}).join(' \u00b7 ');
   accessLine.style.color=lightColor+'88';inner.appendChild(accessLine);
-
-  // The research button closes the box, full width.
-  let buttonState='cant',buttonText='';
-  if(isDone){buttonState='done';buttonText='\u2713 RESEARCHED';}
-  else if(activeProject){buttonState='progress';buttonText='RESEARCHING\u2026 '+progressPercent+'% ('+Math.round(progressPoints)+'/'+researchCost+') \u2014 click to cancel';}
-  else if(access===false){buttonState='cant';buttonText='NO ACCESS FOR YOUR POLITY';}
-  else if(!hasAllPrerequisites){buttonState='cant';buttonText='PREREQUISITES MISSING';}
-  else{buttonState='can';buttonText='START RESEARCH ('+researchCost+')';}
-  const currentProject=research.currentProject();
-  if(buttonState==='can'&&currentProject){
-    const switchNote=tcEl('div','tc-nc-tech');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#fbbf24';inner.appendChild(switchNote);
-  }
-  if(activeProject||isDone){
-    const bar=tcEl('div','tc-nc-progbar'),fill=tcEl('div','');
-    fill.style.cssText='width:'+(isDone?100:progressPercent)+'%;height:100%;background:'+(isDone?'#4ade80':'#4a9eff')+';';
-    bar.appendChild(fill);inner.appendChild(bar);
-  }
-  const researchButton=tcEl('button','tc-nc-research '+buttonState);researchButton.textContent=buttonText;
-  researchButton.onclick=function(clickEvent){
-    clickEvent.stopPropagation();
-    if(buttonState==='can')tcResearch(selectedNode.id,researchCost);
-    else if(buttonState==='progress')tcCancelResearch(selectedNode.id);
-  };
-  inner.appendChild(researchButton);
-  card.addEventListener('click',function(clickEvent){clickEvent.stopPropagation();});
-  tcCardLayer.appendChild(card);
-
-  // The box in the tree is made exactly as tall as the card, so nothing is cut off and nothing scrolls.
-  const neededHeight=Math.ceil(card.offsetHeight);
-  if(Math.abs(neededHeight-tcExpandedHeight)>1){tcExpandedHeight=neededHeight;tcDraw();}
-  card.style.height=tcExpandedHeight+'px';
+  tcDetail.appendChild(card);
 }
 // Buffs and research completion are applied by the simulation engine; kept for API compatibility.
 function applyTechEffects() {}
@@ -359,46 +464,73 @@ function tcCompleteResearch(id){
   speakTech(id,null);
   tcDraw();tcUpdateCard();
 }
+// The whole height of the tree in view where that leaves it readable, and the technology in view in the middle.
 function tcFitView(){
   if(!tcWrap)return;
-  const L=tcLayout(),vw=tcWrap.clientWidth,vh=tcWrap.clientHeight;
-  // Never shrink the tree until its labels are unreadable: below that scale it is panned instead.
-  const TC_MINIMUM_FIT_SCALE=0.8;
-  tcT.s=Math.max(TC_MINIMUM_FIT_SCALE,Math.min(vw/L.W,vh/L.H)*0.96);
-  tcT.x=Math.max(8,(vw-L.W*tcT.s)/2);tcT.y=Math.max(8,(vh-L.H*tcT.s)/2);tcApplyT();
+  tcFittedViewHeight=tcWrap.clientHeight;
+  tcT.s=Math.min(1.25,Math.max(TC_MINIMUM_SCALE,tcWrap.clientHeight/TC_TREE_HEIGHT));
+  const focusNode=tcFocusNode();
+  tcCentredTechId=focusNode?focusNode.id:null;
+  if(focusNode)tcCenterOn(focusNode.id);else{tcT.x=0;tcT.y=0;tcApplyT();}
 }
 const tcSetPolity = window.tcSetPolity = function(p){
-  tcCP=p;document.querySelectorAll('#tc-polity-pills .tc-ppill').forEach(b=>b.classList.toggle('active',b.dataset.p===p));
+  tcCP=p;document.querySelectorAll('#tc-polity-pills .tc-ppill').forEach(function(pill){pill.classList.toggle('active',pill.dataset.p===p);});
   tcDraw();tcUpdateCard();
 };
 function tcInitLegend(){
   const leg=document.getElementById('tc-legend');if(!leg||leg.children.length)return;
-  Object.entries(TC_DOM_META).forEach(([,d])=>{const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.background=d.bg;el.style.borderColor=d.textDark+'88';el.style.color=d.textDark;leg.appendChild(el);});
+  Object.keys(TC_DOM_META).forEach(function(domainKey){const d=TC_DOM_META[domainKey];const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.background=d.bg;el.style.borderColor=d.textDark+'88';el.style.color=d.textDark;leg.appendChild(el);});
+}
+function tcZoomAt(viewX,viewY,factor){
+  const newScale=Math.min(Math.max(tcT.s*factor,TC_MINIMUM_SCALE*0.7),TC_MAXIMUM_SCALE);
+  tcT.x=viewX-(viewX-tcT.x)*(newScale/tcT.s);tcT.y=viewY-(viewY-tcT.y)*(newScale/tcT.s);tcT.s=newScale;tcApplyT();
+}
+function tcNodeAt(clientX,clientY){
+  const bounds=tcWrap.getBoundingClientRect(),treeX=(clientX-bounds.left-tcT.x)/tcT.s,treeY=(clientY-bounds.top-tcT.y)/tcT.s;
+  return TECHS.find(function(node){const box=tcBoxOf(node);return treeX>=box.x&&treeX<=box.x+box.w&&treeY>=box.y&&treeY<=box.y+box.h;})||null;
 }
 function tcInit(){
   if(tcInited)return;tcInited=true;
   tcCV=document.getElementById('tc-canvas');tcCtx=tcCV.getContext('2d');
-  tcWrap=document.getElementById('tc-wrap');tcCardLayer=document.getElementById('tc-card-layer');
+  tcWrap=document.getElementById('tc-wrap');tcDetail=document.getElementById('tc-detail');
   tcInitLegend();
   const statusLine=document.getElementById('tc-status');
   if(statusLine)statusLine.addEventListener('click',function(clickEvent){
     const techId=clickEvent.target.dataset?clickEvent.target.dataset.tech:null;
     if(!techId)return;
-    tcSelectTech(techId);tcCenterOn(techId);
+    tcSelectTech(techId);
   });
-  tcWrap.addEventListener('mousedown',e=>{if(e.button!==0)return;tcDrag=true;tcDS={x:e.clientX,y:e.clientY};tcTS={x:tcT.x,y:tcT.y};tcWrap.classList.add('grabbing');});
-  window.addEventListener('mousemove',e=>{if(!tcDrag)return;tcT.x=tcTS.x+(e.clientX-tcDS.x);tcT.y=tcTS.y+(e.clientY-tcDS.y);tcApplyT();});
-  window.addEventListener('mouseup',()=>{tcDrag=false;tcWrap.classList.remove('grabbing');});
-  tcWrap.addEventListener('wheel',e=>{e.preventDefault();const r=tcWrap.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,d=e.deltaY>0?0.88:1.14,ns=Math.min(Math.max(tcT.s*d,0.12),4);tcT.x=mx-(mx-tcT.x)*(ns/tcT.s);tcT.y=my-(my-tcT.y)*(ns/tcT.s);tcT.s=ns;tcApplyT();},{passive:false});
-  document.getElementById('tc-zi').onclick=()=>{tcT.s=Math.min(tcT.s*1.25,4);tcApplyT();};
-  document.getElementById('tc-zo').onclick=()=>{tcT.s=Math.max(tcT.s*0.8,0.25);tcApplyT();};
-  document.getElementById('tc-zr').onclick=()=>tcFitView();
-  tcWrap.addEventListener('click',e=>{
+  tcWrap.addEventListener('mousedown',function(e){if(e.button!==0)return;tcDrag=true;tcDS={x:e.clientX,y:e.clientY};tcTS={x:tcT.x,y:tcT.y};tcWrap.classList.add('grabbing');});
+  window.addEventListener('mousemove',function(e){if(!tcDrag)return;tcT.x=tcTS.x+(e.clientX-tcDS.x);tcT.y=tcTS.y+(e.clientY-tcDS.y);tcApplyT();});
+  window.addEventListener('mouseup',function(){tcDrag=false;tcWrap.classList.remove('grabbing');});
+  // One finger moves the tree on a touch screen.
+  tcWrap.addEventListener('touchstart',function(e){if(e.touches.length!==1)return;tcDrag=true;tcDS={x:e.touches[0].clientX,y:e.touches[0].clientY};tcTS={x:tcT.x,y:tcT.y};},{passive:true});
+  tcWrap.addEventListener('touchmove',function(e){if(!tcDrag||e.touches.length!==1)return;tcT.x=tcTS.x+(e.touches[0].clientX-tcDS.x);tcT.y=tcTS.y+(e.touches[0].clientY-tcDS.y);tcApplyT();e.preventDefault();},{passive:false});
+  tcWrap.addEventListener('touchend',function(){tcDrag=false;});
+  // The wheel moves along the tree, as it runs from left to right; with Ctrl (or a pinch) it zooms.
+  tcWrap.addEventListener('wheel',function(e){
+    e.preventDefault();
+    if(e.ctrlKey||e.metaKey){const bounds=tcWrap.getBoundingClientRect();tcZoomAt(e.clientX-bounds.left,e.clientY-bounds.top,e.deltaY>0?0.9:1.1);return;}
+    const fitsHeight=TC_TREE_HEIGHT*tcT.s<=tcWrap.clientHeight+1;
+    if(fitsHeight||e.shiftKey)tcT.x-=e.deltaX+e.deltaY;else{tcT.x-=e.deltaX;tcT.y-=e.deltaY;}
+    tcApplyT();
+  },{passive:false});
+  document.getElementById('tc-zi').onclick=function(){tcZoomAt(tcWrap.clientWidth/2,tcWrap.clientHeight/2,1.2);};
+  document.getElementById('tc-zo').onclick=function(){tcZoomAt(tcWrap.clientWidth/2,tcWrap.clientHeight/2,1/1.2);};
+  document.getElementById('tc-zr').onclick=function(){tcFitView();};
+  tcWrap.addEventListener('click',function(e){
     if(Math.abs(e.clientX-tcDS.x)>5||Math.abs(e.clientY-tcDS.y)>5)return;
-    const r=tcWrap.getBoundingClientRect(),wx=(e.clientX-r.left-tcT.x)/tcT.s,wy=(e.clientY-r.top-tcT.y)/tcT.s,L=tcLayout();
-    let hit=null;TECHS.forEach(n=>{const{x,y,w,h}=tcR(n,L);if(wx>=x&&wx<=x+w&&wy>=y&&wy<=y+h)hit=n;});
+    const hit=tcNodeAt(e.clientX,e.clientY);
+    // A second click on the technology in view lets the view go back to the one in research.
     tcSelNode=(hit&&tcSelNode&&hit.id===tcSelNode.id)?null:hit;tcDraw();tcUpdateCard();
   });
+  // A double click on a technology that can be begun begins it.
+  tcWrap.addEventListener('dblclick',function(e){
+    const hit=tcNodeAt(e.clientX,e.clientY);
+    if(!hit||research.isResearched(hit.id)||tcIsResearching(hit.id)||hit.access[tcCP]===false||!hit.pre.every(research.isResearched))return;
+    tcSelNode=hit;tcResearch(hit.id);
+  });
+  window.addEventListener('resize',function(){if(tcWrap&&tcWrap.clientHeight)tcFitView();});
 }
 
 // AI-voice descriptions — poetic, chilling, written as the voice of the technology itself
@@ -453,7 +585,7 @@ window.confirmResearch = function(id, cost) {
     tcResearch(id, cost);
 };
 
-export function clearTcSelection() { tcSelNode = null; }
+export function clearTcSelection() { tcSelNode = null; tcCentredTechId = null; }
 // Opens the card of one technology, as a click on its box would.
 export function tcSelectTech(techId) {
     tcSelNode = TECHS.find(function (tech) { return tech.id === techId; }) || null;

@@ -112,7 +112,6 @@
 
     <div id="tech-overlay" class="off">
         <div id="tc-hdr">
-            <div class="tc-logo">AGI / <em>Tech Tree</em></div>
             <div id="tc-legend"></div>
             <div id="tc-polity-pills">
                 <button class="tc-ppill" data-p="dem" onclick="tcSetPolity('dem')">Democracy</button>
@@ -123,16 +122,16 @@
             <div id="tc-hdr-right">
                 <button class="tc-zbtn" id="tc-zi">+</button>
                 <button class="tc-zbtn" id="tc-zo">−</button>
-                <button class="tc-zbtn" id="tc-zr">FIT</button>
-                <button id="tc-close-btn" onclick="showTab('earth')">✕ EARTH</button>
+                <button class="tc-zbtn" id="tc-zr" title="Fit the tree to the screen and bring the technology in view to the middle">FIT</button>
             </div>
         </div>
         <div id="tc-status"></div>
         <!-- what you can do about research and AI -->
         <div id="tc-actions"></div>
-        <div id="tc-wrap">
-            <canvas id="tc-canvas"></canvas>
-            <div id="tc-card-layer"></div>
+        <div id="tc-main">
+            <div id="tc-wrap"><canvas id="tc-canvas"></canvas></div>
+            <!-- the technology in view: the one clicked, else the one in research -->
+            <div id="tc-detail"></div>
         </div>
     </div>
 

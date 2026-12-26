@@ -5,7 +5,7 @@
 //   self-sufficiency  — a standing policy: a full-spectrum economy, inefficient for years, that no longer depends on trade
 //   alienation        — people who are no longer needed, in a country its machines run; it weakens the will to keep human government
 // Pure rules on the world object; no DOM.
-import { listCountries, clamp, seasonalAmount, seasonalChance, turnsInYears, TURNS_PER_YEAR, addLogEntry, displayName } from './world.js';
+import { listCountries, clamp, seasonalAmount, seasonalChance, turnsInYears, TURNS_PER_YEAR, addLogEntry, displayName, lastingFactorOf } from './world.js';
 import { capabilityPresentIn } from './capability.js';
 
 // Share of the world's advanced chips made in each country.
@@ -118,7 +118,7 @@ export function updateEconomyOf(world, country) {
     const aiUse = aiUseOf(world, country);
 
     // Growth from AI, every year.
-    country.aiGrowthPerYear = country.machineRule ? 0 : AI_GROWTH_PER_YEAR_AT_FULL_USE * aiUse * compute.access;
+    country.aiGrowthPerYear = country.machineRule ? 0 : AI_GROWTH_PER_YEAR_AT_FULL_USE * aiUse * compute.access * lastingFactorOf(country, 'aiGrowth');
     country.cumulativeGrowthFactor = (country.cumulativeGrowthFactor || 1) * (1 + seasonalAmount(ORDINARY_GROWTH_PER_YEAR + country.aiGrowthPerYear));
 
     // Trade: income moves with how the country's use of AI compares with the world's, measured from where it began.
@@ -164,7 +164,7 @@ function updateAlienationOf(world, country, aiUse) {
     if (country.machineRule) return;
     const alienation = alienationCausesOf(world, country, aiUse);
     const pressure = alienation.causes.reduce(function (sum, cause) { return sum + cause.points; }, 0);
-    const target = clamp(pressure * alienation.holdFactor, 0, 100);
+    const target = clamp(pressure * alienation.holdFactor * lastingFactorOf(country, 'alienation'), 0, 100);
     // The first reading is where the country already stands.
     if (country.alienationIsMeasured === undefined) { country.alienation = target; country.alienationIsMeasured = true; }
     country.alienation = clamp(country.alienation + seasonalChance(ALIENATION_PACE_PER_YEAR) * (target - country.alienation), 0, 100);

@@ -52,8 +52,8 @@ const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-
 // Only for a player who has a focus tree (see engine/focusTrees.js).
 const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, place: 'cornerAlways', reveals: ['focus'], targets: ['#focus-begin', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-strategy'], waitsFor: 'focusStarted', afterwards: 'showEarth',
     title: 'Your own problems',
-    text: function (context) { return '<b>' + context.playerName + '</b> starts with problems no one else has. The STRATEGY board is where you answer them.<br><br>A box is a course of a few seasons that leaves something lasting. Under each problem are two answers, and <b>boxes joined by ✕ close each other for good</b>.'; },
-    waitText: 'Open STRATEGY at the top, click a box in the top row, press BEGIN.' };
+    text: function (context) { return '<b>' + context.playerName + '</b> starts with problems no one else has. The STRATEGY board is where you answer them.<br><br>A box is a course of a few seasons that leaves something lasting. Under each problem are two answers, and <b>boxes joined by ✕ close each other for good</b>.<br><br>Beside it is a second tree, <b>AI POLICY</b>: what you do about the machines themselves. One focus of each tree can be under way at the same time.'; },
+    waitText: 'Open STRATEGY at the top, click a box in the top row of YOUR COURSE, press BEGIN.' };
 const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], clickTargets: ['#btn-end-season'], waitsFor: 'endTurn',
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },

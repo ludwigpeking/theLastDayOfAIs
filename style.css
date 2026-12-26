@@ -1044,3 +1044,102 @@ button.decision-note:hover { background: rgba(255,209,102,0.24); }
 #tc-actions .act-btn, .dom-stats .act-btn { margin: 0; }
 .board .act-hdr { margin: -14px 0 10px; }
 @media (max-width: 820px) { .tab-btn { padding: 0 14px; } }
+
+/* ── The TECH board: the tree runs from left to right, the technology in view sits in a panel beside it ── */
+#tc-hdr { height: 34px; padding: 0 12px; flex-wrap: nowrap; overflow: hidden; }
+#tc-main { flex: 1; min-height: 0; display: flex; }
+#tc-wrap { flex: 1; min-width: 0; }
+#tc-detail { width: 340px; flex: none; overflow-y: auto; border-left: 1px solid #1d3a4a; background: rgba(6,10,18,0.98); }
+#tc-detail .tc-node-card { position: static; border: 0; box-shadow: none; border-radius: 0; background: transparent; }
+.tc-nc-links { display: flex; flex-wrap: wrap; gap: 4px; }
+.tc-chip.held { border-color: #2f5f50; color: #8fbfae; background: transparent; }
+@media (max-width: 820px) {
+    #tc-main { flex-direction: column; }
+    #tc-detail { width: auto; max-height: 46%; border-left: 0; border-top: 1px solid #1d3a4a; }
+    #tc-legend, #tc-polity-pills { display: none; }
+}
+
+/* ── The STRATEGY board: two focus trees and the card of the selected focus, on one screen ── */
+#board-strategy { display: flex; flex-direction: column; }
+#board-strategy.off { display: none; }
+#focus-body.fills-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 18px 8px; }
+#focus-body .sub-tab-bar { margin-bottom: 10px; flex: none; }
+#focus-body.fills-board .focus-layout { flex: 1; min-height: 0; height: auto; gap: 12px; }
+.focus-column { flex: 6 1 0; min-width: 0; display: flex; flex-direction: column; }
+.focus-column.narrow { flex: 3.5 1 0; }
+.focus-column .focus-tree { flex: 1; min-height: 0; }
+.focus-tree-title { flex: none; font-size: 0.76rem; letter-spacing: 0.14em; color: #e0ecf8; padding-bottom: 5px; cursor: help; }
+.focus-tree-title span { color: #6f8ea6; letter-spacing: 0.06em; margin-left: 8px; }
+.focus-node { flex-direction: column; justify-content: center; gap: 3px; text-align: center; padding: 5px 4px; min-height: 0; }
+.focus-node-icon { width: 30px; height: 30px; }
+.focus-node-text { align-items: center; }
+.focus-node-name { font-size: 0.7rem; line-height: 1.2; }
+.focus-column.narrow .focus-node { width: 31%; }
+.focus-row-label { left: 6px; top: 3px; }
+.focus-card { width: 300px; padding: 12px 14px; }
+.focus-card .dom-section-title { margin-top: 10px; }
+.focus-foot-note { flex: none; font-size: 0.7rem; color: #6f8ea6; padding-top: 6px; }
+@media (max-width: 820px) {
+    #board-strategy { display: block; }
+    #focus-body.fills-board { display: block; }
+    #focus-body.fills-board .focus-layout { flex-direction: column; height: auto; }
+    .focus-column { flex: none; }
+    .focus-column .focus-tree { min-height: 440px; min-width: 0; }
+    .focus-column.narrow .focus-tree { min-height: 540px; }
+    .focus-node { width: 16%; }
+}
+
+/* ── A board packed for one screen: its sections stand side by side, its numbers are single lines ── */
+.brd-body.packed { max-width: none; padding: 10px 18px 6px; column-width: 400px; column-gap: 22px; }
+.packed .dom-hdr, .packed .strat-hint, .packed .sub-tab-bar { column-span: all; }
+.packed .dom-hdr { margin-bottom: 10px; padding-bottom: 8px; gap: 12px; }
+.packed .dom-flag { font-size: 1.9rem; }
+.packed .dom-name { font-size: 1.05rem; margin-bottom: 2px; }
+.packed .emblem { width: 40px; height: 40px; }
+.packed .strat-hint { margin-bottom: 10px; }
+.dom-block { break-inside: avoid; margin-bottom: 12px; }
+.packed .dom-section-title { margin-bottom: 6px; padding-bottom: 3px; font-size: 0.72rem; }
+.packed .dom-stats { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; margin-bottom: 6px; }
+.packed .dom-stat { padding: 4px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.packed .dom-k { margin: 0; font-size: 0.69rem; letter-spacing: 0.04em; }
+.packed .dom-v { font-size: 0.82rem; text-align: right; }
+.packed .act-hdr { margin: 2px 0 4px; }
+.packed .dom-stats .act-btn { padding: 5px 8px; font-size: 0.72rem; box-shadow: 0 2px 0 #0a1c36; }
+.packed .ldg-table td { padding: 3px 8px; }
+.packed .doc-grid { grid-template-columns: 1fr; }
+
+/* ── The LEDGER on one screen: the table scrolls under its own header, the board does not ── */
+#board-ledger { display: flex; flex-direction: column; overflow: hidden; }
+#board-ledger.off { display: none; }
+#ledger-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 18px 0; }
+#ledger-body .sub-tab-bar { margin-bottom: 6px; flex: none; }
+#ldg-content { flex: 1; min-height: 0; overflow: auto; }
+#ldg-content .ldg-note { margin: 0 0 4px; }
+#ldg-content .ldg-table th, #ldg-content .ldg-table td { padding: 4px 8px; }
+#ldg-content .ldg-table thead th { position: sticky; top: 0; background: #00000a; z-index: 1; }
+@media (max-width: 820px) {
+    /* On a phone the wide tree keeps its width and is moved sideways; the narrow one fits. */
+    .focus-column { overflow-x: auto; }
+    .focus-column:not(.narrow) .focus-tree { min-width: 720px; min-height: 460px; }
+    .focus-column:not(.narrow) .focus-node { width: 15%; }
+    .focus-card { width: auto; }
+}
+@media (max-width: 820px) {
+    /* The lower bar never runs under END SEASON: what does not fit is reached by sliding the bar. */
+    #hud-bot-left { flex: 1; overflow-x: auto; scrollbar-width: none; }
+    #hud-bot-left > * { flex: none; white-space: nowrap; }
+    #btn-end-season { flex: none; white-space: nowrap; }
+    #turn-num { font-size: 0.8rem; }
+}
+@media (max-width: 820px) {
+    /* On a phone the six tags take one row and the research, AI and power points the row under it, so that
+       neither covers the other. */
+    #tab-bar { flex-wrap: wrap; height: 72px; overflow: hidden; }
+    .tab-btn { flex: 1 1 auto; height: 40px; padding: 0 4px; letter-spacing: 0.02em; font-size: 0.7rem; }
+    #status-bar { position: static; flex: 1 0 100%; height: 32px; margin: 0; justify-content: space-between; border-top: 1px solid rgba(74,158,255,0.12); }
+    #status-research { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .board, #tech-overlay, #hud-top { top: 100px; }
+    /* The tree needs the room: what could be researched is found in the tree itself. */
+    #tc-status .tc-chip, #tc-status .tc-status-label { display: none; }
+    #tc-hdr { display: none; }
+}

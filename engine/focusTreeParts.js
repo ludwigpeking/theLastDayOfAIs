@@ -1,10 +1,10 @@
 // The parts every focus tree is made of, and a short way to write a tree of the usual shape:
 // three problems, two answers under each, three directions, one long goal.
 
-export const PROBLEM_SEASONS = 2;
-export const ANSWER_SEASONS = 3;
-export const DIRECTION_SEASONS = 3;
-export const GOAL_SEASONS = 4;
+export const PROBLEM_SEASONS = 3;
+export const ANSWER_SEASONS = 5;
+export const DIRECTION_SEASONS = 6;
+export const GOAL_SEASONS = 8;
 export const DIRECTION_COST = 20;
 export const GOAL_COST = 30;
 export const GOAL_OBJECTIVE_PROGRESS = 0.5;
@@ -19,6 +19,42 @@ export function longGoal(id, name, problem, directionIds, icon) {
         requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS,
         now: { powerPoints: 80 }, incomeBonus: 0.10,
     };
+}
+
+// The trees are written with modest numbers. A focus takes more than a year and closes another for good, so what it
+// leaves behind is made this much larger before the player sees it or the engine applies it.
+const ONE_TIME_STRENGTH = 2;          // changes at completion: legitimacy +3 becomes +6
+const SEASONAL_STRENGTH = 1.5;        // changes every season, for good
+const GROWTH_STRENGTH = 1.5;           // economy and army, per year
+const INCOME_STRENGTH = 2;
+const COST_STRENGTH = 1.5;            // distance of a cost factor from 1: 30% cheaper becomes 45% cheaper
+const EFFECT_STRENGTH = 1.5;
+const CHANCE_STRENGTH = 2;
+const ONE_TIME_FACTOR_KEYS = ['militaryFactor', 'marketShareFactor', 'followersFactor'];
+
+function roundedTo(value, step) { return Math.round(value / step) * step; }
+function tidy(value) { return Math.round(value * 1000) / 1000; }
+function strengthenedFactor(factor, strength) { return tidy(Math.max(0.2, 1 + roundedTo((factor - 1) * strength, 0.05))); }
+function strengthenedRecord(record, strengthen) {
+    const result = {};
+    for (const key of Object.keys(record)) result[key] = strengthen(record[key], key);
+    return result;
+}
+
+// A copy of the focus with its effects at the strength the game uses.
+export function strengthened(focus) {
+    const result = Object.assign({}, focus);
+    if (focus.now) result.now = strengthenedRecord(focus.now, function (amount, key) {
+        return ONE_TIME_FACTOR_KEYS.includes(key) ? tidy(1 + (amount - 1) * ONE_TIME_STRENGTH) : tidy(amount * ONE_TIME_STRENGTH);
+    });
+    if (focus.perSeason) result.perSeason = strengthenedRecord(focus.perSeason, function (amount) { return tidy(amount * SEASONAL_STRENGTH); });
+    if (focus.growthPerYear) result.growthPerYear = tidy(focus.growthPerYear * GROWTH_STRENGTH);
+    if (focus.militaryGrowthPerYear) result.militaryGrowthPerYear = tidy(focus.militaryGrowthPerYear * GROWTH_STRENGTH);
+    if (focus.incomeBonus) result.incomeBonus = tidy(focus.incomeBonus * INCOME_STRENGTH);
+    if (focus.costFactors) result.costFactors = strengthenedRecord(focus.costFactors, function (factor) { return strengthenedFactor(factor, COST_STRENGTH); });
+    if (focus.effectFactors) result.effectFactors = strengthenedRecord(focus.effectFactors, function (factor) { return strengthenedFactor(factor, EFFECT_STRENGTH); });
+    if (focus.chanceBonuses) result.chanceBonuses = strengthenedRecord(focus.chanceBonuses, function (bonus) { return tidy(bonus * CHANCE_STRENGTH); });
+    return result;
 }
 
 // A problem the player starts with. effects: what recognising it gives (see the list of fields in focusTrees.js).

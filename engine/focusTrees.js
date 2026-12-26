@@ -10,10 +10,11 @@
 // A focus: { id, name, row, column, seasons, cost, problem, requires, requiresAny, exclusiveWith, objectiveProgress,
 //            now, perSeason, growthPerYear, militaryGrowthPerYear, incomeBonus, costFactors, effectFactors,
 //            chanceBonuses, unlocks, doctrine }
-// problem: the situation the focus answers, in the player's own terms. Everything else is applied by focuses.js
-// exactly as written here, and the player is shown the same numbers.
+// problem: the situation the focus answers, in the player's own terms. The effects are written modestly here and
+// enlarged once, at the end of this file (see strengthened in focusTreeParts.js); the player is shown, and
+// focuses.js applies, the enlarged numbers.
 
-import { PROBLEM_SEASONS, ANSWER_SEASONS, DIRECTION_SEASONS, DIRECTION_COST, longGoal as buildLongGoal } from './focusTreeParts.js';
+import { PROBLEM_SEASONS, ANSWER_SEASONS, DIRECTION_SEASONS, DIRECTION_COST, longGoal as buildLongGoal, strengthened } from './focusTreeParts.js';
 import { STATE_FOCUS_TREES } from './focusTreesStates.js';
 import { CORPORATION_FOCUS_TREES } from './focusTreesCorporations.js';
 import { MOVEMENT_FOCUS_TREES } from './focusTreesMovements.js';
@@ -566,3 +567,4 @@ export const FOCUS_TREES = {
 };
 
 Object.assign(FOCUS_TREES, STATE_FOCUS_TREES, CORPORATION_FOCUS_TREES, MOVEMENT_FOCUS_TREES);
+for (const actorId of Object.keys(FOCUS_TREES)) FOCUS_TREES[actorId].focuses = FOCUS_TREES[actorId].focuses.map(strengthened);

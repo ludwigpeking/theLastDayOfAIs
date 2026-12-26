@@ -598,7 +598,7 @@ export function evaluateMilestones(world, actorId) {
         return {
             id: milestone.id, label: milestone.label, achieved: achieved,
             progress: achieved ? 1 : clamp(milestone.measure(world, actor), 0, 1),
-            rewardText: '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ', +' + Math.round(100 * reward.incomeBonus) + '% income for good' : ''),
+            rewardText: '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ', +' + Math.round(100 * reward.incomeBonus) + '% power points every season, for good' : ''),
         };
     });
 }
@@ -618,7 +618,7 @@ export function updateMilestones(world, actorId) {
         actor.milestones[key] = world.turn;
         actor.powerPoints += reward.powerPoints;
         actor.incomeBonus = (actor.incomeBonus || 0) + reward.incomeBonus;
-        const rewardText = '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ', +' + Math.round(100 * reward.incomeBonus) + '% income for good' : '');
+        const rewardText = '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ', +' + Math.round(100 * reward.incomeBonus) + '% power points every season, for good' : '');
         addLogEntry(world, { kind: 'milestone', actorId: actorId, importance: 2, text: 'MILESTONE — ' + doctrine.name + ': ' + milestone.label + ' (' + rewardText + ')' });
         reached.push({ id: milestone.id, label: milestone.label, rewardText: rewardText, doctrineName: doctrine.name });
     });

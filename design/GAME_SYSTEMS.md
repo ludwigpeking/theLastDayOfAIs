@@ -433,13 +433,20 @@ nine have been through a balance pass. Bots still play by doctrine.
 | Row | What it holds | Time |
 |---|---|---|
 | 0 · Your problems | three situations the player really starts with | 2 seasons, free |
-| 1 · Two answers to each | pairs that close each other for good | 3 seasons, 10–25 PP |
-| 2 · Your direction | three courses that close each other; each adopts a doctrine | 3 seasons, 20 PP |
-| 3 · The long goal | open once the objective is half reached | 4 seasons, 30 PP |
+| 1 · Two answers to each | pairs that close each other for good | 5 seasons, 10–25 PP |
+| 2 · Your direction | three courses that close each other; each adopts a doctrine | 6 seasons, 20 PP |
+| 3 · The long goal | open once the objective is half reached | 8 seasons, 30 PP |
+
+(The first row, the problems, takes 3 seasons each.)
 
 Rules:
 
-- One focus is under way at a time. Starting another abandons it: its seasons and its price are lost.
+- One focus of each tree is under way at a time (see 17.1 for the second tree). Starting another in the same tree
+  abandons it: its seasons and its price are lost.
+- The numbers in the tree files are written modestly and enlarged once when the trees are loaded
+  (`strengthened` in `focusTreeParts.js`): one-time changes ×2, changes per season ×1.5, growth ×1.5, the share of
+  power points ×2, the distance of a cost or effect factor from 1 ×1.5, chances ×2. The card and the engine use the
+  enlarged numbers.
 - A focus needs its parent (row 1), or any one of several parents (rows 2 and 3).
 - What a completed focus leaves behind is applied by the engine exactly as the card says: one-time changes
   (legitimacy, army, welfare, research, tension …), lasting changes (growth per year, army per year, legitimacy or
@@ -466,6 +473,29 @@ goal-seeking bot; without `--focus` the same roles play the classic doctrine, fo
 each): a tree adds roughly 10–20 points of objective progress. Three answers were retuned after it: Russia's
 *War Economy* (was a sure win with the Nuclear Veto), Ukraine's *Land for Time* (cheap peace and growth; it now costs
 legitimacy enough to bring a government down), Singapore's *Smart Nation* (cheap automation ousted the government).
+
+### 17.1 The second tree: AI policy (`engine/focusTreesAiPolicy.js`)
+
+Every player walks a second tree beside the tree of their own course, with its own focus under way. It asks what the
+player does about AI itself. There is one tree for states, one for corporations and one for movements.
+
+| Row | Question (states) | Opens with |
+|---|---|---|
+| 0 · The stance | who builds the machines: the state, the market, or nobody | the start |
+| 1 · The compute | build it, license it, or borrow it | a technology (advanced semiconductors or scaling laws) |
+| 2 · The work | automate everything, pay a dividend, or keep work a right | a technology (autonomous agents, code generation or long-horizon agents) |
+| 3 · The switch | hold it, race, or put machines in the ministries | the Upheaval |
+| 4 · The settlement | human primacy, partnership, or hand over the keys | the Threshold |
+
+- Each row has three answers that close each other; a row needs any answer of the row above and its gate. So the
+  tree lasts the whole game and research decides when it moves. Focuses take 5 to 8 seasons and cost 15 to 50 PP.
+- Besides the effects of the first tree, an answer can leave a lasting factor (`lastingFactors`, read through
+  `lastingFactorOf` in `world.js`): on research output, on growth from AI, on the risk of a machine takeover of the
+  country, on the level alienation tends to. Corporations and movements have the research factor only.
+- State: `actor.focus.aiPolicy = { currentId, seasonsDone, completed }`; what both trees leave behind is kept
+  together in `actor.focus.modifiers`. A game saved before the second tree existed gets an empty one.
+- `listFocuses`, `currentFocusOf` and `abandonFocus` take the track (`'course'` or `'aiPolicy'`); `advanceFocus`
+  returns the list of focuses completed in the season.
 
 ## 18. What the numbers mean
 
@@ -573,13 +603,23 @@ the pointer does not bring down the menu bar of macOS.
 | Tag | Shows | Actions done there |
 |---|---|---|
 | EARTH | The globe; WHERE THE WORLD STANDS (the age, the three events, how the world would end today, the seven forks) | On another country (click it), in a war, and on the world stage (treaties, summits) |
-| STRATEGY | The focus tree, then what your side wants, the turning points, the doctrine | Focuses, doctrine |
+| STRATEGY | Two pages: the two focus trees side by side with the card of the selected focus; what your side wants, reach, turning points, standing, doctrine | Focuses, doctrine |
 | DOMESTIC | The player's own country or organisation. Clicking one's own country on the globe opens it | The buttons sit under the numbers they change: the regime, society, economy, army, standing policies |
-| TECH | The technology tree | Research, and the actions on research and AI |
+| TECH | The technology tree, from left to right, and a panel with the technology in view | Research, and the actions on research and AI |
 | LEDGER | Every country, corporation and movement | A row opens the entry with what can be done to it (a corporation or movement at home is regulated, nationalized or banned from here) |
 | CHRONICLE | The history; a second page lists every act of the last seasons | — |
 
-- A greyed action says what would unlock it, in the place where it will appear.
+- A greyed action stands in the place where it will appear; its hover text says what would unlock it.
+- **Each tag fits one screen** on a desktop window. DOMESTIC and the second page of STRATEGY are packed into
+  blocks that stand side by side (`packIntoBlocks`), with every number on one line. The LEDGER scrolls its table under
+  a fixed header. The CHRONICLE is a log and grows.
+- **The technology tree runs from left to right** (`techTree.js`): a column for each tier, a row for each line of
+  work. The tree is read from one technology, the one clicked, else the one in research, else the cheapest that can be
+  begun. The view is centred on it; the way to it is drawn in gold (walked parts in green), what it opens in blue.
+  Other lines are drawn faintly, and only from one tier to the next. The panel beside the tree shows that technology:
+  the research button first, then the technologies still to be researched on the way, in order, then what it leads to.
+  The wheel moves along the tree; Ctrl and the wheel zoom; a double click begins a technology that can be begun.
+- "Income" is called what it is: power points every season.
 - **A technology says what it leads to** (`engine/techLeads.js`): the technologies it opens, the player's AI capability
   with it, and each rule of the simulation that names it (actions it opens, what it does in war, to the risk of a
   takeover, to nuclear use). The season report repeats it when the technology is acquired.

@@ -41,6 +41,13 @@ export function actingSeasonOf(world, actorId) {
     return hash % TURNS_PER_YEAR;
 }
 
+// What the completed focuses of an actor have left behind as a lasting factor (see focuses.js), or 1.
+// factorName: 'research' | 'takeoverRisk' | 'aiGrowth' | 'alienation'
+export function lastingFactorOf(actor, factorName) {
+    const factors = actor && actor.focus && actor.focus.modifiers ? actor.focus.modifiers.lastingFactors : null;
+    return factors && factors[factorName] !== undefined ? factors[factorName] : 1;
+}
+
 export function clamp(value, minimum, maximum) {
     if (Number.isNaN(value)) return minimum;
     return Math.min(maximum, Math.max(minimum, value));
