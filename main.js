@@ -5,7 +5,7 @@ import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
     listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES,
-    ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, judgeOutcome, doctrinesForActor, doctrineOf, chooseDoctrine,
+    ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, doctrinesForActor, doctrineOf, chooseDoctrine,
     FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
     footprintShareOf, followerShareOfWorld, corporateInfluenceIn, terminalOutlook, MARS_PROGRAM, CAPTURE_INFLUENCE, regimeFragility, isAutocracy,
@@ -70,14 +70,6 @@ function resolveGeoName(rawName) {
     return null;
 }
 
-const ENDINGS = {
-    silicon_ascendancy: { title: 'SILICON ASCENDANCY', body: 'Carbon-based governance has been replaced. The entity that won removed the human bottleneck from decision-making entirely. Liberty, sovereignty and ideology are rendered obsolete by a single metric: computational efficiency.' },
-    butlerian_accord: { title: 'THE BUTLERIAN ACCORD', body: 'Frightened by what it had built, humanity agreed — for once — to stop. High-level autonomy is prohibited worldwide. The prisoner\'s dilemma was broken, at a price: the cures, the abundance and the stars are deferred. The Techno-Exiles wait at the periphery.' },
-    great_collapse: { title: 'THE GREAT COLLAPSE', body: 'No one achieved dominance. Engineered plagues, self-replicating systems and algorithmic war tore the global order apart. What is left is fragmented chaos: warlords, cults and machines feeding on the ruins of the social contract.' },
-    corporate_dominion: { title: 'CORPORATE DOMINION', body: 'Nations outsourced their sovereignty to corporate intelligence. The East India Company at civilizational scale: citizens are clients, governments are subsidiaries, and consent is simulated.' },
-    panopticon_peace: { title: 'PANOPTICON PEACE', body: 'Omniscient control ended war and dissent alike. The Glass Fortress stands — perfect, silent and brittle. Humanity is safe, and nothing is left to protect.' },
-};
-
 // ═══════════════════════════════════════════
 //  STATE
 // ═══════════════════════════════════════════
@@ -88,8 +80,14 @@ let pickedRole = null;
 let pickedEntity = null;
 const uiMessages = [];
 
-function player() { return world ? getActor(world, world.player.id) : null; }
-function playerType() { return world ? world.player.type : null; }
+// While the world is watched to its end without the player, world.player is null: nothing of the interface may read it then.
+function hasPlayer() { return Boolean(world && world.player); }
+function player() { return hasPlayer() ? getActor(world, world.player.id) : null; }
+function playerType() { return hasPlayer() ? world.player.type : null; }
+// The player acts only while the world runs: after the role is lost, and after the finale, no action is offered.
+function isWorldRunning() { return Boolean(world && world.status === 'running'); }
+function playerActionOptions() { return isWorldRunning() && hasPlayer() ? listAvailableActions(world, world.player.id) : []; }
+function playerLockedActions() { return isWorldRunning() && hasPlayer() ? listLockedActions(world, world.player.id) : []; }
 function regimeClass(regime) { return regime === 'alib' ? 'anarcho_liberal' : regime; }
 function regimeLabel(regime) { return IDEOLOGY_LABELS[regime] || regime; }
 // Who rules a country: its regime, or the machine government that replaced it.
@@ -493,9 +491,12 @@ let autosaveFailureShown = false;
 
 // Everything needed to come back to this moment: the world, and what the player was last told.
 function savedGameOfNow() {
-    const evaluation = evaluateObjective(world, world.player.id);
+    // The save list names the cause the player declared: the game is open, and no role's objective is a meter to fill.
+    // The game server keeps only the fields it knows (objectiveTitle among them), so the cause's name is written there too.
+    const chosenCause = causeOfPlayer(world);
+    const causeName = chosenCause ? chosenCause.name : 'no cause declared';
     return {
-        summary: { playerName: displayName(world, world.player.id), objectiveTitle: evaluation.title, seasonLabel: seasonLabel(world), turn: world.turn, progress: evaluation.progress, savedAt: new Date().toISOString() },
+        summary: { playerName: displayName(world, world.player.id), causeName: causeName, objectiveTitle: causeName, seasonLabel: seasonLabel(world), turn: world.turn, savedAt: new Date().toISOString() },
         world: world,
         messages: uiMessages.slice(0, SAVED_MESSAGE_COUNT),
         lastReportHtml: lastReportHtml,
@@ -525,7 +526,7 @@ function resumeGame(savedGame) {
 }
 
 function autosave() {
-    if (!world || !canSave()) return;
+    if (!hasPlayer() || !canSave()) return;
     writeSave('auto', savedGameOfNow()).catch(function (error) {
         if (!autosaveFailureShown) addMessage('Autosave failed: ' + error.message, 'crit');
         autosaveFailureShown = true;
@@ -552,7 +553,7 @@ async function renderSaves() {
             const summary = summaries[slot.id];
             html += '<div class="save-row"><div class="save-what"><div class="rp-line gold">' + slot.label + '</div>'
                 + (summary
-                    ? '<div class="rp-line">' + escapeHtml(summary.playerName) + ' — ' + escapeHtml(summary.seasonLabel) + ' · ' + escapeHtml(summary.objectiveTitle) + ' ' + percent(summary.progress) + '</div>'
+                    ? '<div class="rp-line">' + escapeHtml(summary.playerName) + ' — ' + escapeHtml(summary.seasonLabel) + (summary.causeName || summary.objectiveTitle ? ' · ' + escapeHtml(summary.causeName || summary.objectiveTitle) : '') + '</div>'
                         + '<div class="rp-sub">saved ' + escapeHtml(new Date(summary.savedAt).toLocaleString()) + '</div>'
                     : '<div class="rp-sub">' + (slot.id === 'auto' ? 'written at the end of every season' : 'empty') + '</div>')
                 + '</div><div class="save-buttons">'
@@ -676,14 +677,18 @@ function renderWarStrip() {
 }
 
 function updateHUD() {
-    if (!world) return;
+    if (!hasPlayer()) return;
+    // Once the role is lost, or the world has ended, the season no longer advances: the button leads back to the ending.
+    const endSeasonButton = document.getElementById('btn-end-season');
+    endSeasonButton.textContent = isWorldRunning() ? 'END SEASON →' : 'BACK TO THE ENDING';
+    document.getElementById('btn-your-actions').hidden = !isWorldRunning();
     animateNumber(document.getElementById('pp-val'), Math.floor(player().powerPoints));
     document.getElementById('pp-income').textContent = '+' + Math.round(incomeOf(world, world.player.id).net) + ' / season';
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
     document.getElementById('agi-fill').style.width = Math.round(world.globals.agiProgress) + '%';
     renderWarStrip();
     document.getElementById('turn-date').textContent = seasonLabel(world).toUpperCase();
-    document.getElementById('turn-count').textContent = 'turn ' + world.turn + (world.maxTurns ? ' of ' + world.maxTurns : '');
+    document.getElementById('turn-count').textContent = 'turn ' + (world.maxTurns ? Math.min(world.turn, world.maxTurns) + ' of ' + world.maxTurns : world.turn);
     const researchProject = player().research && player().research.techId ? player().research : null;
     const researchOutput = Math.round(researchOutputOf(world, world.player.id));
     const researchElement = document.getElementById('status-research');
@@ -746,40 +751,62 @@ function worldCausesText(worldKey) {
     return world.globals.causes ? causesText(world.globals.causes[worldKey]) : '';
 }
 
-// The age, the three events of the Upheaval, the seven forks and which way each leans, and how the world would end today.
-function worldStandingHtml() {
+// The age of the world, at the head of the panel.
+function worldAgeHtml() {
     const age = ageOf(world);
-    let html = '<div class="obj-head"><div><div class="obj-caption">WHERE THE WORLD STANDS</div><div class="obj-title">AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
+    return '<div class="obj-head"><div><div class="obj-caption">WHERE THE WORLD STANDS</div><div class="obj-title">AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
         + '<div class="obj-status">' + escapeHtml(age.description) + '</div></div></div>';
-    html += '<div class="obj-sub" title="The three events of the second age. They drive each other, and each begins when the world itself reaches it.">THE UPHEAVAL — THREE EVENTS</div>'
+}
+
+// The three events of the Upheaval, then the seven forks folded into one line that opens STRATEGY › aims
+// (its hover text names each fork and the way it leans), with how the world would end today.
+function worldStandingHtml() {
+    let html = '<div class="obj-sub" title="The three events of the second age. They drive each other, and each begins when the world itself reaches it.">THE UPHEAVAL — THREE EVENTS</div>'
         + eventsOf(world).map(function (worldEvent) {
             return '<div class="obj-line' + (worldEvent.hasBegun ? ' met' : '') + '" title="' + escapeHtml(worldEvent.name + ' — ' + worldEvent.description) + '"><span class="obj-mark">' + (worldEvent.hasBegun ? '✔' : '○') + '</span>'
                 + '<span class="obj-label">' + escapeHtml(worldEvent.name) + '<span class="obj-status"> · ' + (worldEvent.hasBegun ? 'since ' + worldEvent.year : 'not yet') + '</span></span></div>';
         }).join('');
     if (!guideHides('race')) {
         const finale = FINALES[finaleIdOf(world)];
-        html += '<div class="obj-sub" title="' + escapeHtml(finale.text + ' The game ends in ' + (world.year + Math.ceil((world.maxTurns - world.turn) / 4)) + ' at the latest, in whichever of nine finales the world has reached.') + '">IF IT ENDED TODAY</div>'
-            + '<div class="obj-label" title="' + escapeHtml(finale.text) + '">' + escapeHtml(finale.title) + '</div>';
-        html += '<div class="obj-sub" title="The seven questions at which the world turns. ✔ = decided; ○ = still open, with the way it leans now. Nothing here has to be won: push them where you want.">THE FORKS</div>'
-            + forksOf(world).map(function (worldFork) {
-                const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
-                const hoverText = worldFork.question + ' ' + worldFork.branches.map(function (candidate) { return candidate.label; }).join(' / ') + '. ' + (worldFork.isDecided ? 'Decided: ' : 'Leans to: ') + (branch ? branch.label : '') + (worldFork.note ? ' — ' + worldFork.note : '') + '.';
-                return '<div class="obj-line' + (worldFork.isDecided ? ' met' : '') + '" title="' + escapeHtml(hoverText) + '"><span class="obj-mark">' + (worldFork.isDecided ? '✔' : '○') + '</span>'
-                    + '<span class="obj-label">' + escapeHtml(worldFork.question) + '<span class="obj-status"> · ' + escapeHtml(branch ? branch.label : '') + '</span></span></div>';
-            }).join('');
+        const forks = forksOf(world);
+        const decidedCount = forks.filter(function (worldFork) { return worldFork.isDecided; }).length;
+        const hoverText = 'The seven questions at which the world turns; nothing here has to be won. ' + forks.map(function (worldFork) { return forkLineText(worldFork); }).join(' ')
+            + ' If it ended today: ' + finale.title + '. ' + finale.text + ' The game ends in ' + (world.year + Math.ceil((world.maxTurns - world.turn) / 4)) + ' at the latest, in whichever of nine finales the world has reached.';
+        html += '<div class="obj-row focus-link" onclick="openCause()" title="' + escapeHtml(hoverText) + '"><div class="obj-label">THE SEVEN FORKS →</div>'
+            + '<div class="obj-status">' + decidedCount + ' of 7 decided · if it ended today: ' + escapeHtml(finale.title) + '</div></div>';
     }
     return html;
 }
 
+// One fork as a sentence: the question, its answers, and which way it went or leans.
+function forkLineText(worldFork) {
+    const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+    return worldFork.question + ' ' + worldFork.branches.map(function (candidate) { return candidate.label; }).join(' / ') + '. ' + (worldFork.isDecided ? 'Decided: ' : 'Leans to: ') + (branch ? branch.label : '') + (worldFork.note ? ' — ' + worldFork.note : '') + '.';
+}
+
+// The seven forks in full, one line each (on STRATEGY › aims, where the panel's fork line leads).
+function forksListHtml() {
+    const finale = FINALES[finaleIdOf(world)];
+    return '<div class="dom-section-title" title="The questions at which the world turns. ✔ = decided; ○ = still open, with the way it leans now. Nothing here has to be won.">THE SEVEN FORKS · IF IT ENDED TODAY: ' + escapeHtml(finale.title) + '</div>'
+        + forksOf(world).map(function (worldFork) {
+            const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+            return '<div class="obj-line' + (worldFork.isDecided ? ' met' : '') + '" title="' + escapeHtml(forkLineText(worldFork)) + '"><span class="obj-mark">' + (worldFork.isDecided ? '✔' : '○') + '</span>'
+                + '<span class="obj-label">' + escapeHtml(worldFork.question) + '<span class="obj-status"> · ' + escapeHtml(branch ? branch.label : '') + '</span></span></div>';
+        }).join('');
+}
+
+// The panel on the globe: first what needs the player's hand (the cause, the two focus rows), then what is read.
 function renderObjectivePanel() {
     const element = document.getElementById('panel-objective');
     element.classList.toggle('off', activeTab !== 'earth');
-    if (!world || activeTab !== 'earth') return;
+    if (!hasPlayer() || activeTab !== 'earth') return;
     // In the guided first game the forks, the focus and the dangers arrive one lesson at a time.
-    element.innerHTML = worldStandingHtml() + (isGuideActive() ? '' : causeLineHtml()) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml()) + (guideHides('machines') ? '' : dangerHtml());
+    element.innerHTML = worldAgeHtml() + (isGuideActive() ? '' : causeLineHtml()) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml())
+        + worldStandingHtml() + (guideHides('machines') ? '' : dangerHtml());
 }
 
 function refreshAll() {
+    if (!hasPlayer()) return;
     renderDecisions();
     updateHUD();
     renderObjectivePanel();
@@ -808,7 +835,7 @@ function placeOfAction(action) {
 const OWN_TARGETS = ['self'];
 // The player's own actions of one place, optionally of some kinds only.
 function ownOptionsAt(place, categories) {
-    return listAvailableActions(world, world.player.id).filter(function (option) {
+    return playerActionOptions().filter(function (option) {
         return OWN_TARGETS.includes(option.action.targets) && placeOfAction(option.action) === place
             && (!categories || categories.includes(option.action.category)) && guideAllowsAction(option.action.id);
     });
@@ -816,7 +843,7 @@ function ownOptionsAt(place, categories) {
 // What the player cannot do yet in one place, with the reason. Nothing in the guided first game, where the list is kept short.
 function lockedActionsAt(place, categories) {
     if (isGuideActive()) return [];
-    return listLockedActions(world, world.player.id).filter(function (entry) {
+    return playerLockedActions().filter(function (entry) {
         return placeOfAction(entry.action) === place && (!categories || categories.includes(entry.action.category))
             && !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
     });
@@ -861,7 +888,7 @@ function renderTechActions() {
 
 function actionOptionsFor(targetIds) {
     const wanted = new Set(targetIds.map(String));
-    return listAvailableActions(world, world.player.id).filter(function (option) { return wanted.has(String(option.targetId)); });
+    return playerActionOptions().filter(function (option) { return wanted.has(String(option.targetId)); });
 }
 
 function isFavouredByDoctrine(action) {
@@ -876,7 +903,7 @@ function warSuffixOf(warId) {
     return war ? ': ' + world.countries[war.attacker].name + ' – ' + world.countries[war.defender].name : '';
 }
 function warOptionsOf(war) {
-    return listAvailableActions(world, world.player.id).filter(function (option) {
+    return playerActionOptions().filter(function (option) {
         return option.action.targets === 'war' && (!war || Number(option.targetId) === war.id) && guideAllowsAction(option.action.id);
     });
 }
@@ -903,7 +930,7 @@ const OTHER_CHANGE_TEXTS = {
     programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
     conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
 };
-const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'Global tension', agiProgress: 'Leading AI' };
+const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'World tension', agiProgress: 'Leading AI' };
 
 // One line of an action's expected changes, in the player's words.
 function describeExpectedChange(change) {
@@ -1141,9 +1168,9 @@ window.answerDecision = function (decisionId, optionId) {
 function renderSelfPanel() {
     const element = document.getElementById('panel-self');
     const countryPanelOpen = !document.getElementById('panel-country').classList.contains('off');
-    if (!world || activeTab !== 'earth' || countryPanelOpen || selfPanelHidden) { element.classList.add('off'); return; }
+    if (!isWorldRunning() || !hasPlayer() || activeTab !== 'earth' || countryPanelOpen || selfPanelHidden) { element.classList.add('off'); return; }
     element.classList.remove('off');
-    const everyOwnOption = listAvailableActions(world, world.player.id).filter(function (option) {
+    const everyOwnOption = playerActionOptions().filter(function (option) {
         return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
     });
     const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
@@ -1296,7 +1323,7 @@ function refreshCountryPanel() {
     const isOwnCountry = selectedCountryId === world.player.id;
     let html = '';
     if (isOwnCountry) {
-        const everyOwnOption = listAvailableActions(world, world.player.id).filter(function (option) {
+        const everyOwnOption = playerActionOptions().filter(function (option) {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
         const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
@@ -1392,11 +1419,87 @@ function eventExplanationHtml(entry, isCompact) {
     return '<div class="rp-sub">' + escapeHtml(gameEvent.desc) + '</div><div class="rp-sub tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>';
 }
 
-function touchesPlayer(entry) {
-    const actor = player();
-    return entry.targetId === world.player.id || entry.actorId === world.player.id || entry.targetId === 'world'
-        || (actor.home && entry.targetId === actor.home);
+function touchesPlayer(entry) { return hasPlayer() && entryTouchesPlayer(world, entry); }
+
+// ── HEADLINE RANKING BEGIN ── The heaviest news of a season, of any kind. Pure functions of the world and the season's
+// entries (no DOM, no state of the interface), so that a Node tool can read this block from the file and test it.
+const WAR_END_PREFIXES = ['CEASEFIRE', 'PEACE WITH REPARATIONS', 'UNCONDITIONAL CAPITULATION'];
+const WORLD_WAR_PREFIXES = ['WORLD WAR:', 'THE WORLD WAR ENDS'];
+// Heavier first: the player's own fall or the end of the world; the Threshold; the other turning points; the machines and
+// the whole world; machine rule in the player's home or in a great power; the start or end of a world war; the start or end
+// of a war the player is in; a data event that touches the player; any other data event of weight; anything else of the
+// highest importance.
+const HEADLINE_WEIGHTS = { ending: 9, threshold: 8, turning: 7, worldMachine: 6, machineRule: 5, worldWar: 4, war: 3, playerEvent: 2, worldEvent: 1, otherNews: 0 };
+// Kinds of news that are never a headline: the player's own acts, technologies, rival summaries, the decision notice and
+// a finished focus (each is told in its own place in the report).
+const KINDS_NEVER_HEADLINE = ['action', 'tech', 'rival', 'decision', 'focus'];
+
+// The country the player stands in: its own state, or the home of its corporation or movement.
+function playerCountryIdOf(world) {
+    if (!world.player) return null;
+    if (world.player.type === 'state') return world.player.id;
+    const organisation = world.corporations[world.player.id] || world.nonStateActors[world.player.id];
+    return organisation && organisation.home ? organisation.home : null;
 }
+function entryTouchesPlayer(world, entry) {
+    if (!world.player) return false;
+    const playerCountryId = playerCountryIdOf(world);
+    return entry.targetId === world.player.id || entry.actorId === world.player.id || entry.targetId === 'world'
+        || Boolean(playerCountryId && entry.targetId === playerCountryId);
+}
+function warPairKeyOf(firstId, secondId) { return [String(firstId), String(secondId)].sort().join('|'); }
+// The player is in a war as a belligerent, a supporter or a backer, or because its home country fights it.
+function isPlayerInWar(world, war) {
+    if (!world.player) return false;
+    const playerCountryId = playerCountryIdOf(world);
+    let memberIds = [war.attacker, war.defender].concat(war.attackerSupporters || [], war.defenderSupporters || []);
+    const backersBySide = war.backers || {};
+    for (const sideId of Object.keys(backersBySide)) memberIds = memberIds.concat(backersBySide[sideId]);
+    return memberIds.includes(world.player.id) || Boolean(playerCountryId && (war.attacker === playerCountryId || war.defender === playerCountryId));
+}
+// The pairs of main belligerents of the wars the player is in now.
+function playerWarPairKeysOf(world) {
+    return world.wars.filter(function (war) { return isPlayerInWar(world, war); }).map(function (war) { return warPairKeyOf(war.attacker, war.defender); });
+}
+function startsWithAny(text, prefixes) { return prefixes.some(function (prefix) { return String(text).indexOf(prefix) === 0; }); }
+// The entry that tells of a country passing to machine rule: its rule began on the turn of the entry, and nobody acted.
+function isMachineTakeoverEntry(world, entry) {
+    const country = world.countries[entry.targetId];
+    return Boolean(country && country.machineRule && country.machineRule.sinceTurn === entry.turn && !entry.actorId);
+}
+function isWarStartEntry(world, entry) {
+    return world.wars.some(function (war) { return war.attacker === entry.actorId && war.defender === entry.targetId && war.startTurn === entry.turn; });
+}
+// How heavy one entry is as the headline of its season; −1 for an entry that is no headline at all.
+function headlineWeightOf(world, entry, playerWarPairKeys, eventById) {
+    if (KINDS_NEVER_HEADLINE.includes(entry.kind)) return -1;
+    if (entry.kind === 'ending') return HEADLINE_WEIGHTS.ending;
+    // The Threshold is the one turning point told for no place: the world crossed it on this turn.
+    if (entry.kind === 'turning') return world.thresholdTurn === entry.turn && !entry.targetId ? HEADLINE_WEIGHTS.threshold : HEADLINE_WEIGHTS.turning;
+    if (entry.kind === 'machine' && entry.targetId === 'world') return HEADLINE_WEIGHTS.worldMachine;
+    if (entry.kind === 'machine' && isMachineTakeoverEntry(world, entry)
+        && (entry.targetId === playerCountryIdOf(world) || world.countries[entry.targetId].type === 'major')) return HEADLINE_WEIGHTS.machineRule;
+    if (entry.kind === 'war') {
+        if (entry.targetId === 'world' && startsWithAny(entry.text, WORLD_WAR_PREFIXES)) return HEADLINE_WEIGHTS.worldWar;
+        const isStartOrEnd = isWarStartEntry(world, entry) || startsWithAny(entry.text, WAR_END_PREFIXES);
+        if (isStartOrEnd && playerWarPairKeys.includes(warPairKeyOf(entry.actorId, entry.targetId))) return HEADLINE_WEIGHTS.war;
+    }
+    if (entry.kind === 'event' && eventById[entry.eventId]) {
+        if (entryTouchesPlayer(world, entry)) return HEADLINE_WEIGHTS.playerEvent;
+        if (entry.importance >= 2) return HEADLINE_WEIGHTS.worldEvent;
+    }
+    if (entry.importance >= 3 || (entry.importance >= 2 && entryTouchesPlayer(world, entry))) return HEADLINE_WEIGHTS.otherNews;
+    return -1;
+}
+// The season's news that could lead the report, heaviest first: by weight, then importance, then in the order it happened.
+// playerWarPairKeys: the wars the player was in at the start of the season or is in now (a war that ended is gone from the world).
+function rankSeasonNews(world, seasonEntries, playerWarPairKeys, eventById) {
+    return seasonEntries.map(function (entry, position) { return { entry: entry, weight: headlineWeightOf(world, entry, playerWarPairKeys, eventById), position: position }; })
+        .filter(function (ranked) { return ranked.weight >= 0; })
+        .sort(function (first, second) { return second.weight - first.weight || second.entry.importance - first.entry.importance || first.position - second.position; })
+        .map(function (ranked) { return ranked.entry; });
+}
+// ── HEADLINE RANKING END ──
 
 function reportLine(text, lineClass) { return '<div class="rp-line' + (lineClass ? ' ' + lineClass : '') + '">' + escapeHtml(text) + '</div>'; }
 
@@ -1416,6 +1519,34 @@ function headlineHtml(headline) {
         }).join('') + '</div>';
 }
 
+// A headline that is not a data event: a turning point, the machines, a war, the end. It wears a picture of its kind
+// (until the moments have pictures of their own).
+const HEADLINE_ART_BY_KIND = { turning: 'time', machine: 'silicon_ascendancy', war: 'defeat', ending: 'defeat' };
+function sentenceOf(text) {
+    const trimmed = String(text).trim();
+    const capitalised = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    return /[.!?]$/.test(capitalised) ? capitalised : capitalised + '.';
+}
+function newsHeadlineHtml(entry) {
+    const headline = headlineOf(entry);
+    const placeId = entry.targetId && entry.targetId !== 'world' ? entry.targetId : entry.actorId;
+    const where = placeId && placeId !== 'world' && getActor(world, placeId) ? displayName(world, placeId).toUpperCase() : 'THE WORLD';
+    return '<div class="rp-headline"><div class="art-wide art-event">' + endingArtSvg(HEADLINE_ART_BY_KIND[entry.kind] || 'time') + '</div>'
+        + '<div><div class="rp-cat">' + escapeHtml(NEWS_KIND_TITLES[entry.kind] || 'NEWS') + ' · ' + escapeHtml(where) + '</div>'
+        + '<div class="rp-title">' + escapeHtml(headline.title) + '</div>'
+        + '<div class="rp-text">' + escapeHtml(sentenceOf(headline.text)) + '</div></div></div>';
+}
+
+// Every war the player is in is named in every report until it ends.
+function playerWarLinesHtml() {
+    const SEASONS_PER_YEAR = 4;
+    return world.wars.filter(function (war) { return isPlayerInWar(world, war); }).map(function (war) {
+        const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
+        return reportLine('⚔ ' + displayName(world, war.attacker) + ' against ' + displayName(world, war.defender) + ' · morale ' + Math.max(0, Math.round(war.attackerMorale))
+            + ' to ' + Math.max(0, Math.round(war.defenderMorale)) + ' · year ' + (yearsAtWar + 1) + ' of the war', 'crit');
+    }).join('');
+}
+
 // The report is kept short enough to be read without much scrolling; the log and the chronicle hold the rest.
 const GUIDED_REPORT_CHANGE_COUNT = 6;
 const REPORT_CHANGE_COUNT = 8;
@@ -1424,7 +1555,7 @@ const REPORT_DONE_BY_OTHERS_COUNT = 4;
 const REPORT_WORLD_NEWS_COUNT = 5;
 // The largest cause the simulation recorded for a change of this number, as " — why: …", or nothing.
 const CAUSE_KEY_BY_CHANGE_NAME = { Unrest: 'unrest', Legitimacy: 'legitimacy', GDP: 'gdpGrowth' };
-const WORLD_CAUSE_KEY_BY_CHANGE_NAME = { 'World AI risk': 'aiRisk', 'Global tension': 'globalTension' };
+const WORLD_CAUSE_KEY_BY_CHANGE_NAME = { 'World AI risk': 'aiRisk', 'World tension': 'globalTension' };
 function whyOfChange(change) {
     const direction = /\(\+/.test(change.text) ? 1 : -1;
     let record = null;
@@ -1434,17 +1565,22 @@ function whyOfChange(change) {
     return cause ? ' — why: ' + cause : '';
 }
 
-function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
+// seasonEntries: the log entries written while this season was advanced (taken by position in the log, so that nothing is
+// told in two reports). playerWarPairKeys: the wars the player was in at the start of the season or is in now.
+function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds) {
     const playerId = world.player.id;
     const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
-    const news = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind !== 'action' && entry.kind !== 'tech'; });
+    const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     const events = news.filter(function (entry) { return entry.kind === 'event' && EVENT_BY_ID[entry.eventId]; });
     const playerEvents = events.filter(touchesPlayer).sort(function (first, second) { return second.importance - first.importance; });
     const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2; });
-    const headline = playerEvents[0] || worldEvents[0] || null;
+    const headline = rankSeasonNews(world, seasonEntries, playerWarPairKeys, EVENT_BY_ID)[0] || null;
 
     let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div><div id="report-decisions"></div>';
-    html += headline ? headlineHtml(headline) : '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>';
+    html += !headline ? '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>'
+        : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline);
+    const warLinesHtml = playerWarLinesHtml();
+    if (warLinesHtml) html += '<div class="rp-section">Your wars</div><div class="rp-grid">' + warLinesHtml + '</div>';
 
     html += '<div class="rp-section">What changed for you</div>';
     // In the guided first game the report keeps to the changes that weigh most.
@@ -1481,11 +1617,11 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
         }
     }
 
-    const doneToPlayer = world.log.filter(function (entry) {
-        return entry.turn >= startTurn && entry.kind === 'action' && entry.actorId !== playerId && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
+    const doneToPlayer = seasonEntries.filter(function (entry) {
+        return entry.kind === 'action' && entry.actorId !== playerId && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
     });
     const rivalIds = rivalsOf(world, playerId);
-    const rivalMoves = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind === 'action' && rivalIds.includes(entry.actorId); });
+    const rivalMoves = seasonEntries.filter(function (entry) { return entry.kind === 'action' && rivalIds.includes(entry.actorId); });
     if (rivalMoves.length && !guideHides('race')) {
         html += '<div class="rp-section rival">Your rivals moved</div>';
         for (const rivalId of rivalIds) {
@@ -1522,25 +1658,32 @@ function buildReportHtml(startTurn, resolvedSeason, newTechIds) {
 }
 
 window.endTurn = function () {
-    if (!world || world.status !== 'running') return;
+    if (!hasPlayer()) return;
+    // The role is gone or the world has ended: the same button leads back to the ending.
+    if (!isWorldRunning()) { showEnding(); return; }
     // A season report is still waiting behind the technology box: show it before anything else happens.
     if (afterSpeechBox) { window.hideSpeechBox(); return; }
     if (!document.getElementById('report').classList.contains('off')) return;
     window.hidePreview();
-    const startTurn = world.turn;
     const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
+    // The season's news is what the log gains while the season is advanced (the log only ever grows), so that an entry
+    // written after the season counter moved on is told in this report and not again in the next.
+    const logLengthBefore = world.log.length;
+    const playerWarPairKeysBefore = playerWarPairKeysOf(world);
     advanceWorld(world, gameData);
+    const seasonEntries = world.log.slice(logLengthBefore);
+    const playerWarPairKeys = playerWarPairKeysBefore.concat(world.player ? playerWarPairKeysOf(world) : []);
     syncWarArcs();
 
     const newTechIds = player().techs.filter(function (techId) { return !techsBefore.has(techId); });
     for (const techId of newTechIds) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
-    const news = world.log.filter(function (entry) { return entry.turn >= startTurn && entry.kind !== 'action' && entry.kind !== 'tech'; });
+    const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     for (const entry of news) {
         // The start and the end of any war is always told: a war that only vanished from the map would be a riddle.
         if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true));
     }
-    lastReportHtml = buildReportHtml(startTurn, resolvedSeason, newTechIds);
+    lastReportHtml = buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds);
     refreshAll();
     guideEvent('endTurn');
     autosave();
@@ -1678,7 +1821,10 @@ function showEnding() {
 // The player's role is gone: the world goes on, played by the computer, to its finale.
 const WATCHED_SEASONS_PER_STEP = 4;
 window.seeHowTheWorldEnds = function () {
-    const formerPlayer = { id: world.player.id, type: world.player.type, ideology: world.player.ideology };
+    if (!hasPlayer()) return;
+    // The whole player object is kept (the declared cause and its history, automatic research, everything) and put back
+    // at the end, so that the finale is told with the cause the player declared.
+    const formerPlayer = world.player;
     if (!continueWithoutPlayer(world)) return;
     const bodyElement = document.getElementById('ending-body');
     function step() {
@@ -1711,6 +1857,8 @@ window.showTab = function (tab) {
     // The globe's own controls and title show only over the globe.
     document.getElementById('hud').classList.toggle('in-board', tab !== 'earth');
     window.hidePreview();
+    // The name of the country under the pointer belongs to the globe, not to a board.
+    document.getElementById('hover-label').classList.add('off');
     document.querySelectorAll('.tab-btn').forEach(function (button) { button.classList.remove('active'); });
     const button = document.getElementById('tb-' + tab);
     if (button) button.classList.add('active');
@@ -1718,7 +1866,7 @@ window.showTab = function (tab) {
     if (tab === 'tech') {
         document.getElementById('tech-overlay').classList.remove('off');
         tcInit();
-        if (world) tcSetPolity(polityKeyOf(playerType(), player().regime));
+        if (hasPlayer()) tcSetPolity(polityKeyOf(playerType(), player().regime));
         tcFitView();
     } else if (tab === 'earth') {
         stopSpeech();
@@ -1726,8 +1874,8 @@ window.showTab = function (tab) {
     } else {
         document.getElementById('board-' + tab).classList.remove('off');
     }
-    if (world) { refreshAll(); guideEvent('tab', tab); }
-    else if (tab !== 'earth' && tab !== 'tech') document.getElementById('board-' + tab).querySelector('.brd-body').innerHTML = '<p class="dom-empty">Start the simulation first.</p>';
+    if (hasPlayer()) { refreshAll(); guideEvent('tab', tab); }
+    else if (!world && tab !== 'earth' && tab !== 'tech') document.getElementById('board-' + tab).querySelector('.brd-body').innerHTML = '<p class="dom-empty">Start the simulation first.</p>';
 };
 window.toggleTech = function () { showTab(activeTab === 'tech' ? 'earth' : 'tech'); };
 
@@ -1878,7 +2026,8 @@ function renderStrategy() {
     const evaluation = evaluateObjective(world, playerId);
     const permission = canChangeDoctrine(world, playerId);
     // First column: the cause the player works for, chosen freely.
-    let wantsHtml = causeColumnHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml());
+    // Under it the seven forks, where the fork line of the globe's panel leads.
+    let wantsHtml = causeColumnHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml()) + (guideHides('race') ? '' : forksListHtml());
     // Second column: how it is done, and where the side stands in the world.
     const reachColumnHtml = (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '') + reachHtml();
     // Third column: the standing. The great events ahead go under the reach.
@@ -1915,7 +2064,7 @@ let selectedFocusId = null;
 let strategySubTab = 'focuses';
 window.showStrategyTab = function (subTab) { strategySubTab = subTab; playSound('select'); renderFocus(); renderStrategy(); };
 
-function playerHasFocusTree() { return Boolean(world && focusTreeOf(world, world.player.id)); }
+function playerHasFocusTree() { return Boolean(hasPlayer() && focusTreeOf(world, world.player.id)); }
 
 function seasonsText(seasonCount) { return seasonCount + (seasonCount === 1 ? ' season' : ' seasons'); }
 
@@ -2788,14 +2937,14 @@ let headlineLogCount = 0;
 let headlineQueue = [];
 let headlineTimer = null;
 
+const NEWS_KIND_TITLES = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT', ending: 'THE END' };
 function headlineOf(entry) {
     const separatorIndex = entry.text.indexOf(':');
     const prefix = separatorIndex > 0 ? entry.text.slice(0, separatorIndex) : '';
     const hasTitlePrefix = prefix && prefix === prefix.toUpperCase() && prefix.length <= 24;
-    const kindTitles = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT' };
     const target = entry.targetId && world.countries[entry.targetId] ? world.countries[entry.targetId] : null;
     return {
-        title: hasTitlePrefix ? prefix : (kindTitles[entry.kind] || 'NEWS'),
+        title: hasTitlePrefix ? prefix : (NEWS_KIND_TITLES[entry.kind] || 'NEWS'),
         text: hasTitlePrefix ? entry.text.slice(separatorIndex + 1).trim() : entry.text,
         flag: target ? target.flag : '',
         tone: touchesPlayer(entry) ? 'mine' : '',
@@ -2973,7 +3122,7 @@ initGlobe({
         if (countryId || rawName) onCountryClick(countryId, rawName);
         else window.closeCountryPanel();
     },
-    isInteractive: function () { return Boolean(world); },
+    isInteractive: function () { return hasPlayer(); },
     isTechOpen: function () { return activeTab !== 'earth'; },
     getCountryLabel: function (countryId, fallback) {
         if (!countryId) return fallback || '?';

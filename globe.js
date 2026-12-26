@@ -843,10 +843,11 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
     const dbgEl = document.getElementById('dbg');
     const hoverLabel = document.getElementById('hover-label');
 
-    window.addEventListener('mousemove', e => {
-        if (isTechOpen()) return;
+    window.addEventListener('mousemove', function (e) {
+        // Over a board the globe is not in view: its label must not stay on top of the board.
+        if (isTechOpen()) { hoverLabel.classList.add('off'); return; }
         // Only the globe itself is inspected: a panel or a button lying over it is not a country.
-        if (e.target.tagName !== 'CANVAS') {
+        if (e.target !== renderer.domElement) {
             if (earthShader) earthShader.uniforms.uHover.value = 0;
             hoverLabel.classList.add('off');
             return;
@@ -878,10 +879,17 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         }
     });
 
-    window.addEventListener('click', e => {
+    // The pointer leaves the globe: no country is under it any more.
+    renderer.domElement.addEventListener('mouseleave', function () {
+        if (earthShader) earthShader.uniforms.uHover.value = 0;
+        hoverLabel.classList.add('off');
+    });
+
+    window.addEventListener('click', function (e) {
         if (!isInteractive()) return;
         if (isTechOpen()) return;
-        if (e.target.closest('#hud-top,#hud-bot,#panel-country,#tech-overlay,#tech-det,#popup,#btn-tech,#btn-spin')) return;
+        // Only a click on the globe itself picks a country: a dialog, a panel or a button lying over it does not.
+        if (e.target !== renderer.domElement) return;
         mouse.x = (e.clientX / innerWidth) * 2 - 1;
         mouse.y = -(e.clientY / innerHeight) * 2 + 1;
         ray.setFromCamera(mouse, camera);
