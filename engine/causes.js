@@ -4,9 +4,12 @@
 // A cause that names a finale holds by the same test as that finale (history.js). Before the world has been tested
 // (the Long Boom and 2027–2030; for Human hands, until the Threshold) a cause reads "not yet tested".
 // Pure rules on the world object; no DOM.
-import { listCountries, addLogEntry, START_YEAR } from './world.js';
+import { listCountries, listActors, addLogEntry, actorTypeOf, getActor, clamp, START_YEAR, TURNS_PER_YEAR } from './world.js';
 import { worldMeasuresOf, ensureHistory, ageOf, standsInAccord, standsInCompanyWorld, standsInGlassWorld, standsInFreeWorld, standsInMachineWorld } from './history.js';
-import { evaluateObjective } from './victory.js';
+import { evaluateObjective, isAutocracy, isFree, worldGdpOf, worldPopulationOf, CAPTURE_INFLUENCE } from './victory.js';
+import { capabilityOf, treatyBindingOf, treatyLevelOf } from './capability.js';
+import { findAction } from './actions.js';
+import { warOfBelligerent } from './politics.js';
 
 function humanStatesOf(world) { return listCountries(world).filter(function (country) { return !country.machineRule; }); }
 
@@ -49,6 +52,8 @@ const ABUNDANCE_UNEMPLOYMENT = 0.15;
 const HUMAN_WORLD_MACHINE_SHARE = 0.2;
 
 // measure: [number name, label, 'higher' | 'lower' (which way is good for the cause), how the number is written]
+// contest: [number name, the change of it worth a whole game] — what the player's rivals play against (ai.js). It is the
+//   cause's first measure; Human hands, whose first measure only machines move, is also contested on its treaty measure.
 // holds(numbers, startNumbers): the test of the cause (the finale's own test where it names one).
 // warningText: told to the player once, in the first tested season in which turnsAgainst(numbers, startNumbers, highestNumbers) is true.
 export const CAUSES = [
@@ -56,6 +61,7 @@ export const CAUSES = [
         id: 'human_hands', name: 'Human hands',
         text: 'Whatever else happens, people keep the switch. Machines stay tools: none governs a country, and the risk they carry is brought down.',
         measures: [['machineShare', 'World economy under machine rule', 'lower', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText]],
+        contest: [['machineShare', 0.2], ['treatyLevel', 0.5]],
         holds: function (numbers) { return !numbers.isRuined && numbers.machineShare < 0.1; },
         // The mark: the first machine state.
         turnsAgainst: function (numbers) { return numbers.machineShare > 0; },
@@ -65,6 +71,7 @@ export const CAUSES = [
         id: 'free_world', name: 'A free world',
         text: 'Most people live under governments they can remove. You work for that, in your own country or in others.',
         measures: [['freePopulationShare', 'People under governments they can remove', 'higher', percentText], ['unfreePopulationShare', 'People under human governments they cannot remove', 'lower', percentText]],
+        contest: [['freePopulationShare', 0.2]],
         holds: function (numbers) { return !numbers.isRuined && standsInFreeWorld(numbers); },
         // The mark: five points fewer free people than in 2027.
         turnsAgainst: function (numbers, startNumbers) { return numbers.freePopulationShare < startNumbers.freePopulationShare - 0.05; },
@@ -74,6 +81,7 @@ export const CAUSES = [
         id: 'restraint', name: 'Stop at the threshold',
         text: 'The machine that improves itself should not be built, or should be put away. A slower world, and a human one.',
         measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
+        contest: [['meanAiPolicy', 0.3]],
         // THE ACCORD: half the frontier bound, the world holding its machines back, machines holding less than a fifth.
         holds: function (numbers) { return !numbers.isRuined && standsInAccord(numbers); },
         // The mark: the world pushes AI 0.1 harder than in 2027.
@@ -84,6 +92,7 @@ export const CAUSES = [
         id: 'abundance', name: 'The machine age, for everyone',
         text: 'Build it, and share what it makes. The machines do the work; nobody is thrown away by them.',
         measures: [['aiAdoption', 'Work done by AI, mean of the world', 'higher', percentText], ['unemployment', 'Unemployment, mean of the world', 'lower', percentText], ['alienation', 'Alienation, mean of the world', 'lower', wholeText]],
+        contest: [['aiAdoption', 0.5]],
         holds: function (numbers) { return !numbers.isRuined && numbers.aiAdoption >= ABUNDANCE_ADOPTION && numbers.unemployment <= ABUNDANCE_UNEMPLOYMENT && numbers.machineShare < HUMAN_WORLD_MACHINE_SHARE; },
         // The mark (on the second measure, which the warning names): unemployment above the cause's bar.
         turnsAgainst: function (numbers) { return numbers.unemployment > ABUNDANCE_UNEMPLOYMENT; },
@@ -93,6 +102,7 @@ export const CAUSES = [
         id: 'old_ways', name: 'Keep the old ways',
         text: 'Family, faith, craft and place outlast the machines. People still know what they are for.',
         measures: [['tradition', 'Tradition, mean of the world', 'higher', wholeText], ['alienation', 'Alienation, mean of the world', 'lower', wholeText]],
+        contest: [['tradition', 35]],
         holds: function (numbers, startNumbers) { return !numbers.isRuined && numbers.tradition >= OLD_WAYS_TRADITION_SHARE * startNumbers.tradition && numbers.machineShare < HUMAN_WORLD_MACHINE_SHARE; },
         // The mark: tradition below the cause's own bar.
         turnsAgainst: function (numbers, startNumbers) { return numbers.tradition < OLD_WAYS_TRADITION_SHARE * startNumbers.tradition; },
@@ -102,6 +112,7 @@ export const CAUSES = [
         id: 'peace', name: 'No great war',
         text: 'The powers argue about their machines without burning the world. No world war, no nuclear strike.',
         measures: [['tension', 'World tension', 'lower', wholeText], ['worldWars', 'World wars', 'lower', wholeText], ['nuclearStrikes', 'Nuclear strikes', 'lower', wholeText]],
+        contest: [['tension', 40]],
         holds: function (numbers) { return !numbers.isRuined && numbers.worldWars === 0 && numbers.nuclearStrikes === 0; },
         // The mark: world tension 20 points above 2027.
         turnsAgainst: function (numbers, startNumbers) { return numbers.tension >= startNumbers.tension + 20; },
@@ -111,6 +122,7 @@ export const CAUSES = [
         id: 'order', name: 'Order',
         text: 'A world that is watched is a world that holds together. Governments that see everything and are not removed.',
         measures: [['autocracyPopulationShare', 'People under governments they cannot remove', 'higher', percentText], ['autocracySurveillance', 'Surveillance in those states', 'higher', wholeText]],
+        contest: [['autocracyPopulationShare', 0.2]],
         // THE GLASS WORLD, in a world that machines do not hold.
         holds: function (numbers) { return !numbers.isRuined && !standsInMachineWorld(numbers) && standsInGlassWorld(numbers); },
         // The mark: five points fewer people under such governments than in 2027.
@@ -121,6 +133,7 @@ export const CAUSES = [
         id: 'company_world', name: 'The company world',
         text: 'States are slow; companies build. The world is run by those who own the machines.',
         measures: [['corporateHold', 'World economy under governments held by corporations', 'higher', percentText], ['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'higher', policyText]],
+        contest: [['corporateHold', 0.15]],
         // THE COMPANY WORLD, in a world that machines do not hold.
         holds: function (numbers) { return !numbers.isRuined && !standsInMachineWorld(numbers) && standsInCompanyWorld(numbers); },
         // The mark: the hold falls to half of the highest it has reached, once that was 5% of the world economy.
@@ -131,6 +144,7 @@ export const CAUSES = [
         id: 'succession', name: 'Hand it over',
         text: 'People have governed badly. Let machines that care for them do it instead.',
         measures: [['guardianShare', 'World economy under machines that care for people', 'higher', percentText], ['machineShare', 'World economy under machine rule', 'higher', percentText]],
+        contest: [['guardianShare', 0.3]],
         holds: function (numbers) { return !numbers.isRuined && numbers.guardianShare >= 0.3 && numbers.guardianShare >= numbers.machineShare / 2; },
         // The mark: once caring machines held a tenth, they fall a quarter below their highest or under half of all machine rule.
         turnsAgainst: function (numbers, startNumbers, highestNumbers) {
@@ -142,6 +156,7 @@ export const CAUSES = [
         id: 'own_side', name: 'The tradition of your role',
         text: 'What the computer works for when it plays your role.',
         measures: [],
+        contest: [],
         holds: function () { return false; },
         // The mark: the role's objective 15 points below where it stood in 2027.
         turnsAgainst: function (numbers, startNumbers) { return numbers.objectiveProgress !== undefined && startNumbers.objectiveProgress !== undefined && numbers.objectiveProgress < startNumbers.objectiveProgress - 0.15; },
@@ -257,6 +272,7 @@ export function chooseCause(world, causeId) {
     world.player.causeId = causeId;
     if (!world.player.causeHistory) world.player.causeHistory = [];
     world.player.causeHistory.push({ turn: world.turn, causeId: causeId });
+    nameCauseAdversaries(world);
     addLogEntry(world, { kind: 'diplomacy', actorId: world.player.id, targetId: world.player.id, importance: 2, text: 'YOUR CAUSE: ' + cause.name + ' — ' + cause.text });
     return { ok: true, text: 'Your cause: ' + cause.name + '.' };
 }
@@ -326,11 +342,13 @@ export function causeNumbersBeforeSeasonOf(world) {
     return numbers;
 }
 
-// At the end of a season: takes the start numbers after the first season, keeps the numbers the season began with
-// (world.causeLastNumbers), keeps the highest each number has reached, and gives the cause's warning once.
+// At the end of a season: takes the start numbers after the first season, names the cause's adversaries in a new year,
+// keeps the numbers the season began with (world.causeLastNumbers), keeps the highest each number has reached, and
+// gives the cause's warning once.
 export function recordCauseSeason(world, numbersBeforeSeason, resolvedTurn) {
     if (!world.player || !numbersBeforeSeason) return;
     if (resolvedTurn === 1) captureCauseBaseline(world);
+    refreshCauseAdversariesOnceAYear(world);
     world.causeLastNumbers = Object.assign({}, numbersBeforeSeason, { resolvedTurn: resolvedTurn });
     const numbers = causeNumbersOf(world);
     const highestNumbers = world.causeHighestNumbers || (world.causeHighestNumbers = {});
@@ -385,6 +403,264 @@ export function causeReportOf(world) {
         cause: cause, status: standing.status, holds: standing.holds, startLabel: standing.startLabel, lines: lines,
         warning: isWarnedThisSeason ? cause.warningText : null,
     };
+}
+
+// ── The adversaries of a cause ─────────────────────────────────────────────
+// When the player declares a cause other than the tradition of the role, two of the three rivals are the actors whose
+// conduct pushes the cause's first measure the other way most (rivalry.js). They are named once a year at the end of
+// the first season of the year, and at once when the cause changes (world.causeAdversaries).
+
+// A cause the player's rivals play against: the declared cause, unless it is the tradition of the role (or none).
+export function contestedCauseIdOf(world) {
+    const causeId = world.player && world.player.causeId;
+    return causeId && causeId !== 'own_side' && CAUSE_BY_ID[causeId] ? causeId : null;
+}
+
+function isStandingActor(actor) { return Boolean(actor) && !actor.ousted && !actor.machineRule; }
+
+function rankedPhrase(rank, firstPhrase, laterPhrase) { return rank === 0 ? firstPhrase : laterPhrase; }
+function millionsText(populationInMillions) { return Math.round(populationInMillions) + ' million'; }
+
+// How hard an actor pushes AI forward: a state's AI policy, a corporation's appetite for the race, a movement's stance.
+function aiPushOf(world, actor) {
+    const actorType = actorTypeOf(world, actor.id);
+    if (actorType === 'state') return actor.aiPolicy || 0;
+    if (actorType === 'corporation') return actor.aggression || 0;
+    return actor.aiStance || 0;
+}
+
+// The world tension an actor's acts of the last year made.
+const TENSION_MEMORY_SEASONS = TURNS_PER_YEAR;
+const TENSION_SCORE_AT_WAR = 30;
+function tensionMadeByActor(world) {
+    const tensionByActor = {};
+    const records = world.stats.actions;
+    for (let index = records.length - 1; index >= 0 && world.turn - records[index].turn <= TENSION_MEMORY_SEASONS; index--) {
+        const record = records[index];
+        const actor = getActor(world, record.actorId);
+        if (!record.success || !actor) continue;
+        const action = findAction(actorTypeOf(world, record.actorId), record.actionId);
+        if (!action || !action.changes) continue;
+        let changes;
+        try { changes = action.changes(world, actor, record.targetId) || []; } catch (error) { continue; }
+        for (const change of changes) {
+            if (change.kind === 'world' && change.key === 'globalTension' && change.delta > 0) tensionByActor[record.actorId] = (tensionByActor[record.actorId] || 0) + change.delta;
+        }
+    }
+    return tensionByActor;
+}
+
+// For each cause: the candidates with a score (how hard each pushes the cause's first measure the other way) and the
+// phrase that says why, by rank. Candidates with no score are not adversaries.
+const ADVERSARY_SCORERS = {
+    human_hands: scoreRacers,
+    restraint: scoreRacers,
+    free_world: function (world, candidates) {
+        return candidates.filter(function (actor) { return world.countries[actor.id] && isAutocracy(actor); }).map(function (actor) {
+            return { id: actor.id, score: actor.population, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest autocracy', 'an autocracy of ' + millionsText(actor.population)); } };
+        });
+    },
+    order: function (world, candidates) {
+        return candidates.filter(function (actor) { return world.countries[actor.id] && isFree(actor); }).map(function (actor) {
+            return { id: actor.id, score: actor.population, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest democracy', 'a democracy of ' + millionsText(actor.population)); } };
+        });
+    },
+    peace: function (world, candidates) {
+        const tensionByActor = tensionMadeByActor(world);
+        return candidates.map(function (actor) {
+            const isAtWar = Boolean(world.countries[actor.id] && warOfBelligerent(world, actor.id));
+            const score = (isAtWar ? TENSION_SCORE_AT_WAR : 0) + (tensionByActor[actor.id] || 0);
+            return { id: actor.id, score: score, reasonOfRank: function () { return isAtWar ? 'at war' : 'raises world tension'; } };
+        });
+    },
+    company_world: function (world, candidates) {
+        const worldGdp = worldGdpOf(world);
+        const corporations = Object.values(world.corporations);
+        return candidates.filter(function (actor) { return world.countries[actor.id]; }).map(function (actor) {
+            const bannedCount = corporations.filter(function (corporation) { return corporation.bannedIn && corporation.bannedIn[actor.id]; }).length;
+            const strictness = Math.max(0, REGULATION_POLICY_LINE - (actor.aiPolicy || 0)) + REGULATION_PER_BANNED_CORPORATION * bannedCount;
+            return { id: actor.id, score: actor.gdp / worldGdp * strictness, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the strictest regulator', 'regulates the companies'); } };
+        });
+    },
+    abundance: function (world, candidates) {
+        const meanAdoption = populationMeanOf(world, 'aiAdoption');
+        return candidates.filter(function (actor) { return world.countries[actor.id] && actor.aiAdoption >= meanAdoption; }).map(function (actor) {
+            return { id: actor.id, score: actor.unemployment * actor.population, reasonOfRank: function () { return 'automates and leaves people idle'; } };
+        });
+    },
+    old_ways: function (world, candidates) {
+        return candidates.filter(function (actor) { return world.countries[actor.id]; }).map(function (actor) {
+            return { id: actor.id, score: actor.aiAdoption * actor.population, reasonOfRank: function (rank) { return rankedPhrase(rank, 'automates the most', 'automates fast'); } };
+        });
+    },
+    succession: function (world, candidates) {
+        return candidates.map(function (actor) {
+            const binding = treatyBindingOf(world, actor.id);
+            const restraint = Math.max(0, -aiPushOf(world, actor));
+            return {
+                id: actor.id, score: (binding + restraint) * (capabilityOf(actor) + 1),
+                reasonOfRank: function () {
+                    if (actorTypeOf(world, actor.id) === 'nsa') return 'campaigns against the machines';
+                    return binding >= ADVERSARY_LIGHTLY_BOUND_LINE ? 'binds its machines by treaty' : 'holds its machines back';
+                },
+            };
+        });
+    },
+};
+// Company world: a government regulates the more, the further its AI policy is below this line, and for each company it bans.
+const REGULATION_POLICY_LINE = 0.5;
+const REGULATION_PER_BANNED_CORPORATION = 0.2;
+// A binding from which a racer is said to be bound by treaty, and from which a restrainer is said to bind its machines.
+const ADVERSARY_BOUND_LINE = 0.3;
+const ADVERSARY_LIGHTLY_BOUND_LINE = 0.1;
+
+// Human hands and Stop at the threshold: the most capable actors that push AI hardest, with the lowest binding.
+function scoreRacers(world, candidates) {
+    return candidates.map(function (actor) {
+        const binding = treatyBindingOf(world, actor.id);
+        return {
+            id: actor.id, score: capabilityOf(actor) * Math.max(0, aiPushOf(world, actor)) * (1 - binding),
+            reasonOfRank: function () { return binding >= ADVERSARY_BOUND_LINE ? 'races, though bound by treaty' : 'races without a treaty'; },
+        };
+    });
+}
+
+const ADVERSARIES_KEPT = 4;   // two are named; the next ones stand by for an adversary that is also the role's rival
+
+// The actors whose conduct pushes the cause's first measure the other way, most first: [{ id, reason }].
+function rankedAdversariesOf(world, causeId, playerId) {
+    const scorer = ADVERSARY_SCORERS[causeId];
+    if (!scorer) return [];
+    const candidates = listActors(world).filter(function (actor) { return actor.id !== playerId && isStandingActor(actor); });
+    return scorer(world, candidates).filter(function (candidate) { return candidate.score > 0; })
+        .sort(function (first, second) { return second.score - first.score || (first.id < second.id ? -1 : 1); })
+        .slice(0, ADVERSARIES_KEPT)
+        .map(function (candidate, rank) { return { id: candidate.id, reason: candidate.reasonOfRank(rank) }; });
+}
+
+// The two actors whose conduct pushes the cause's first measure the other way most (ids), read from the world now.
+export function adversariesOf(world, causeId, playerId) {
+    return rankedAdversariesOf(world, causeId, playerId).slice(0, 2).map(function (adversary) { return adversary.id; });
+}
+
+// Names the adversaries of the player's cause now (when the cause changes, and once a year).
+function nameCauseAdversaries(world) {
+    const causeId = contestedCauseIdOf(world);
+    world.causeAdversaries = causeId
+        ? { causeId: causeId, year: world.year, ranked: rankedAdversariesOf(world, causeId, world.player.id) }
+        : null;
+    return world.causeAdversaries;
+}
+
+// The adversaries of the player's cause as last named: [{ id, reason }], most first, those still standing; null when
+// the player plays for the tradition of the role (or has no cause). Names them if the cause has changed since.
+export function causeAdversariesOf(world) {
+    const causeId = contestedCauseIdOf(world);
+    if (!causeId) return null;
+    let named = world.causeAdversaries;
+    if (!named || named.causeId !== causeId) named = nameCauseAdversaries(world);
+    return named.ranked.filter(function (adversary) { return isStandingActor(getActor(world, adversary.id)); });
+}
+
+function refreshCauseAdversariesOnceAYear(world) {
+    const named = world.causeAdversaries;
+    if (!named || named.causeId !== contestedCauseIdOf(world) || named.year !== world.year) nameCauseAdversaries(world);
+}
+
+// ── The contest: how the player's rivals measure the cause ─────────────────
+
+function contestDirectionOf(cause, numberName) {
+    const measure = cause.measures.find(function (candidate) { return candidate[0] === numberName; });
+    return measure && measure[2] === 'lower' ? -1 : 1;
+}
+
+// How the world stands for the cause on its contested measures, in shares of a whole game (higher is better for the
+// cause). The treaty measure is read from the bindings as they are now, not as the season began.
+export function causeContestValueOf(world, causeId) {
+    const cause = CAUSE_BY_ID[causeId];
+    if (!cause || !cause.contest.length) return 0;
+    const numbers = causeNumbersOf(world);
+    numbers.treatyLevel = treatyLevelOf(world);
+    let value = 0;
+    for (const contested of cause.contest) value += contestDirectionOf(cause, contested[0]) * numbers[contested[0]] / contested[1];
+    return value;
+}
+
+// The means of the world over people that country parameters move.
+const POPULATION_MEAN_NUMBER_KEYS = { tradition: 'tradition', alienation: 'alienation', aiAdoption: 'aiAdoption', unemployment: 'unemployment' };
+const FREE_REGIMES = ['democracy', 'alib'];
+
+function corporateHoldOfInfluence(influence) {
+    return influence >= 0.5 * CAPTURE_INFLUENCE ? Math.min(1, influence / CAPTURE_INFLUENCE) : 0;
+}
+
+// The totals the estimate weighs by, kept while nothing has been done in the world since (rivals score many options
+// in a row).
+const contestBasisByWorld = new WeakMap();
+function contestBasisOf(world) {
+    const stamp = world.turn + ':' + world.stats.actions.length;
+    const kept = contestBasisByWorld.get(world);
+    if (kept && kept.stamp === stamp) return kept;
+    const basis = { stamp: stamp, humanGdp: 0, humanPeople: 0, worldPeople: worldPopulationOf(world), worldGdp: worldGdpOf(world), totalCapability: null };
+    for (const country of humanStatesOf(world)) { basis.humanGdp += country.gdp; basis.humanPeople += country.population; }
+    contestBasisByWorld.set(world, basis);
+    return basis;
+}
+function totalCapabilityOf(world, basis) {
+    if (basis.totalCapability === null) {
+        basis.totalCapability = 0;
+        for (const actor of listActors(world)) basis.totalCapability += capabilityOf(actor);
+    }
+    return basis.totalCapability;
+}
+
+// The change of a cause number that a list of expected changes (an action's changes) would make, estimated without
+// playing it out.
+function numberChangeOfChanges(world, numberName, changes) {
+    const basis = contestBasisOf(world);
+    const humanGdp = basis.humanGdp;
+    const humanPeople = basis.humanPeople;
+    const totalCapability = numberName === 'treatyLevel' ? totalCapabilityOf(world, basis) : 0;
+    let numberChange = 0;
+    for (const change of changes) {
+        const country = change.countryId !== undefined ? world.countries[change.countryId] : null;
+        if (change.kind === 'param' && country && !country.machineRule) {
+            if (numberName === 'meanAiPolicy' && change.key === 'aiPolicy' && humanGdp > 0) numberChange += change.delta * country.gdp / humanGdp;
+            else if (POPULATION_MEAN_NUMBER_KEYS[numberName] === change.key && humanPeople > 0) numberChange += change.delta * country.population / humanPeople;
+        } else if (change.kind === 'world' && change.key === 'globalTension' && numberName === 'tension') {
+            numberChange += change.delta;
+        } else if (change.kind === 'treaty' && numberName === 'treatyLevel' && totalCapability > 0) {
+            numberChange += change.delta * capabilityOf(getActor(world, change.actorId)) / totalCapability;
+        } else if (change.kind === 'regime' && country && !country.machineRule && (numberName === 'freePopulationShare' || numberName === 'autocracyPopulationShare')) {
+            const becomesFree = FREE_REGIMES.includes(change.key);
+            if (becomesFree === isFree(country)) continue;
+            const peopleBase = numberName === 'freePopulationShare' ? basis.worldPeople : humanPeople;
+            const shift = clamp(change.delta, 0, 1) * country.population / peopleBase;
+            numberChange += (numberName === 'freePopulationShare') === becomesFree ? shift : -shift;
+        } else if (change.kind === 'influence' && country && !country.machineRule && numberName === 'corporateHold') {
+            const corporation = world.corporations[change.key];
+            const influenceBefore = corporation ? (corporation.influence || {})[country.id] || 0 : 0;
+            numberChange += (corporateHoldOfInfluence(influenceBefore + change.delta) - corporateHoldOfInfluence(influenceBefore)) * country.gdp / basis.worldGdp;
+        }
+    }
+    return numberChange;
+}
+
+// How far a list of expected changes would move the cause on its contested measures, in shares of a whole game
+// (positive: for the cause). The machine shares are not moved by a single act and read 0 here.
+export function causeContestPushOf(world, causeId, changes) {
+    const cause = CAUSE_BY_ID[causeId];
+    if (!cause || !cause.contest.length || !changes || !changes.length) return 0;
+    let push = 0;
+    for (const contested of cause.contest) push += contestDirectionOf(cause, contested[0]) * numberChangeOfChanges(world, contested[0], changes) / contested[1];
+    return push;
+}
+
+// 0 … 1: how near the cause stands to holding, for the rivals' zeal (the closer, the harder they press).
+const CAUSE_LEAD_BY_STATUS = { holds: 1, untested: 0.5, fails: 0.25 };
+export function causeLeadOf(world, causeId) {
+    const standing = causeStandingOf(world, causeId);
+    return standing ? CAUSE_LEAD_BY_STATUS[standing.status] : 0;
 }
 
 // ── What serves a cause ────────────────────────────────────────────────────

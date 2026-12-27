@@ -74,7 +74,7 @@ export {
     factionsOf, factionSkimOf, strongestFactionOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf,
     blocStandingOf, hasLowProfile, crisisWindowFactor, creedStatesOf, creedSeasonsOf,
 };
-export { rivalsOf, isRivalOfPlayer, alliesInCauseOf } from './rivalry.js';
+export { rivalsOf, isRivalOfPlayer, alliesInCauseOf, rivalReasonOf } from './rivalry.js';
 export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
 export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
@@ -87,7 +87,7 @@ export {
 export { targetSizeCostFactorOf } from './actions.js';
 export {
     CAUSES, CAUSE_BY_ID, causeOfPlayer, chooseCause, causeStandingOf, captureCauseBaseline, ensureCauseBaseline, causeReportOf, servingOptionsOf,
-    START_LABEL, LOADED_START_LABEL,
+    adversariesOf, causeAdversariesOf, contestedCauseIdOf, causeContestValueOf, START_LABEL, LOADED_START_LABEL,
 } from './causes.js';
 export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY, treatyBindingOf, treatyLevelOf } from './capability.js';
 export { riskCarriedByActor } from './simulation.js';

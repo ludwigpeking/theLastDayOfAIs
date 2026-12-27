@@ -10,6 +10,7 @@ import { TECH_MECHANICS, TECH_BY_ID } from './techMechanics.js';
 import { availableTechsFor, researchCostForActor } from './research.js';
 import { isRivalOfPlayer, areFellowFreeStates } from './rivalry.js';
 import { evaluateObjective } from './victory.js';
+import { contestedCauseIdOf, causeLeadOf, causeContestPushOf, causeContestValueOf } from './causes.js';
 import { isHeldByTruce, HOSTILE_ACTION_IDS } from './decisions.js';
 
 // How much a rival cares about hurting the player, next to its own gain: more the closer the player is to winning.
@@ -207,6 +208,30 @@ function treatyBreakValueOf(world, actorId) {
     return TREATY_BREAK_VALUE_PER_BINDING * binding * (1 - raceDriveOf(world, actorId));
 }
 
+// ── A rival against the player's cause ──
+// The harm an option of a rival does to the player's cause, in the same value as the option's own: its push on the
+// cause's contested measures (causes.js) times this value per whole game of the cause. At 1 the harms rivals see in a
+// cause have the size of those they see in the role's objective (median about 0.002 for both). A racing act also
+// halves the racer's binding (actions.js), which loosens the treaty.
+const CAUSE_HARM_VALUE_PER_GAME = 1;
+const BINDING_HALVED_BY_RACING_FROM = 0.1;   // as in actions.js: from this binding, racing halves it
+
+function harmToCauseOf(world, causeId, actingId, option) {
+    const actingActor = getActor(world, actingId);
+    let changes;
+    try {
+        changes = option.action.changes(world, actingActor, option.targetId) || [];
+    } catch (error) {
+        return 0;
+    }
+    const binding = treatyBindingOf(world, actingId);
+    if (RACING_ACTION_IDS.includes(option.action.id) && binding >= BINDING_HALVED_BY_RACING_FROM) {
+        changes = changes.concat([{ kind: 'treaty', actorId: actingId, delta: -binding / 2 }]);
+    }
+    const chance = option.action.successChance ? option.action.successChance(world, actingActor, option.targetId) : 1;
+    return -chance * causeContestPushOf(world, causeId, changes) * CAUSE_HARM_VALUE_PER_GAME;
+}
+
 function scoreOptions(world, actorId, noise) {
     const actor = getActor(world, actorId);
     let breakValue = null;   // computed when the first racing option is scored
@@ -217,8 +242,15 @@ function scoreOptions(world, actorId, noise) {
             && !(HOSTILE_ACTION_IDS.includes(option.action.id) && areFellowFreeStates(world, actorId, String(option.targetId)));
     });
     const isRival = isRivalOfPlayer(world, actorId);
-    const playerEvaluation = isRival ? evaluateObjective(world, world.player.id) : null;
-    const rivalryWeight = isRival ? RIVALRY_BASE_WEIGHT + RIVALRY_LEAD_WEIGHT * (playerEvaluation ? playerEvaluation.progress : 0) : 0;
+    // A rival sets the player back on the player's cause, or on the role's objective when the player keeps to it.
+    const contestedCauseId = isRival ? contestedCauseIdOf(world) : null;
+    let playerLead = 0;
+    if (contestedCauseId) playerLead = causeLeadOf(world, contestedCauseId);
+    else if (isRival) {
+        const playerEvaluation = evaluateObjective(world, world.player.id);
+        playerLead = playerEvaluation ? playerEvaluation.progress : 0;
+    }
+    const rivalryWeight = isRival ? RIVALRY_BASE_WEIGHT + RIVALRY_LEAD_WEIGHT * playerLead : 0;
     const actorIsFreeState = isFreeState(world, actorId);
     const strikeCountByAttacker = actorIsFreeState ? strikesOnFellowFreeStates(world, actorId) : {};
     const sanctioningCount = actorIsFreeState ? 0 : sanctioningGreatDemocracyCount(world, actorId);
@@ -229,7 +261,7 @@ function scoreOptions(world, actorId, noise) {
             value -= breakValue;
         }
         if (isRival) {
-            const harmToPlayer = -estimateOptionValueFor(world, world.player.id, actorId, option);
+            const harmToPlayer = contestedCauseId ? harmToCauseOf(world, contestedCauseId, actorId, option) : -estimateOptionValueFor(world, world.player.id, actorId, option);
             if (harmToPlayer > 0) value += rivalryWeight * harmToPlayer;
         }
         let solidarityUtility = 0;
@@ -267,8 +299,13 @@ function chooseAsRival(world, actorId, options) {
         .sort(function (first, second) { return second.utility - first.utility; }).slice(0, RIVAL_LOOKAHEAD_OPTION_COUNT);
     if (shortlist.length < 2) return shortlist[0] || null;
     const playerId = world.player.id;
+    // The player's standing: on the player's cause (in shares of a whole game), or on the role's objective.
+    const contestedCauseId = contestedCauseIdOf(world);
+    function playerStandingIn(someWorld) {
+        return contestedCauseId ? causeContestValueOf(someWorld, contestedCauseId) : evaluateObjective(someWorld, playerId).progress;
+    }
     const ownProgressBefore = evaluateObjective(world, actorId).progress;
-    const playerProgressBefore = evaluateObjective(world, playerId).progress;
+    const playerStandingBefore = playerStandingIn(world);
     const copyText = worldCopyTextOf(world);
     const bestUtility = shortlist[0].utility;
     let choice = null;
@@ -277,7 +314,7 @@ function chooseAsRival(world, actorId, options) {
         copy.randomState = (copy.randomState + 7919) >>> 0;   // the rival does not get to see the real dice
         performAction(copy, actorId, option.action.id, option.targetId);
         const ownGain = evaluateObjective(copy, actorId).progress - ownProgressBefore;
-        const playerLoss = playerProgressBefore - evaluateObjective(copy, playerId).progress;
+        const playerLoss = playerStandingBefore - playerStandingIn(copy);
         option.rivalScore = option.utility / bestUtility + RIVAL_OBJECTIVE_WEIGHT * (ownGain + RIVAL_SPOILING_WEIGHT * playerLoss);
         if (!choice || option.rivalScore > choice.rivalScore) choice = option;
     }

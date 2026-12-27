@@ -1,8 +1,9 @@
-// Rivals: the few actors whose success is the player's failure. Computer-played rivals weigh the harm an
-// action does to the player, move twice a year instead of once, and end the game if they reach their own
-// objective first. Pure data and rules, no DOM.
+// Rivals: the few actors who work against the player. Computer-played rivals weigh the harm an action does to the
+// player (to the player's cause, or to the role's objective when the player keeps to it) and move twice a year
+// instead of once. Pure data and rules, no DOM.
 import { listCountries, actorTypeOf, corporationFootprint, globalFollowers } from './world.js';
 import { relationBetweenStates } from './values.js';
+import { causeAdversariesOf } from './causes.js';
 
 export const MAXIMUM_RIVALS = 3;
 
@@ -115,14 +116,54 @@ function rivalMovementsOf(world, nonStateId) {
     return (opposed.length ? opposed : others).sort(function (first, second) { return globalFollowers(world, second.id) - globalFollowers(world, first.id); });
 }
 
-// The ids of the actors that compete with the given actor, most dangerous first.
-export function rivalsOf(world, actorId) {
+// The rivals of the role: the actors that compete with the given actor in its own trade, most dangerous first.
+function roleRivalIdsOf(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
     let rivals = [];
     if (actorType === 'state') rivals = rivalStatesOf(world, actorId);
     else if (actorType === 'corporation') rivals = rivalCorporationsOf(world, actorId);
     else if (actorType === 'nsa') rivals = rivalMovementsOf(world, actorId);
     return rivals.slice(0, MAXIMUM_RIVALS).map(function (rival) { return rival.id; });
+}
+
+// The ids of the actors that compete with the given actor, most dangerous first. When the player plays for a cause
+// other than the tradition of the role, the player's rivals are the strongest rival of the role (first: the player
+// still lives in its trade) and the two adversaries of the cause (causes.js).
+export function rivalsOf(world, actorId) {
+    const roleRivalIds = roleRivalIdsOf(world, actorId);
+    const adversaries = world.player && world.player.id === actorId ? causeAdversariesOf(world) : null;
+    if (!adversaries) return roleRivalIds;
+    const rivalIds = roleRivalIds.slice(0, 1);
+    for (const adversary of adversaries) {
+        if (rivalIds.length >= MAXIMUM_RIVALS) break;
+        if (!rivalIds.includes(adversary.id)) rivalIds.push(adversary.id);
+    }
+    for (const roleRivalId of roleRivalIds) {
+        if (rivalIds.length >= MAXIMUM_RIVALS) break;
+        if (!rivalIds.includes(roleRivalId)) rivalIds.push(roleRivalId);
+    }
+    return rivalIds;
+}
+
+// Why an actor is the player's rival, as a short phrase ("races without a treaty", "the largest autocracy", "your
+// market rival"); null when it is not a rival of the player.
+export function rivalReasonOf(world, rivalId) {
+    if (!isRivalOfPlayer(world, rivalId)) return null;
+    const playerId = world.player.id;
+    const adversaries = causeAdversariesOf(world) || [];
+    const adversary = adversaries.find(function (candidate) { return candidate.id === rivalId; });
+    const isRoleRival = roleRivalIdsOf(world, playerId).includes(rivalId) && (!adversary || rivalsOf(world, playerId)[0] === rivalId);
+    const roleReason = isRoleRival ? roleRivalReasonOf(world, playerId, rivalId) : null;
+    if (adversary && roleReason) return adversary.reason + ', and ' + roleReason;
+    return adversary ? adversary.reason : roleReason;
+}
+
+function roleRivalReasonOf(world, playerId, rivalId) {
+    const playerType = actorTypeOf(world, playerId);
+    if (playerType === 'corporation') return 'your market rival';
+    if (playerType === 'nsa') return 'a rival movement';
+    if ((REAL_WORLD_RIVALS[playerId] || []).includes(rivalId)) return 'your rival of old';
+    return world.countries[playerId] && world.countries[playerId].type !== 'major' ? 'a rival of your size' : 'a rival power';
 }
 
 export function isRivalOfPlayer(world, actorId) {
