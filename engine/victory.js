@@ -368,7 +368,7 @@ const STATE_OBJECTIVES = {
 // ── Objective of corporations ───────────────────────────────────────────────
 
 const CORPORATION_OBJECTIVE = {
-    title: 'DOMINION',
+    title: 'THE LONG GAME',
     summary: 'Own the world economy and the governments that are supposed to regulate it.',
     hint: 'Footprint = your market share × GDP in every country. A government is captured when your influence there reaches ' + CAPTURE_INFLUENCE + ': lobbying, social programs, media and the revolving door build it, each adding less the more you already hold and the larger the economy; it fades without upkeep, fastest in the largest states. Captured governments cannot ban or break you up, and pay you rent.',
     conditions: function (world, corporation) {
