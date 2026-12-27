@@ -89,8 +89,11 @@ const TC_WALKED_COLOR='#00d4aa';
 const TC_OPENS_COLOR='#7fc0ff';
 // How many technologies the status line names before it says "and more".
 const TC_STATUS_CHIP_COUNT=6;
-// The tree is never shrunk below this: under it the labels cannot be read, and the tree is moved instead.
-const TC_MINIMUM_SCALE=0.85,TC_MAXIMUM_SCALE=2;
+// Every label of the tree is drawn at this size, and no text on screen is smaller than the smallest readable size.
+const TC_LABEL_FONT_PIXELS=11,TC_SMALLEST_READABLE_PIXELS=11;
+// The tree is never shrunk below this: a smaller scale would draw its labels under the readable size, so it is moved instead.
+// FIT shows as much of the tree as this allows; it is never enlarged beyond TC_LARGEST_FIT_SCALE by FIT, nor beyond TC_MAXIMUM_SCALE by zooming.
+const TC_MINIMUM_SCALE=TC_SMALLEST_READABLE_PIXELS/TC_LABEL_FONT_PIXELS,TC_LARGEST_FIT_SCALE=1.25,TC_MAXIMUM_SCALE=2;
 const TC_TIER_NUMERALS=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
 
 let speakUtter=null;
@@ -178,7 +181,7 @@ function tcDraw(){
     const bandX=TC_PADDING+tier*TC_COLUMN_STEP-TC_COLUMN_GAP/2;
     tcCtx.fillStyle=tier%2===0?'rgba(255,255,255,0.035)':'rgba(255,255,255,0.012)';
     tcCtx.fillRect(bandX,0,TC_COLUMN_STEP,TC_TREE_HEIGHT);
-    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='700 11px "Space Mono",monospace';tcCtx.textAlign='center';
+    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='700 '+TC_LABEL_FONT_PIXELS+'px "Space Mono",monospace';tcCtx.textAlign='center';
     tcCtx.fillText(TC_TIER_NUMERALS[tier]||String(tier+1),bandX+TC_COLUMN_STEP/2,TC_HEADER_HEIGHT-4);
   }
 
@@ -232,7 +235,7 @@ function tcDraw(){
     if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle='#ffffff';tcCtx.lineWidth=2;tcCtx.stroke();}
     // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
     tcCtx.fillStyle=isClosed?'rgba(90,90,90,0.6)':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
-    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'700':'400')+' 11px "Space Mono",monospace';tcCtx.fillStyle=textColor;
+    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'700':'400')+' '+TC_LABEL_FONT_PIXELS+'px "Space Mono",monospace';tcCtx.fillStyle=textColor;
     const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=13;
     const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+4;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+box.w/2+2,firstBaseline+index*lineHeight);});
@@ -464,11 +467,13 @@ function tcCompleteResearch(id){
   speakTech(id,null);
   tcDraw();tcUpdateCard();
 }
-// The whole height of the tree in view where that leaves it readable, and the technology in view in the middle.
+// The whole tree in view where that leaves its labels readable (else as much of it as the smallest readable scale shows),
+// and the technology in view in the middle.
 function tcFitView(){
   if(!tcWrap)return;
   tcFittedViewHeight=tcWrap.clientHeight;
-  tcT.s=Math.min(1.25,Math.max(TC_MINIMUM_SCALE,tcWrap.clientHeight/TC_TREE_HEIGHT));
+  const wholeTreeScale=Math.min(tcWrap.clientWidth/TC_TREE_WIDTH,tcWrap.clientHeight/TC_TREE_HEIGHT);
+  tcT.s=Math.min(TC_LARGEST_FIT_SCALE,Math.max(TC_MINIMUM_SCALE,wholeTreeScale));
   const focusNode=tcFocusNode();
   tcCentredTechId=focusNode?focusNode.id:null;
   if(focusNode)tcCenterOn(focusNode.id);else{tcT.x=0;tcT.y=0;tcApplyT();}
@@ -482,7 +487,7 @@ function tcInitLegend(){
   Object.keys(TC_DOM_META).forEach(function(domainKey){const d=TC_DOM_META[domainKey];const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.background=d.bg;el.style.borderColor=d.textDark+'88';el.style.color=d.textDark;leg.appendChild(el);});
 }
 function tcZoomAt(viewX,viewY,factor){
-  const newScale=Math.min(Math.max(tcT.s*factor,TC_MINIMUM_SCALE*0.7),TC_MAXIMUM_SCALE);
+  const newScale=Math.min(Math.max(tcT.s*factor,TC_MINIMUM_SCALE),TC_MAXIMUM_SCALE);
   tcT.x=viewX-(viewX-tcT.x)*(newScale/tcT.s);tcT.y=viewY-(viewY-tcT.y)*(newScale/tcT.s);tcT.s=newScale;tcApplyT();
 }
 function tcNodeAt(clientX,clientY){
@@ -585,6 +590,8 @@ window.confirmResearch = function(id, cost) {
     tcResearch(id, cost);
 };
 
+// The size on screen of the smallest label the tree draws now, in pixels (for checks: never under 11).
+export function tcSmallestLabelPixels() { return TC_LABEL_FONT_PIXELS * tcT.s; }
 export function clearTcSelection() { tcSelNode = null; tcCentredTechId = null; }
 // Opens the card of one technology, as a click on its box would.
 export function tcSelectTech(techId) {

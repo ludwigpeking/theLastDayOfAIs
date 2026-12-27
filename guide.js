@@ -2,11 +2,15 @@
 // screen appears as it is learned. The player can dismiss it on any card.
 // The state of the guide lives in world.guide, so a saved game comes back at the same lesson.
 //   world.guide = { tourStepId, lessonsOpened, pendingLessonNumber, finished }
-import { ACTIONS, actorTypeOf, getActor } from './engine/index.js';
+import { ACTIONS, actorTypeOf, getActor, listAvailableActions, causeOfPlayer } from './engine/index.js';
 
 // ── What the guide can keep off the screen. Each feature is switched on by one tour step or one lesson. ──
-const ALL_FEATURES = ['objective', 'actions', 'endSeason', 'log', 'reportButton', 'tech', 'focus', 'layers', 'inspect', 'tabs', 'decisions',
+// 'cause': the cause line on the globe (main.js asks guideHides('cause')); it comes with the step that opens the cause page.
+const ALL_FEATURES = ['objective', 'actions', 'endSeason', 'log', 'reportButton', 'tech', 'focus', 'cause', 'layers', 'inspect', 'tabs', 'decisions',
     'milestones', 'race', 'machines', 'fullStatistics', 'wars'];
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+function numberWordOf(count) { return NUMBER_WORDS[count] || String(count); }
 
 // The few actions each kind of player starts with. They are the cheap ones.
 // A government has three at home and three abroad; a corporation and a movement act inside countries only.
@@ -22,6 +26,11 @@ const STARTER_ACTION_IDS = {
 // clickTargets: what the player is asked to click (the first selector that is on screen; all its matches are marked together).
 // resumeAt: where a loaded game takes the tour up, for a step that needs a window which is no longer open.
 // returnsOn: what sends the tour back one step. stepWhenPoor: where NEXT leads when no action can be paid for yet.
+// actionPanel: the panel whose actions the step asks for; when none of them can be paid for there, the card says so and offers NEXT.
+// entersWith: what the guide opens when the step begins (and again when a saved game takes the tour up there).
+// afterwards: what the game does when the step is done, by the player's act or by NEXT.
+// ringsTogether: the targets are ringed as one box. keepsClear: what the card must not cover, besides the ring and the pointer.
+// labelSide: where the CLICK HERE label sits, so that it covers no text of the thing to click ('above' unless said).
 const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
     title: 'The guide',
     text: function (context) {
@@ -34,35 +43,43 @@ const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#pa
 const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
     title: 'Power points',
     text: function () { return 'Everything you do costs <b>power points</b>. You receive more every season; the small number shows how many.'; } };
-const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts .toast', '#hud-pp'], resumeAt: 'openTechnology',
+const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts', '#hud-pp'], keepsClear: ['#toasts', '#hud-pp'], resumeAt: 'openTechnology',
     title: 'What it changed',
     text: function () { return 'The card in the middle lists what moved: <b>green is good for you, red is bad</b>. Your power points went down by the price.<br><br>Most actions work slowly. Their full effect comes over the following seasons.'; } };
 const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], clickTargets: ['#tb-tech'], waitsFor: 'techOpened',
     title: 'Technology',
     text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
     waitText: 'Click TECH at the top.' };
-const STEP_RESEARCH = { id: 'research', place: 'corner', reveals: [], targets: ['.tc-nc-research'], clickTargets: ['.tc-nc-research'], waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
+const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card'], clickTargets: ['.tc-nc-research'], keepsClear: ['#tc-status'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
-    text: function () { return 'Each box is a technology. The brightest ones you already have. Boxes with a <b>white outline</b> can be researched now; the dim ones need an earlier technology first.<br><br><b>Click a box</b> to read what it does, then press <b>START RESEARCH</b> on its card.'; },
-    waitText: 'Choose a box and press START RESEARCH.', helpLabel: 'SHOW ME ONE', help: 'showAvailableTechnology' };
+    text: function () { return 'Each box is a technology. Boxes that <b>glow green</b> can be researched now. The ones you have are dim, with a ✓; the dark ones need an earlier technology first.<br><br>The card on the right already shows one that can be begun. <b>Click a glowing box</b> to read another, then press <b>START RESEARCH</b> on the card.'; },
+    waitText: 'Press START RESEARCH on the card, or choose another box first.', helpLabel: 'SHOW ME THE CHEAPEST', help: 'showAvailableTechnology' };
 const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], clickTargets: ['#tb-earth'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
     title: 'Research is running',
-    text: function () { return 'The top bar now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told, and you choose the next one.'; },
+    text: function () { return 'The top bar now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told; the next one may be begun for you at once. You can change it on TECH whenever you like.'; },
     waitText: 'Click EARTH at the top left to go back.' };
 // Only for a player who has a focus tree (see engine/focusTrees.js).
-const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, place: 'cornerAlways', reveals: ['focus'], targets: ['#focus-begin', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-strategy'], waitsFor: 'focusStarted', afterwards: 'showEarth',
+const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, reveals: ['focus'], targets: ['#focus-body .focus-card', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-strategy'], keepsClear: ['#focus-body .focus-card', '#focus-body .focus-node.available', '#focus-body .focus-node.current', '#focus-body .focus-node.done'], labelSide: 'below', waitsFor: 'focusStarted',
     title: 'Your own problems',
-    text: function (context) { return '<b>' + context.playerName + '</b> starts with problems no one else has. The STRATEGY board is where you answer them.<br><br>A box is a course of a few seasons that leaves something lasting. Under each problem are two answers, and <b>boxes joined by ✕ close each other for good</b>.<br><br>Beside it is a second tree, <b>AI POLICY</b>: what you do about the machines themselves. One focus of each tree can be under way at the same time.'; },
+    text: function (context) { return '<b>' + context.playerName + '</b> has problems no one else has. Each box is a course of a few seasons that leaves something lasting; <b>boxes joined by ✕ close each other for good</b>. Beside it, <b>AI POLICY</b>: what you do about the machines. One focus of each tree can run at a time.'; },
     waitText: 'Open STRATEGY at the top, click a box in the top row of YOUR COURSE, press BEGIN.' };
+// The game is open: the cause is the player's own, and the guide shows where it is chosen. Nothing has to be chosen.
+const STEP_CHOOSE_CAUSE = { id: 'chooseCause', reveals: ['cause'], targets: ['#strategy-body .cause-list', '#strategy-body .aims-column:nth-child(2) .dom-section-title', '#strategy-body .aims-column:nth-child(2) .aims-note'], ringsTogether: true,
+    keepsClear: ['#strategy-body .aims-column:first-child'], entersWith: 'openCausePage', afterwards: 'showEarth',
+    title: 'Your cause',
+    text: function (context) {
+        const chosenText = context.causeName ? '<br><br>Your cause is now <b>' + context.causeName + '</b>. Every season report says how the world stands for it.' : '';
+        return 'No role binds you. On this page you declare what you work for: <b>pick one, or leave it: the game is open</b>.<br><br>Open a cause in the list. <b>WHAT SERVES IT</b>, beside it, names the actions and the answers of your AI policy tree that work for it in your role. It costs nothing, you can change it at any time, and at the end the world is read against it.' + chosenText;
+    } };
 const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], clickTargets: ['#btn-end-season'], waitsFor: 'endTurn',
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
     waitText: 'Press END SEASON.' };
 const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], appearsWith: '#report', waitsFor: 'reportClosed', resumeAt: 'layers',
     title: 'The season report',
-    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Sometimes the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
+    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Often the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
     waitText: 'Press CONTINUE in the report.' };
-const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], waitsFor: 'mapView',
+const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], keepsClear: ['#map-legend', '#hud-bot'], waitsFor: 'mapView',
     title: 'Read the world: the map tags',
     text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom.'; },
     waitText: 'Click IDEOLOGY.' };
@@ -71,24 +88,45 @@ const STEP_TABS = { id: 'tabs', reveals: ['tabs'], targets: ['#tb-strategy', '#t
     text: function (context) { return '<b>EARTH</b>: the world, and what you do to other countries. <b>STRATEGY</b>: your course. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ', and what you do at home. <b>TECH</b>: research. <b>LEDGER</b>: every power in one table. <b>CHRONICLE</b>: the history so far, and every act of the last seasons.'; } };
 const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
     title: 'You know the basics',
-    text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>You have ' + (context.actorType === 'state' ? 'six' : 'three') + ' actions now. <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
+    text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>' + actionCountTextOf(context.actorType) + ' <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
     nextLabel: 'START PLAYING' };
+
+// How many actions the player has now, counted as the screen shows them: at home in the panel on the left, and on other countries.
+function actionCountTextOf(actorType) {
+    const world = worldNow();
+    const homeActionIds = new Set();
+    const abroadActionIds = new Set();
+    for (const option of listAvailableActions(world, world.player.id)) {
+        if (!guideAllowsAction(option.action.id)) continue;
+        if (option.action.targets === 'self') homeActionIds.add(option.action.id); else abroadActionIds.add(option.action.id);
+    }
+    const homeCount = homeActionIds.size;
+    const abroadCount = abroadActionIds.size;
+    const totalCount = homeCount + abroadCount;
+    const actionWord = totalCount === 1 ? ' action' : ' actions';
+    if (!homeCount) return 'You have ' + numberWordOf(totalCount) + actionWord + ' now, all of them used inside countries: click a country to see them.';
+    if (!abroadCount) return 'You have ' + numberWordOf(totalCount) + actionWord + ' now, all of them in the panel of your own actions.';
+    const homeName = actorType === 'state' ? 'at home' : 'for yourself';
+    return 'You have ' + numberWordOf(totalCount) + actionWord + ' now: ' + numberWordOf(homeCount) + ' ' + homeName + ', in the panel of your own actions, and '
+        + numberWordOf(abroadCount) + ' that you use on another country, in its panel.';
+}
 
 // A government acts at home first, and meets the globe after its first season.
 const STATE_TOUR_STEPS = [
     STEP_WELCOME, STEP_OBJECTIVE, STEP_POWER,
-    { id: 'firstAction', place: 'below', reveals: ['actions'], targets: ['#panel-self'], clickTargets: ['#panel-self .act-btn:not(.cant)'], waitsFor: 'action', stepWhenPoor: 'openTechnology',
+    { id: 'firstAction', place: 'below', reveals: ['actions'], targets: ['#panel-self'], clickTargets: ['#panel-self .act-btn:not(.cant)'], labelSide: 'left', waitsFor: 'action', stepWhenPoor: 'openTechnology',
         title: 'Take one action',
         text: function () { return 'These are three things your government can do. <b>Rest the pointer on one</b> to see exactly what it would change. Then <b>click it</b>.'; },
         waitText: 'Click one of the three actions.' },
-    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_END_SEASON, STEP_REPORT, STEP_LAYERS,
+    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_CHOOSE_CAUSE, STEP_END_SEASON, STEP_REPORT, STEP_LAYERS,
     { id: 'inspect', reveals: ['inspect'], targets: ['#map-legend'], waitsFor: 'foreignCountry',
         title: 'Inspect a country',
         text: function () { return 'The legend says what the colours mean. <b>Move the pointer over a country</b> to read it in this layer. Drag the globe to turn it.<br><br>Then <b>click a country other than your own</b>.'; },
         waitText: 'Click another country on the globe.' },
-    { id: 'foreignActions', reveals: [], targets: ['#panel-country'], resumeAt: 'inspect',
+    // After an action the panel may close; the card then waits in the corner, away from the globe.
+    { id: 'foreignActions', place: 'corner', reveals: [], targets: ['#panel-country'], resumeAt: 'inspect',
         title: 'Act on a country',
-        text: function () { return 'Top: the facts about this country. Below: <b>what you can do to it</b>. Rest the pointer on an action to see the price, the chance of success and the effect.<br><br>Try one if you like. ✕ closes the panel.'; } },
+        text: function () { return 'Top: the facts about this country. Below: <b>what you can do to it</b>. Rest the pointer on an action to see the price, the chance of success and the effect.<br><br>Try one if you like. Press NEXT when you have seen enough.'; } },
     STEP_TABS, STEP_ON_YOUR_OWN,
 ];
 
@@ -103,11 +141,11 @@ const ORGANISATION_TOUR_STEPS = [
                 + '<br><br>Drag the globe to turn it. <b>Click a country</b> to see it and what you can do there.';
         },
         waitText: 'Click a country on the globe.' },
-    { id: 'firstAction', reveals: [], targets: ['#panel-country'], clickTargets: ['#panel-country .act-btn:not(.cant)'], waitsFor: 'action', resumeAt: 'pickCountry', returnsOn: 'countryClosed', stepWhenPoor: 'openTechnology',
+    { id: 'firstAction', reveals: [], targets: ['#panel-country'], clickTargets: ['#panel-country .act-btn:not(.cant)'], actionPanel: '#panel-country', waitsFor: 'action', resumeAt: 'pickCountry', returnsOn: 'countryClosed', stepWhenPoor: 'openTechnology',
         title: 'Take one action',
         text: function () { return 'Top: the facts about this country. Below: <b>what you can do here</b>. Rest the pointer on an action to see the price, the chance of success and what it would change. Then <b>click it</b>.<br><br>A grey action is one you cannot pay for yet.'; },
         waitText: 'Click one of the actions.' },
-    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_END_SEASON, STEP_REPORT,
+    STEP_RESULT, STEP_OPEN_TECHNOLOGY, STEP_RESEARCH, STEP_BACK_TO_EARTH, STEP_CHOOSE_FOCUS, STEP_CHOOSE_CAUSE, STEP_END_SEASON, STEP_REPORT,
     Object.assign({}, STEP_LAYERS, { text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom. Move the pointer over a country to read it in that layer; the legend says what the colours mean.'; } }),
     STEP_TABS, STEP_ON_YOUR_OWN,
 ];
@@ -121,7 +159,7 @@ const STATE_LESSONS = [
         text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['restrict_internet', 'expand_surveillance', 'reduce_surveillance', 'preserve_culture', 'national_address', 'propaganda', 'crackdown'] },
     { title: 'The machines', reveals: ['machines'],
-        text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, and the dangers of the age on the left. Late in the game a state can pass to machine rule.',
+        text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, and the dangers of the age on the left. Late in the game a state can pass to machine rule.',
         actionIds: ['restrict_ai', 'restore_control', 'ai_safety_treaty', 'sabotage_machine'] },
     { title: 'Friends and leverage abroad', reveals: ['fullStatistics'],
         text: 'Click a country to use these. Pacts and support win allies; export controls and spies weaken rivals without a war.<br><br>The country panel now shows all its figures. Rest the pointer on a name you do not know to have it explained.',
@@ -141,7 +179,7 @@ const CORPORATION_LESSONS = [
         text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['acquire_rival', 'ai_companions', 'bundle_ecosystem', 'license_frontier_model'] },
     { title: 'Power beyond the market', reveals: ['machines', 'wars'],
-        text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
         actionIds: ['revolving_door', 'private_army', 'corporate_takeover'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
         text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECH</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
@@ -155,7 +193,7 @@ const MOVEMENT_LESSONS = [
         text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['great_gathering', 'acquire_tech', 'convert_ruler', 'mars_program'] },
     { title: 'The hard road', reveals: ['machines', 'wars'],
-        text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>AGI progress</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
         actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'war_embargo', 'lend_lease', 'direct_support'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
         text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECH</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
@@ -269,6 +307,7 @@ export function resumeGuide() {
     }
     applyHiddenFeatures();
     showCurrentCard();
+    if (guideState && guideState.tourStepId) enterStep(tourStepsNow()[tourStepIndexOf(guideState.tourStepId)]);
 }
 
 export function finishGuide() {
@@ -277,21 +316,36 @@ export function finishGuide() {
     refreshScreen();
 }
 
+// What a step can open when it begins. The cause page is opened through the game's own button handler.
+const STEP_ENTRY_ACTIONS = {
+    openCausePage: function () { if (typeof window.openCause === 'function') window.openCause(); },
+};
+function enterStep(step) {
+    if (step && step.entersWith && STEP_ENTRY_ACTIONS[step.entersWith]) STEP_ENTRY_ACTIONS[step.entersWith]();
+}
+
 function goToTourStep(stepIndex) {
     const guideState = guideStateNow();
     if (!guideState) return;
     const tourSteps = tourStepsNow();
     guideState.tourStepId = stepIndex < tourSteps.length ? tourSteps[stepIndex].id : null;
     refreshScreen();
+    enterStep(tourSteps[stepIndex]);
 }
 
-// The lesson whose actions the player has just been given, as the labels of those actions (for a government: under its regime).
+// The lesson whose actions the player has just been given, as the labels of those actions (for a government: under its regime),
+// split into those that can be used now (they are on screen) and those that appear once they can be used.
 function lessonActionLabels(lesson) {
     const world = worldNow();
     const playerCountry = world.countries[world.player.id];
-    return (ACTIONS[playerActorType()] || []).filter(function (action) {
+    const usableActionIds = new Set(listAvailableActions(world, world.player.id).map(function (option) { return option.action.id; }));
+    const lessonActions = (ACTIONS[playerActorType()] || []).filter(function (action) {
         return lesson.actionIds.includes(action.id) && (!action.regimes || !playerCountry || action.regimes.includes(playerCountry.regime));
-    }).map(function (action) { return action.label; });
+    });
+    return {
+        usableLabels: lessonActions.filter(function (action) { return usableActionIds.has(action.id); }).map(function (action) { return action.label; }),
+        laterLabels: lessonActions.filter(function (action) { return !usableActionIds.has(action.id); }).map(function (action) { return action.label; }),
+    };
 }
 
 function openNextLesson() {
@@ -354,6 +408,7 @@ window.guideNext = function () {
         const step = tourStepsNow()[tourStepIndexOf(guideState.tourStepId)];
         // NEXT on a step that asks for an action is offered only when none can be paid for: the card about its result is passed over.
         if (step.waitsFor && step.stepWhenPoor) { goToTourStep(tourStepIndexOf(step.stepWhenPoor)); return; }
+        if (step.afterwards) hooks[step.afterwards]();
         goToTourStep(tourStepIndexOf(guideState.tourStepId) + 1);
         return;
     }
@@ -387,6 +442,7 @@ function hideCard() {
 }
 
 // The card of the moment: the tour step, or the lesson that has just opened.
+// Its text is built only when the card changes (buildHtml): the layout asks for the card four times a second.
 function currentCard() {
     const guideState = guideStateNow();
     const world = worldNow();
@@ -398,45 +454,69 @@ function currentCard() {
         const step = tourSteps[stepIndex];
         // A player who cannot pay for any action yet is not held at the step that asks for one.
         const isTooPoorToAct = Boolean(step.stepWhenPoor) && !hooks.canPayForAnOpenedAction();
-        const isWaiting = Boolean(step.waitsFor) && !isTooPoorToAct;
+        // Nor is one whose open panel has nothing payable (a corporation that clicked a large country first).
+        const isPanelTooDear = !isTooPoorToAct && isActionPanelTooDear(step);
+        const isWaiting = Boolean(step.waitsFor) && !isTooPoorToAct && !isPanelTooDear;
+        const chosenCause = step.id === 'chooseCause' ? causeOfPlayer(world) : null;
         return {
-            key: 'tour:' + step.id + ':' + isTooPoorToAct, targets: step.targets || [], clickTargets: isWaiting ? step.clickTargets || [] : [], place: step.place || 'beside', appearsWith: step.appearsWith || null,
-            html: '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
-                + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text({ playerName: hooks.playerName(), actorType: playerActorType() }) + '</div>'
-                + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
-                + (isTooPoorToAct ? '<div class="guide-wait">▸ You cannot pay for any of these yet. Power points arrive when the season ends. Press NEXT.</div>' : '')
-                + '<div class="guide-foot">' + endButtonHtml
-                + (step.help ? '<button class="btn" onclick="guideHelp()">' + step.helpLabel + '</button>' : '')
-                + (isWaiting ? '' : '<button class="btn btn-green" onclick="guideNext()">' + (step.nextLabel || 'NEXT') + ' →</button>') + '</div>',
+            key: 'tour:' + step.id + ':' + isTooPoorToAct + ':' + isPanelTooDear + ':' + (chosenCause ? chosenCause.id : ''),
+            targets: step.targets || [], clickTargets: isWaiting ? step.clickTargets || [] : [], place: step.place || 'beside', appearsWith: step.appearsWith || null,
+            keepsClear: step.keepsClear || [], labelSide: step.labelSide || 'above', ringsTogether: Boolean(step.ringsTogether),
+            buildHtml: function () {
+                const context = { playerName: hooks.playerName(), actorType: playerActorType(), causeName: chosenCause ? chosenCause.name : null };
+                return '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
+                    + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text(context) + '</div>'
+                    + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
+                    + (isTooPoorToAct ? '<div class="guide-wait">▸ You cannot pay for any of these yet. Power points arrive when the season ends. Press NEXT.</div>' : '')
+                    + (isPanelTooDear ? '<div class="guide-wait">▸ Too dear here: pick a smaller country. Or press NEXT and act later.</div>' : '')
+                    + '<div class="guide-foot">' + endButtonHtml
+                    + (step.help ? '<button class="btn" onclick="guideHelp()">' + step.helpLabel + '</button>' : '')
+                    + (isWaiting ? '' : '<button class="btn btn-green" onclick="guideNext()">' + (step.nextLabel || 'NEXT') + ' →</button>') + '</div>';
+            },
         };
     }
     if (guideState.pendingLessonNumber) {
         const lessons = lessonsNow();
         const lesson = lessons[guideState.pendingLessonNumber - 1];
-        const labels = lesson.opensEverything ? [] : lessonActionLabels(lesson);
         return {
             key: 'lesson:' + guideState.pendingLessonNumber, targets: ['#panel-self', '#panel-country'], clickTargets: [], place: 'below',
-            html: '<div class="guide-step">NEW THIS SEASON · ' + guideState.pendingLessonNumber + ' OF ' + lessons.length + '</div>'
-                + '<div class="guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + '</div>'
-                + (labels.length ? '<div class="guide-list">' + labels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
-                + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="btn btn-green" onclick="guideNext()">GOT IT →</button></div>',
+            appearsWith: null, keepsClear: [], labelSide: 'above', ringsTogether: false,
+            buildHtml: function () {
+                const labels = lesson.opensEverything ? { usableLabels: [], laterLabels: [] } : lessonActionLabels(lesson);
+                const laterText = labels.laterLabels.length ? '<br><br>Later in this group, once it can be used: <b>' + labels.laterLabels.join('</b>, <b>') + '</b>.' : '';
+                return '<div class="guide-step">NEW THIS SEASON · ' + guideState.pendingLessonNumber + ' OF ' + lessons.length + '</div>'
+                    + '<div class="guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + laterText + '</div>'
+                    + (labels.usableLabels.length ? '<div class="guide-list">' + labels.usableLabels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
+                    + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="btn btn-green" onclick="guideNext()">GOT IT →</button></div>';
+            },
         };
     }
     return null;
 }
 
+// Whether the panel a step asks the player to act in is open with nothing in it that can be paid for.
+function isActionPanelTooDear(step) {
+    if (!step.actionPanel) return false;
+    const panel = document.querySelector(step.actionPanel);
+    if (!isOnScreen(panel)) return false;
+    return !panel.querySelector('.act-btn:not(.cant)');
+}
+
+// Writes the card's text when the card has changed; the card arrives again with each new step.
+function renderCardIfChanged(card) {
+    if (card.key === shownCardKey) return;
+    shownCardKey = card.key;
+    cardElement.innerHTML = card.buildHtml();
+    cardElement.classList.remove('off');
+    cardElement.classList.remove('guide-arrive');
+    void cardElement.offsetWidth;
+    cardElement.classList.add('guide-arrive');
+}
+
 function showCurrentCard() {
     const card = currentCard();
     if (!card) { hideCard(); return; }
-    if (card.key !== shownCardKey) {
-        shownCardKey = card.key;
-        cardElement.innerHTML = card.html;
-        cardElement.classList.remove('off');
-        // The card arrives again with each new step.
-        cardElement.classList.remove('guide-arrive');
-        void cardElement.offsetWidth;
-        cardElement.classList.add('guide-arrive');
-    }
+    renderCardIfChanged(card);
     layoutCard();
     if (!layoutTimer) layoutTimer = setInterval(layoutCard, LAYOUT_INTERVAL_MILLISECONDS);
 }
@@ -447,16 +527,8 @@ function isOnScreen(element) {
     return box.width > 0 && box.height > 0;
 }
 
-// The box around the targets of the card that are on screen now, or null.
-function targetBoxOf(card) {
-    const present = [];
-    for (const selector of card.targets) {
-        const element = document.querySelector(selector);
-        if (isOnScreen(element)) present.push(element.getBoundingClientRect());
-    }
-    if (!present.length) return null;
-    // Two ends of a row (the first and the last tab) are ringed together; alternatives are not.
-    const boxes = card.key.indexOf('tour:tabs') === 0 ? present : [present[0]];
+function unionBoxOf(boxes) {
+    if (!boxes.length) return null;
     return {
         left: Math.min.apply(null, boxes.map(function (box) { return box.left; })),
         top: Math.min.apply(null, boxes.map(function (box) { return box.top; })),
@@ -465,37 +537,111 @@ function targetBoxOf(card) {
     };
 }
 
+// The box around the targets of the card that are on screen now, or null.
+function targetBoxOf(card) {
+    const present = [];
+    for (const selector of card.targets) {
+        const element = document.querySelector(selector);
+        if (isOnScreen(element)) present.push(element.getBoundingClientRect());
+    }
+    if (!present.length) return null;
+    // Two ends of a row (the first and the last tab), or a list and the column beside it, are ringed together; alternatives are not.
+    return unionBoxOf(card.ringsTogether || card.key.indexOf('tour:tabs') === 0 ? present : [present[0]]);
+}
+
 // The box around what the player is asked to click: every match of the first selector that is on screen, or null.
 function clickBoxOf(card) {
     for (const selector of card.clickTargets) {
         const boxes = [];
         for (const element of document.querySelectorAll(selector)) if (isOnScreen(element)) boxes.push(element.getBoundingClientRect());
-        if (!boxes.length) continue;
-        return {
-            left: Math.min.apply(null, boxes.map(function (box) { return box.left; })),
-            top: Math.min.apply(null, boxes.map(function (box) { return box.top; })),
-            right: Math.max.apply(null, boxes.map(function (box) { return box.right; })),
-            bottom: Math.max.apply(null, boxes.map(function (box) { return box.bottom; })),
-        };
+        if (boxes.length) return unionBoxOf(boxes);
     }
     return null;
 }
 
+// What the card must never cover: END SEASON, and whatever the step names.
+const ALWAYS_CLEAR_SELECTORS = ['#btn-end-season'];
+function keepClearBoxesOf(card) {
+    const boxes = [];
+    for (const selector of card.keepsClear.concat(ALWAYS_CLEAR_SELECTORS)) {
+        for (const element of document.querySelectorAll(selector)) if (isOnScreen(element)) boxes.push(element.getBoundingClientRect());
+    }
+    return boxes;
+}
+
+function overlapAreaOf(first, second) {
+    const overlapWidth = Math.min(first.right, second.right) - Math.max(first.left, second.left);
+    const overlapHeight = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
+    return overlapWidth > 0 && overlapHeight > 0 ? overlapWidth * overlapHeight : 0;
+}
+
 const POINTER_LABEL_ROOM_PIXELS = 34;
+const POINTER_LABEL_SIDE_ROOM_PIXELS = 150;
 const POINTER_EDGE_PIXELS = 2;
+// The card is placed below the tab bar, and above the bottom bar where it can be.
+const TOP_BAR_PIXELS = 48;
+const BOTTOM_PLACE_PIXELS = 84;
+// Covering the ring, the pointer or its label weighs this many times more than covering what a step keeps clear.
+const RING_COVER_WEIGHT = 10;
 
 function clamp(value, lowest, highest) { return Math.max(lowest, Math.min(highest, value)); }
 
-// Puts the ring around the target and the card beside it, wherever there is room; both follow the target if it moves.
+// Where the CLICK HERE label goes: the side the step asks for, if there is room for it on screen.
+function labelSideFor(card, clickBox) {
+    const hasRoomAbove = clickBox.top - RING_PADDING_PIXELS >= POINTER_LABEL_ROOM_PIXELS;
+    if (card.labelSide === 'left' && clickBox.left - RING_PADDING_PIXELS >= POINTER_LABEL_SIDE_ROOM_PIXELS) return 'left';
+    if (card.labelSide === 'right' && window.innerWidth - clickBox.right - RING_PADDING_PIXELS >= POINTER_LABEL_SIDE_ROOM_PIXELS) return 'right';
+    if (card.labelSide === 'below' || !hasRoomAbove) return 'below';
+    return 'above';
+}
+
+// The places the card may take, in the order they are preferred.
+function candidatePlacesOf(card, targetBox, cardWidth, cardHeight) {
+    const screenWidth = window.innerWidth;
+    const screenHeight = window.innerHeight;
+    const places = [];
+    if (card.place === 'middle') return [{ left: (screenWidth - cardWidth) / 2, top: (screenHeight - cardHeight) / 2 }];
+    const bottomLeft = { left: SCREEN_MARGIN_PIXELS + 6, top: screenHeight - cardHeight - 20 };
+    if (card.place === 'corner' && !targetBox) places.push(bottomLeft);
+    if (targetBox) {
+        const ringLeft = targetBox.left - RING_PADDING_PIXELS;
+        const ringRight = targetBox.right + RING_PADDING_PIXELS;
+        const ringTop = targetBox.top - RING_PADDING_PIXELS;
+        const ringBottom = targetBox.bottom + RING_PADDING_PIXELS;
+        const centredLeft = (ringLeft + ringRight - cardWidth) / 2;
+        const belowPlace = { left: centredLeft, top: ringBottom + CARD_GAP_PIXELS };
+        // 'below' keeps the place beside a list of actions free: the preview of an action opens there.
+        if (card.place === 'below') places.push(belowPlace);
+        places.push({ left: ringRight + CARD_GAP_PIXELS, top: ringTop });
+        places.push({ left: ringRight + CARD_GAP_PIXELS, top: ringBottom - cardHeight });
+        places.push({ left: ringLeft - CARD_GAP_PIXELS - cardWidth, top: ringTop });
+        places.push({ left: ringLeft - CARD_GAP_PIXELS - cardWidth, top: ringBottom - cardHeight });
+        places.push(belowPlace);
+        places.push({ left: centredLeft, top: ringTop - CARD_GAP_PIXELS - cardHeight });
+    }
+    places.push({ left: (screenWidth - cardWidth) / 2, top: screenHeight - cardHeight - BOTTOM_PLACE_PIXELS });
+    places.push(bottomLeft);
+    places.push({ left: screenWidth - cardWidth - SCREEN_MARGIN_PIXELS, top: screenHeight - cardHeight - BOTTOM_PLACE_PIXELS });
+    places.push({ left: screenWidth - cardWidth - SCREEN_MARGIN_PIXELS, top: TOP_BAR_PIXELS });
+    places.push({ left: SCREEN_MARGIN_PIXELS + 6, top: TOP_BAR_PIXELS });
+    return places;
+}
+
+// Puts the ring around the target, the pointer on what to click, and the card where it covers neither of them nor what the
+// step keeps clear: of the places it may take, the first that covers nothing, else the one that covers least.
+// All three follow the target if it moves.
 function layoutCard() {
     const card = currentCard();
-    // A full-screen page (saved games, the ending) covers the guide, and a decision is answered before the guide goes on.
+    // A full-screen page (a moment of the world, saved games, the ending) covers the guide, and a decision is answered
+    // before the guide goes on: the guide waits, and comes back when the page or the dialog is closed.
     // A card about something that is not on the screen yet (the season report, behind a newly acquired technology) waits for it.
     const isWaitingForItsSubject = Boolean(card && card.appearsWith) && !isOnScreen(document.querySelector(card.appearsWith));
     if (!card || isWaitingForItsSubject || document.querySelector('.screen:not(.off), #decision-dialog:not(.off)')) { cardElement.classList.add('off'); ringElement.classList.add('off'); pointerElement.classList.add('off'); return; }
+    renderCardIfChanged(card);
     cardElement.classList.remove('off');
     const targetBox = targetBoxOf(card);
     const clickBox = clickBoxOf(card);
+    const coveredBoxes = [];
     if (clickBox) {
         pointerElement.classList.remove('off');
         // The frame stays on the screen, also around a button in a corner.
@@ -507,14 +653,22 @@ function layoutCard() {
         pointerElement.style.top = pointerTop + 'px';
         pointerElement.style.width = (pointerRight - pointerLeft) + 'px';
         pointerElement.style.height = (pointerBottom - pointerTop) + 'px';
-        // The label sits above the box, or below it when there is no room above.
-        pointerElement.classList.toggle('label-below', clickBox.top - RING_PADDING_PIXELS < POINTER_LABEL_ROOM_PIXELS);
+        const labelSide = labelSideFor(card, clickBox);
+        pointerElement.classList.toggle('label-below', labelSide === 'below');
+        pointerElement.classList.toggle('label-left', labelSide === 'left');
+        pointerElement.classList.toggle('label-right', labelSide === 'right');
+        coveredBoxes.push({ left: pointerLeft, top: pointerTop, right: pointerRight, bottom: pointerBottom });
+        const labelElement = pointerElement.querySelector('.guide-pointer-label');
+        if (labelElement) coveredBoxes.push(labelElement.getBoundingClientRect());
     } else {
         pointerElement.classList.add('off');
     }
     // When the thing to click lies inside what the card is about, one mark is enough.
     const isClickInsideTarget = Boolean(clickBox) && Boolean(targetBox) && clickBox.left >= targetBox.left - 1 && clickBox.right <= targetBox.right + 1
         && clickBox.top >= targetBox.top - 1 && clickBox.bottom <= targetBox.bottom + 1;
+    if (targetBox) {
+        coveredBoxes.push({ left: targetBox.left - RING_PADDING_PIXELS, top: targetBox.top - RING_PADDING_PIXELS, right: targetBox.right + RING_PADDING_PIXELS, bottom: targetBox.bottom + RING_PADDING_PIXELS });
+    }
     if (targetBox && !isClickInsideTarget) {
         ringElement.classList.remove('off');
         ringElement.style.left = (targetBox.left - RING_PADDING_PIXELS) + 'px';
@@ -525,31 +679,23 @@ function layoutCard() {
         ringElement.classList.add('off');
     }
 
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
     const cardWidth = cardElement.offsetWidth;
     const cardHeight = cardElement.offsetHeight;
-    const highestLeft = screenWidth - cardWidth - SCREEN_MARGIN_PIXELS;
-    const highestTop = screenHeight - cardHeight - SCREEN_MARGIN_PIXELS;
-    let left = (screenWidth - cardWidth) / 2;
-    let top = screenHeight - cardHeight - 84;
-    if (card.place === 'middle') top = (screenHeight - cardHeight) / 2;
-    else if (card.place === 'top') top = 110;
-    else if ((card.place === 'corner' && !targetBox) || card.place === 'cornerAlways') { left = SCREEN_MARGIN_PIXELS + 6; top = screenHeight - cardHeight - 20; }
-    else if (targetBox) {
-        const ringLeft = targetBox.left - RING_PADDING_PIXELS;
-        const ringRight = targetBox.right + RING_PADDING_PIXELS;
-        const ringTop = targetBox.top - RING_PADDING_PIXELS;
-        const ringBottom = targetBox.bottom + RING_PADDING_PIXELS;
-        const besideTop = clamp(ringTop, SCREEN_MARGIN_PIXELS, highestTop);
-        const centredLeft = clamp((ringLeft + ringRight - cardWidth) / 2, SCREEN_MARGIN_PIXELS, highestLeft);
-        // 'below' keeps the place beside a list of actions free: the preview of an action opens there.
-        if (card.place === 'below' && ringBottom + CARD_GAP_PIXELS + cardHeight <= screenHeight - SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringBottom + CARD_GAP_PIXELS; }
-        else if (ringRight + CARD_GAP_PIXELS + cardWidth <= screenWidth - SCREEN_MARGIN_PIXELS) { left = ringRight + CARD_GAP_PIXELS; top = besideTop; }
-        else if (ringLeft - CARD_GAP_PIXELS - cardWidth >= SCREEN_MARGIN_PIXELS) { left = ringLeft - CARD_GAP_PIXELS - cardWidth; top = besideTop; }
-        else if (ringBottom + CARD_GAP_PIXELS + cardHeight <= screenHeight - SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringBottom + CARD_GAP_PIXELS; }
-        else if (ringTop - CARD_GAP_PIXELS - cardHeight >= SCREEN_MARGIN_PIXELS) { left = centredLeft; top = ringTop - CARD_GAP_PIXELS - cardHeight; }
+    const highestLeft = Math.max(SCREEN_MARGIN_PIXELS, window.innerWidth - cardWidth - SCREEN_MARGIN_PIXELS);
+    const highestTop = Math.max(SCREEN_MARGIN_PIXELS, window.innerHeight - cardHeight - SCREEN_MARGIN_PIXELS);
+    const keptClearBoxes = keepClearBoxesOf(card);
+    let bestPlace = null;
+    let bestCoveredArea = Infinity;
+    for (const place of candidatePlacesOf(card, targetBox, cardWidth, cardHeight)) {
+        const left = Math.round(clamp(place.left, SCREEN_MARGIN_PIXELS, highestLeft));
+        const top = Math.round(clamp(place.top, SCREEN_MARGIN_PIXELS, highestTop));
+        const cardBox = { left: left, top: top, right: left + cardWidth, bottom: top + cardHeight };
+        let coveredArea = 0;
+        for (const box of coveredBoxes) coveredArea += RING_COVER_WEIGHT * overlapAreaOf(cardBox, box);
+        for (const box of keptClearBoxes) coveredArea += overlapAreaOf(cardBox, box);
+        if (coveredArea < bestCoveredArea) { bestCoveredArea = coveredArea; bestPlace = { left: left, top: top }; }
+        if (coveredArea === 0) break;
     }
-    cardElement.style.left = Math.round(clamp(left, SCREEN_MARGIN_PIXELS, Math.max(SCREEN_MARGIN_PIXELS, highestLeft))) + 'px';
-    cardElement.style.top = Math.round(clamp(top, SCREEN_MARGIN_PIXELS, Math.max(SCREEN_MARGIN_PIXELS, highestTop))) + 'px';
+    cardElement.style.left = bestPlace.left + 'px';
+    cardElement.style.top = bestPlace.top + 'px';
 }
