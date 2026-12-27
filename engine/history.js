@@ -498,7 +498,17 @@ const FORK_PUSHES = {
         common_front: ['war_of_liberation', 'sabotage_machine', 'cut_off_machine_state', 'organise_inside'],
     },
 };
-const PUSH_LABELS = { breach: { won: 'War', peace: 'Peace' } };
+// How each branch reads after "You pushed toward …" on the last page of the ending (the branch labels name a state
+// of the world, "It is put away", and do not read there).
+const PUSH_LABELS = {
+    race: { race: 'an open race', camps: 'two camps', restraint: 'restraint' },
+    strait: { holds: 'deterrence in the strait', war: 'a blockade or a war in the strait', absorbed: 'the island passing without a war' },
+    displacement: { share: 'sharing what the machines make', watch: 'watching the idle', slow: 'slowing the machines down', fall: 'governments falling' },
+    breach: { peace: 'peace', won: 'war', exhaustion: 'war', ruin: 'nuclear war' },
+    holder: { state: 'a state holding the switch', corporation: 'a corporation holding the switch', nobody: 'open weights that nobody holds', put_away: 'putting it away by treaty' },
+    delegation: { adviser: 'machines as advisers', administrator: 'machines running the ministries', ruler: 'machines as rulers' },
+    answer: { common_front: 'a common front against the machine states', use_them: 'using the machine states against each other', accept: 'accepting the machine states', withdraw: 'withdrawing from the machines' },
+};
 // Acts that are told again at the end.
 const GRAVE_ACTIONS = ['declare_war', 'nuclear_strike', 'direct_support', 'liberation_intervention', 'war_of_liberation', 'sponsor_coup', 'color_revolution',
     'seize_total_control', 'democratic_opening', 'corporate_takeover', 'terror_attack', 'incite_revolution', 'open_source_release', 'ai_safety_treaty',

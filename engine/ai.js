@@ -1,7 +1,9 @@
 // Decision AI for NPCs and playtest bots. Every option is scored by the actor's values
 // (marginal value of its expected changes × success chance, per PP spent).
 // Personalities: 'npc' (values + noise), 'smart' (values, little noise), 'random', 'greedy' (one action type), 'passive'.
-import { listAvailableActions, performAction, corporateSaturation, RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS } from './actions.js';
+import {
+    listAvailableActions, performAction, corporateSaturation, RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING,
+} from './actions.js';
 import { marginalValue, STATE_VALUE_WEIGHTS, stateIdeologyOf, relationBetweenStates } from './values.js';
 import { actorTypeOf, getActor, diminishedAddition, listActors, clamp } from './world.js';
 import { capabilityOf, treatyBindingOf } from './capability.js';
@@ -214,7 +216,6 @@ function treatyBreakValueOf(world, actorId) {
 // cause have the size of those they see in the role's objective (median about 0.002 for both). A racing act also
 // halves the racer's binding (actions.js), which loosens the treaty.
 const CAUSE_HARM_VALUE_PER_GAME = 1;
-const BINDING_HALVED_BY_RACING_FROM = 0.1;   // as in actions.js: from this binding, racing halves it
 
 function harmToCauseOf(world, causeId, actingId, option) {
     const actingActor = getActor(world, actingId);
@@ -225,8 +226,8 @@ function harmToCauseOf(world, causeId, actingId, option) {
         return 0;
     }
     const binding = treatyBindingOf(world, actingId);
-    if (RACING_ACTION_IDS.includes(option.action.id) && binding >= BINDING_HALVED_BY_RACING_FROM) {
-        changes = changes.concat([{ kind: 'treaty', actorId: actingId, delta: -binding / 2 }]);
+    if (RACING_ACTION_IDS.includes(option.action.id) && binding >= BINDING_BROKEN_BY_RACING) {
+        changes = changes.concat([{ kind: 'treaty', actorId: actingId, delta: -(1 - BINDING_KEPT_AFTER_RACING) * binding }]);
     }
     const chance = option.action.successChance ? option.action.successChance(world, actingActor, option.targetId) : 1;
     return -chance * causeContestPushOf(world, causeId, changes) * CAUSE_HARM_VALUE_PER_GAME;

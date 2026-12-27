@@ -419,7 +419,7 @@ export function contestedCauseIdOf(world) {
 function isStandingActor(actor) { return Boolean(actor) && !actor.ousted && !actor.machineRule; }
 
 function rankedPhrase(rank, firstPhrase, laterPhrase) { return rank === 0 ? firstPhrase : laterPhrase; }
-function millionsText(populationInMillions) { return Math.round(populationInMillions) + ' million'; }
+function worldEconomyShareText(gdp, worldGdp) { return Math.max(1, Math.round(100 * gdp / Math.max(1e-9, worldGdp))) + '% of the world economy'; }
 
 // How hard an actor pushes AI forward: a state's AI policy, a corporation's appetite for the race, a movement's stance.
 function aiPushOf(world, actor) {
@@ -455,14 +455,17 @@ function tensionMadeByActor(world) {
 const ADVERSARY_SCORERS = {
     human_hands: scoreRacers,
     restraint: scoreRacers,
+    // Ranked by the power to push the measure, the size of the economy, not by people.
     free_world: function (world, candidates) {
+        const worldGdp = worldGdpOf(world);
         return candidates.filter(function (actor) { return world.countries[actor.id] && isAutocracy(actor); }).map(function (actor) {
-            return { id: actor.id, score: actor.population, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest autocracy', 'an autocracy of ' + millionsText(actor.population)); } };
+            return { id: actor.id, score: actor.gdp, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest economy among the autocracies', 'an autocracy with ' + worldEconomyShareText(actor.gdp, worldGdp)); } };
         });
     },
     order: function (world, candidates) {
+        const worldGdp = worldGdpOf(world);
         return candidates.filter(function (actor) { return world.countries[actor.id] && isFree(actor); }).map(function (actor) {
-            return { id: actor.id, score: actor.population, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest democracy', 'a democracy of ' + millionsText(actor.population)); } };
+            return { id: actor.id, score: actor.gdp, reasonOfRank: function (rank) { return rankedPhrase(rank, 'the largest economy among the democracies', 'a democracy with ' + worldEconomyShareText(actor.gdp, worldGdp)); } };
         });
     },
     peace: function (world, candidates) {

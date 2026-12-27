@@ -18,12 +18,14 @@ import { nextRandom } from './random.js';
 import { rivalsOf, areFellowFreeStates } from './rivalry.js';
 import { endWar, offerPeace, collapseChanceOf } from './politics.js';
 import {
-    capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, treatyBindingOf, ensureTreatyBindings, mostCapableActorIdsOf,
+    capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, treatyBindingOf, ensureTreatyBindings,
     releaseWeights, SELF_IMPROVEMENT_CAPABILITY, SELF_IMPROVEMENT_TECH,
 } from './capability.js';
 import { machineStatesOf, isMachineRuled, liberate, MACHINE_DISPOSITIONS } from './machines.js';
 import { ageOf } from './history.js';
 import { researchOutputOf, grantTech } from './research.js';
+import { SELF_IMPROVEMENT_RISK_FLOOR, BINDING_RISK_REDUCTION_AFTER_THRESHOLD } from './simulation.js';
+import { BINDING_BREAK_IS_NEWS, breakTreatyBinding, bindByTreaty } from './actions.js';
 
 const MAXIMUM_PENDING_DECISIONS = 3;
 // A moment of the world (the Threshold, a world war, the player's home lost to machines) is asked even when
@@ -182,15 +184,9 @@ function signedPercentText(fraction) { return (fraction >= 0 ? '+' : '−') + Ma
 // "Pushes “Race or restraint?” toward Restraint": the fork of history.forksOf that an answer moves, by its question.
 function forkPushText(question, branchLabel) { return 'Pushes “' + question + '” toward ' + branchLabel; }
 
-// ── Treaty bindings: the same numbers as capability.js, actions.js and simulation.js ──
-// simulation.updateGlobals: since the Threshold world AI risk tends to at least this, less what the leader's binding holds back.
-const SELF_IMPROVEMENT_RISK_FLOOR = 25;
-const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
-// actions.breakTreatyByRacing: from this binding racing breaks it, from the next it is told to the world, and a second
-// break within three years is told quietly.
-const BINDING_BROKEN_BY_RACING = 0.1;
-const BINDING_BREAK_IS_NEWS = 0.3;
-const REPEATED_BREAK_QUIET_SEASONS = 12;
+// ── Treaty bindings: the numbers of simulation.js (the floor and the binding cut) and the break rules of actions.js ──
+// Bound by mutual inspection: each side's binding rises by this, by the rules of a treaty (actions.bindByTreaty).
+const INSPECTION_BINDING = 0.1;
 // A pause: great powers whose AI policy is at most this may join it, bound this far.
 const PAUSE_POLICY_LIMIT = 0.1;
 const PAUSE_JOINING_BINDING = 0.5;
@@ -214,20 +210,8 @@ function frontierPaceAtBinding(world, actorId, binding) {
 }
 // The player races: its binding goes to nothing, and a binding worth telling is told broken, by the rules of actions.js.
 function breakBindingByRacing(world, actorId) {
-    const bindingBefore = treatyBindingOf(world, actorId);
+    breakTreatyBinding(world, actorId, 0);
     setTreatyBinding(world, actorId, 0);
-    if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
-    world.globals.treatyBrokenTurns = world.globals.treatyBrokenTurns || {};
-    const brokenTurn = world.globals.treatyBrokenTurns[actorId];
-    const isRepeatedBreak = brokenTurn !== undefined && world.turn - brokenTurn < REPEATED_BREAK_QUIET_SEASONS;
-    world.globals.treatyBrokenTurns[actorId] = world.turn;
-    if (bindingBefore < BINDING_BREAK_IS_NEWS) return;
-    const isMajorState = Boolean(world.countries[actorId]) && world.countries[actorId].type === 'major';
-    const isLeadingBuilder = mostCapableActorIdsOf(world, 1)[0] === actorId;
-    addLogEntry(world, {
-        kind: 'diplomacy', actorId: actorId, importance: isRepeatedBreak ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
-        text: 'TREATY BROKEN: ' + displayName(world, actorId) + ' races ahead of the inspections it signed',
-    });
 }
 // Great powers with a careful AI policy may join a pause; the more careful, the likelier. Each that joins binds itself
 // and its own laboratories. chanceFactor: how far the voice that calls for it carries. Returns the names that joined.
@@ -656,20 +640,21 @@ const OFFERS = {
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Refuse', 0, 'Tension +2'),
-                    option('accept', 'Accept in good faith', 15, 'World AI risk −3; tension −2'),
-                    option('pretend', 'Accept, and hide the real work', 0, 'World AI risk −1. 35% chance you are caught: legitimacy −4, tension +3'),
+                    option('accept', 'Accept in good faith', 15, 'You and ' + name + ' are each bound ' + signedPercentText(INSPECTION_BINDING) + ', with the laboratories at home and a third of it for each camp; tension −2'),
+                    option('pretend', 'Accept, and hide the real work', 0, name + ' is bound ' + signedPercentText(INSPECTION_BINDING) + ', with its laboratories; you are not. 35% chance you are caught: legitimacy −4, tension +3'),
                 ],
             };
         },
         resolve: function (world, decision, optionId) {
             const name = displayName(world, decision.fromId);
             if (optionId === 'accept') {
-                changeWorldParameter(world, 'aiRisk', { add: -3 });
+                bindByTreaty(world, world.player.id, INSPECTION_BINDING);
+                bindByTreaty(world, decision.fromId, INSPECTION_BINDING);
                 changeWorldParameter(world, 'globalTension', { add: -2 });
                 return 'Inspectors from ' + name + ' walk your laboratories, and yours walk theirs';
             }
             if (optionId === 'pretend') {
-                changeWorldParameter(world, 'aiRisk', { add: -1 });
+                bindByTreaty(world, decision.fromId, INSPECTION_BINDING);
                 if (nextRandom(world) < 0.35) {
                     changeCountryParameter(world, world.player.id, 'legitimacy', { add: -4 });
                     changeWorldParameter(world, 'globalTension', { add: 3 });
@@ -1401,7 +1386,7 @@ function thresholdTextOf(world, holderId, relation) {
     return scenes[relation] + ' ' + floorText + ' What you answer now holds for years.';
 }
 
-// " The floor under world AI risk falls from 25 to 16 points." — or nothing when it would not move by a whole point.
+// " The floor under world AI risk falls from <now> to <after> points." — or nothing when it would not move by a whole point.
 function floorChangeText(prefix, floorNow, floorAfter) {
     const roundedAfter = Math.round(floorAfter);
     if (roundedAfter === floorNow) return '';
@@ -1443,7 +1428,7 @@ function thresholdOptionsOf(world, holderId, relation) {
         const homeFloorText = relation === 'home' && holderBinding < PAUSE_JOINING_BINDING ? floorChangeText(' ' + holderName + ' is bound at least 50%:', floorNow, riskFloorAt(PAUSE_JOINING_BINDING)) : '';
         options.push(option('bind_pause', 'Bind yourself and call for a pause', 30, bindingText + '; the risk of a machine takeover of your country −20%, for good; your own laboratories bound at least 50%.' + selfFloorText + homeFloorText
             + ' Great powers: ' + pauseCandidatesText(world, [player.id], 1) + '. Tension −3. ' + forkPushText(raceQuestion, 'Restraint')));
-        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the risk of a machine takeover of your country +40%, for good; '
+        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the risk of a machine takeover of your country ×1.4 (never above 50% a year), for good; '
             + unbindingText + '; AI policy +20 points; tension +3.' + selfFloorRiseText + ' ' + forkPushText(raceQuestion, 'Open race')));
         if (relation === 'self') {
             options.push(option('open_it', 'Open it to the world', 0, 'Its weights are published: everybody can run most of what you can, as far as their internet is open. Nobody holds the switch, and every state that runs on strong AI comes closer to losing its government to it. Legitimacy +3; tension −3. '

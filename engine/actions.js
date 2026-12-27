@@ -1330,13 +1330,13 @@ const LIBERATION_CHANCE_MAXIMUM = 0.3;
 const LIBERATION_DISPOSITION_FACTOR = { guardian: 0.5, sovereign: 1, recluse: 0.75 };
 
 function organisingStrengthOf(country, movement) { return clamp(0.5 + 10 * (country.followers[movement.id] || 0), 0.5, 2); }
-function organisedResistanceOf(world, country) {
+export function organisedResistanceOf(world, country) {
     const machineRule = country.machineRule;
     if (!machineRule || !machineRule.organisedResistance) return 0;
     return machineRule.organisedResistance * Math.pow(ORGANISED_RESISTANCE_KEPT_PER_SEASON, Math.max(0, world.turn - (machineRule.organisedResistanceTurn || world.turn)));
 }
 // The chance that a success of Organise Inside becomes a rising, with the resistance just built.
-function liberationChanceOf(country) {
+export function liberationChanceOf(country) {
     const machineRule = country.machineRule;
     if (!machineRule) return 0;
     return clamp(LIBERATION_CHANCE_PER_RESISTANCE * (machineRule.organisedResistance || 0) * (LIBERATION_DISPOSITION_FACTOR[machineRule.disposition] || 1), 0, LIBERATION_CHANCE_MAXIMUM);
@@ -1948,9 +1948,10 @@ const TREATY_BINDING_PER_STRENGTH = 0.2;
 const SAFETY_PLEDGE_BINDING = 0.15;
 const CAMP_BINDING_SHARE = 1 / 3;
 export const RACING_ACTION_IDS = ['accelerate_ai', 'ai_megaproject', 'research_sprint', 'open_source_release'];
-const BINDING_BROKEN_BY_RACING = 0.1;     // from this binding, racing halves it
+export const BINDING_BROKEN_BY_RACING = 0.1;     // from this binding, racing halves it
 export const BINDING_BREAK_IS_NEWS = 0.3; // from this binding, the break is told to the world
-const REPEATED_BREAK_QUIET_SEASONS = 12;  // a second break by the same actor within three years is told quietly
+export const REPEATED_BREAK_QUIET_SEASONS = 12;  // a second break by the same actor within three years is told quietly
+export const BINDING_KEPT_AFTER_RACING = 0.5;    // share of its binding an actor keeps when one of its acts races ahead
 const REBINDING_REST_SEASONS = 4;         // a laboratory that broke within the last year is not re-bound by its home state
 
 function treatyChange(actorId, bindingAdded) { return { kind: 'treaty', actorId: actorId, delta: bindingAdded }; }
@@ -1965,7 +1966,7 @@ function brokeWithin(world, actorId, seasons) {
     return brokenTurn !== undefined && world.turn - brokenTurn < seasons;
 }
 
-function bindByTreaty(world, signerId, bindingAdded) {
+export function bindByTreaty(world, signerId, bindingAdded) {
     addTreatyBinding(world, signerId, bindingAdded);
     if (!world.countries[signerId]) return;
     for (const corporation of Object.values(world.corporations)) {
@@ -1977,10 +1978,14 @@ function bindByTreaty(world, signerId, bindingAdded) {
     }
 }
 
-function breakTreatyByRacing(world, actorId) {
+function breakTreatyByRacing(world, actorId) { breakTreatyBinding(world, actorId, BINDING_KEPT_AFTER_RACING); }
+
+// An actor races ahead of the treaty it signed: it keeps keptShare of its binding (racing acts keep half, the Race
+// answer at the Threshold keeps nothing), and a binding worth telling is told broken, by the rules above.
+export function breakTreatyBinding(world, actorId, keptShare) {
     const bindingBefore = treatyBindingOf(world, actorId);
     if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
-    addTreatyBinding(world, actorId, -bindingBefore / 2);
+    addTreatyBinding(world, actorId, -(1 - keptShare) * bindingBefore);
     const isRepeatedBreak = brokeWithin(world, actorId, REPEATED_BREAK_QUIET_SEASONS);
     treatyBrokenTurnsOf(world)[actorId] = world.turn;
     if (bindingBefore < BINDING_BREAK_IS_NEWS) return;

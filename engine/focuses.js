@@ -16,7 +16,7 @@
 // holds (requiresWorldTech), and opensAt = { moment, year }: the Upheaval, the Threshold, the Reckoning or two years
 // into it, or that year, whichever comes first. The late rows of both trees are opened this way, so that a world held
 // back still reaches them.
-import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, listActors, seasonalFactor } from './world.js';
+import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, listActors, seasonalFactor, normalizeMarketShares, capFollowerTotal } from './world.js';
 import { TECH_BY_ID } from './techMechanics.js';
 import { ageOf, AGES } from './history.js';
 import { AI_POLICY_TREES } from './focusTreesAiPolicy.js';
@@ -177,7 +177,8 @@ export function focusEffectLines(focus) {
         const onceOnlyText = firstCampaignOnlyText(focus);
         add((focus.campaign ? 'Can be fought again after this one' : 'A standing campaign: once complete, it can be fought again')
             + ', for ' + RENEWAL_SEASONS + ' seasons, at ' + Math.round(100 * (RENEWAL_COST_GROWTH - 1)) + '% more each time, leaving '
-            + Math.round(100 * RENEWAL_EFFECT_SHARE) + '% of the last lasting effect'
+            + Math.round(100 * renewalEffectShareOf(focus)) + '% of the last lasting effect'
+            + renewalIncomeTotalText(focus)
             + (onceOnlyText && !focus.campaign ? '; ' + onceOnlyText + ' come with the first campaign only' : ''), null);
     }
     return lines;
@@ -280,6 +281,24 @@ function conditionOf(world, actorId, focus) {
 export const RENEWAL_SEASONS = 8;
 export const RENEWAL_COST_GROWTH = 1.25;
 export const RENEWAL_EFFECT_SHARE = 0.6;
+// A focus may set its own share (renewalEffectShare: the long goal's income renews at 30%, focusTreeParts.js).
+export function renewalEffectShareOf(focus) {
+    return typeof focus.renewalEffectShare === 'number' ? focus.renewalEffectShare : RENEWAL_EFFECT_SHARE;
+}
+// For a standing campaign that pays income: what its income bonus comes to over every campaign, as words for the card.
+function renewalIncomeTotalText(focus) {
+    if (!focus.incomeBonus || (focus.firstCampaignOnly || []).includes('incomeBonus')) return '';
+    const renewalShare = renewalEffectShareOf(focus);
+    const firstIncomeBonus = focus.incomeBonus / Math.pow(renewalShare, (focus.campaign || 1) - 1);
+    const secondIncomeBonus = firstIncomeBonus * renewalShare;
+    const totalIncomeBonus = firstIncomeBonus / (1 - renewalShare);
+    return '; power points every season +' + Math.round(100 * firstIncomeBonus) + '% with the first campaign, +'
+        + roundedPercentText(secondIncomeBonus) + '% with the second, about +' + Math.round(100 * totalIncomeBonus) + '% in all';
+}
+function roundedPercentText(share) {
+    const percent = 100 * share;
+    return percent >= 10 ? String(Math.round(percent)) : String(Math.round(10 * percent) / 10);
+}
 const CAMPAIGN_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 function campaignOrdinalOf(campaignNumber) { return CAMPAIGN_ORDINALS[campaignNumber - 1] || campaignNumber + 'th'; }
 
@@ -312,7 +331,8 @@ function firstCampaignOnlyText(focus) {
 export function renewalFocusOf(focus, campaignNumber) {
     const onceOnlyKeys = (focus.firstCampaignOnly || []);
     const onceOnlyText = firstCampaignOnlyText(focus);
-    const effectShare = Math.pow(RENEWAL_EFFECT_SHARE, campaignNumber - 1);
+    const renewalShare = renewalEffectShareOf(focus);
+    const effectShare = Math.pow(renewalShare, campaignNumber - 1);
     function factorScale(factor) { return scaledFactor(factor, effectShare); }
     function amountScale(amount) { return scaledAmount(amount, effectShare); }
     const renewal = Object.assign({}, focus, {
@@ -321,7 +341,7 @@ export function renewalFocusOf(focus, campaignNumber) {
         cost: Math.round((focus.cost || 0) * Math.pow(RENEWAL_COST_GROWTH, campaignNumber - 1)),
         problem: focus.problem + ' A standing campaign, fought again: ' + RENEWAL_SEASONS + ' seasons at '
             + Math.round(100 * (RENEWAL_COST_GROWTH - 1)) + '% more than the last, and it adds '
-            + Math.round(100 * RENEWAL_EFFECT_SHARE) + '% of what the last campaign left, as listed below.'
+            + Math.round(100 * renewalShare) + '% of what the last campaign left, as listed below.'
             + (onceOnlyText ? ' The one-time payment of the first campaign (' + onceOnlyText + ') is not repeated.' : ''),
         campaign: campaignNumber,
         now: undefined,
@@ -450,9 +470,15 @@ function applyOneTimeChanges(world, actorId, focus) {
         else if (key === 'researchSeasons') actor.research.progress += amount * researchOutputOf(world, actorId);
         else if (WORLD_CHANGE_LABELS[key]) world.globals[key] = clamp(world.globals[key] + amount, WORLD_PARAMETER_BOUNDS[key].minimum, WORLD_PARAMETER_BOUNDS[key].maximum);
         else if (key === 'marketShareFactor' && actorType === 'corporation') {
-            for (const countryId of Object.keys(actor.shares)) actor.shares[countryId] = clamp(actor.shares[countryId] * amount, 0, 60);
+            for (const countryId of Object.keys(actor.shares)) {
+                actor.shares[countryId] = clamp(actor.shares[countryId] * amount, 0, 60);
+                if (world.countries[countryId]) normalizeMarketShares(world, world.countries[countryId]);
+            }
         } else if (key === 'followersFactor' && actorType === 'nsa') {
-            for (const country of listCountries(world)) country.followers[actorId] = clamp((country.followers[actorId] || 0) * amount, 0, 0.9);
+            for (const country of listCountries(world)) {
+                country.followers[actorId] = clamp((country.followers[actorId] || 0) * amount, 0, 0.9);
+                capFollowerTotal(country);
+            }
         } else if (actorType === 'state') {
             if (key === 'militaryFactor') actor.military = clamp(actor.military * amount, COUNTRY_PARAMETER_BOUNDS.military.minimum, COUNTRY_PARAMETER_BOUNDS.military.maximum);
             else if (key === 'naturalUnemployment') {

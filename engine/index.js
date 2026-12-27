@@ -10,7 +10,7 @@ import {
     MARS_PROGRAM, corporateInfluenceIn,
 } from './actions.js';
 import {
-    evaluateObjective, judgeOutcome, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
+    evaluateObjective, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
     capturedGdpShareOf, footprintShareOf, followerShareOfWorld, worldGdpOf, isAutocracy, CAPTURE_INFLUENCE, CLIENT_DEPENDENCE,
     regimeFragility, autocraciesOf,
 } from './victory.js';
@@ -66,7 +66,7 @@ export {
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,
     START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel, actsThisSeason,
     actionSuccessChance, expectedChangesOf, MARS_PROGRAM, corporateInfluenceIn,
-    evaluateObjective, judgeOutcome, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
+    evaluateObjective, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
     capturedGdpShareOf, footprintShareOf, followerShareOfWorld, worldGdpOf, isAutocracy, CAPTURE_INFLUENCE, CLIENT_DEPENDENCE,
     DOCTRINES, DOCTRINE_BY_ID, doctrinesForActor, doctrinesForRole, doctrineOf, chooseDoctrine, canChangeDoctrine,
     evaluateMilestones, roleKeyOf, DOCTRINE_CHANGE_COST, regimeFragility, autocraciesOf,
@@ -77,7 +77,7 @@ export {
 export { rivalsOf, isRivalOfPlayer, alliesInCauseOf, rivalReasonOf } from './rivalry.js';
 export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf } from './conflict.js';
-export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate } from './machines.js';
+export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, WARNING_SEASONS } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
 export { computeAccessOf, worldChipSupplyOf, aiUseOf, tradeDependenceOf, isSelfSufficient, alienationCausesOf, CHIP_MAKERS } from './economy.js';
 export {

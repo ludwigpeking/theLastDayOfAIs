@@ -6,7 +6,7 @@
 // played in turn: the bot takes the shortest way to it, then the long goal, then whatever else is open.
 import { loadGameData } from './loadGameData.mjs';
 import {
-    createGame, endTurn, listAvailableActions, performAction, evaluateObjective, judgeOutcome, doctrinesForActor,
+    createGame, endTurn, listAvailableActions, performAction, evaluateObjective, doctrinesForActor,
     estimateOptionValue, getActor, evaluateMilestones, listDecisions, resolveDecision, electionForecastOf,
     FOCUS_TREES, listFocuses, startFocus, currentFocusOf,
 } from '../engine/index.js';
@@ -149,7 +149,8 @@ function playGame(entityId, doctrineId, seed, directionFocus) {
         }
         if (world.status === 'running') endTurn(world, gameData);
     }
-    const verdict = judgeOutcome(world);
+    // There is no verdict any more: the game is told by its finale; the objective's progress is the bot's measure.
+    const verdict = { verdict: world.finale ? world.finale.id : String(world.endReason), evaluation: evaluateObjective(world, entityId) };
     return { world: world, verdict: verdict, actionCounts: actionCounts, answerCounts: answerCounts };
 }
 

@@ -123,6 +123,19 @@ function openCrises(world) {
         crises.push(crisis);
         raiseCrisisDecision(world, crisis);
         changeWorldParameter(world, 'globalTension', { add: 6 });
+        // The first crisis over a quarrel is news; a repeat is told in one short sentence, unless it touches the player.
+        if (!world.flashpoints.crisesTold) world.flashpoints.crisesTold = {};
+        const quarrelKey = aggressorId + '@' + quarrel.place;
+        const earlierCrisisCount = world.flashpoints.crisesTold[quarrelKey] || 0;
+        world.flashpoints.crisesTold[quarrelKey] = earlierCrisisCount + 1;
+        const touchesPlayer = Boolean(world.player) && world.player.id === quarrel.targetId;
+        if (earlierCrisisCount && !touchesPlayer) {
+            addLogEntry(world, {
+                kind: 'war', actorId: aggressorId, targetId: quarrel.targetId, importance: 2,
+                text: 'CRISIS AGAIN: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + ' once more',
+            });
+            continue;
+        }
         addLogEntry(world, {
             kind: 'war', actorId: aggressorId, targetId: quarrel.targetId, importance: 3,
             text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : chipPrize > 0 ? ' — the chips made there are the prize' : '')
@@ -367,7 +380,11 @@ function updateProliferation(world) {
         if (nextRandom(world) >= seasonalChance(annualChance)) continue;
         world.nuclearStates.push(countryId);
         changeWorldParameter(world, 'globalTension', { add: 6 });
-        addLogEntry(world, { kind: 'war', actorId: countryId, targetId: 'world', importance: 3, text: 'NUCLEAR BREAKOUT: ' + displayName(world, countryId) + ' tests a weapon designed in months by its own models. Another finger is on the trigger' });
+        // The first breakout of the game is told in full; later ones in one short sentence.
+        const earlierBreakoutCount = world.stats.nuclearBreakouts || 0;
+        world.stats.nuclearBreakouts = earlierBreakoutCount + 1;
+        if (earlierBreakoutCount) addLogEntry(world, { kind: 'war', actorId: countryId, targetId: 'world', importance: 2, text: 'NUCLEAR BREAKOUT: ' + displayName(world, countryId) + ' has the bomb too' });
+        else addLogEntry(world, { kind: 'war', actorId: countryId, targetId: 'world', importance: 3, text: 'NUCLEAR BREAKOUT: ' + displayName(world, countryId) + ' tests a weapon designed in months by its own models. Another finger is on the trigger' });
     }
 }
 

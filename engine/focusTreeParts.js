@@ -22,14 +22,16 @@ const DIRECTION_COLUMNS = [1, 2.5, 4];
 // behind the course it took. It waits for the Upheaval, or 2036, so that it answers the harder years. It is a
 // standing campaign (renewable): a renewal adds income again, and repeats no one-time payment.
 export const LONG_GOAL_OPENS_AT = { moment: 'upheaval', year: 2036 };
+// Share of the last campaign's income bonus that each renewal of the long goal adds: +20%, then +6%, +1.8% … (about +29%).
+export const LONG_GOAL_RENEWAL_EFFECT_SHARE = 0.3;
 export function longGoal(id, name, problem, directionIds, icon) {
     return {
         id: id, icon: icon || 'laurel', name: name, row: 3, column: 2.5, seasons: GOAL_SEASONS, cost: GOAL_COST, problem: problem,
         requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS, opensAt: LONG_GOAL_OPENS_AT,
         now: { powerPoints: 80 }, incomeBonus: 0.10,
         // A standing campaign, like the last rows. Its power points come with the first campaign only; its income
-        // bonus is a lasting share and renews at 60% of the last.
-        renewable: true,
+        // bonus is a lasting share, and each renewal adds 30% of what the last one added (other campaigns: 60%).
+        renewable: true, renewalEffectShare: LONG_GOAL_RENEWAL_EFFECT_SHARE,
     };
 }
 

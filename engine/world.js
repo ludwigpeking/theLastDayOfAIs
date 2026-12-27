@@ -489,6 +489,28 @@ export function capFollowerTotal(country) {
     }
 }
 
+// The market shares of all corporations in one country (in percent) never add up to more than the whole market:
+// when they do, each is scaled down in proportion.
+const WHOLE_MARKET_PERCENT = 100;
+export function normalizeMarketShares(world, country) {
+    let shareTotal = 0;
+    for (const corporationId of Object.keys(world.corporations)) shareTotal += world.corporations[corporationId].shares[country.id] || 0;
+    if (shareTotal <= WHOLE_MARKET_PERCENT) return;
+    const scaleFactor = WHOLE_MARKET_PERCENT / shareTotal;
+    for (const corporationId of Object.keys(world.corporations)) {
+        const shares = world.corporations[corporationId].shares;
+        if (shares[country.id]) shares[country.id] *= scaleFactor;
+    }
+}
+
+// The totals of every country kept within the whole: market shares and followers.
+export function keepCountryTotalsWithinBounds(world) {
+    for (const country of listCountries(world)) {
+        normalizeMarketShares(world, country);
+        capFollowerTotal(country);
+    }
+}
+
 // ── Log ─────────────────────────────────────────────────────────────────────
 
 export function addLogEntry(world, entry) {

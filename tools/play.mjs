@@ -19,7 +19,7 @@ import {
     createGame, endTurn, listAvailableActions, listLockedActions, performAction, computeScore, setResearch, availableTechsFor,
     researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor, listCountries, eventOutlookForCountry,
     revolutionProbability, incomeOf, seasonLabel, evaluateObjective, evaluateMilestones, doctrinesForActor, doctrineOf, chooseDoctrine,
-    judgeOutcome, changesAsLines, actionSuccessChance, listDecisions, resolveDecision, CAPTURE_INFLUENCE,
+    changesAsLines, actionSuccessChance, listDecisions, resolveDecision, CAPTURE_INFLUENCE,
 } from '../engine/index.js';
 import { TECH_BY_ID } from '../engine/techMechanics.js';
 import { businessClimateOf } from '../engine/world.js';
@@ -100,7 +100,7 @@ function describeObjective(world) {
     for (const condition of evaluation.conditions) lines.push('  ' + (condition.met ? '[x] ' : '[ ] ') + condition.label + ' — ' + condition.status + ' (' + percent(condition.progress) + ')');
     lines.push('DOCTRINE — ' + (doctrine ? doctrine.name : 'none: choose one with: doctrine <id>'));
     for (const milestone of evaluateMilestones(world, playerId)) lines.push('  ' + (milestone.achieved ? '[x] ' : '[ ] ') + milestone.label + ' (' + percent(milestone.progress) + ') → ' + milestone.rewardText);
-    if (world.status !== 'running') { const outcome = judgeOutcome(world); lines.push('VERDICT — ' + outcome.title + ': ' + outcome.reason); }
+    if (world.status !== 'running') lines.push(world.finale ? 'FINALE — ' + world.finale.title + ' (' + world.finale.year + ')' : 'THE ROLE ENDS — ' + world.endReason);
     return lines.join('\n');
 }
 

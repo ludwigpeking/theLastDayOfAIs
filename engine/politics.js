@@ -8,8 +8,10 @@ import { nextRandom } from './random.js';
 import { sumMechanic } from './techMechanics.js';
 import { relationBetweenStates, computeScore, captureBaseline } from './values.js';
 import { raiseBreakingEdgeDecision, raisePeaceOfferDecision } from './decisions.js';
+import { MAXIMUM_MARKET_SHARE } from './actions.js';
 
 const MAJOR_POWERS = ['USA', 'CHN', 'EU', 'IND'];
+const SPOILS_MARKET_SHARE_POINTS = 8;      // percentage points of the loser's market a corporation that backed the winner takes
 
 function sigmoid(value) { return 1 / (1 + Math.exp(-value)); }
 
@@ -119,7 +121,7 @@ function distributeSpoils(world, war, winnerId, loserId, winningSupporters) {
         if (!corporation) continue;
         corporation.powerPoints += 50;
         delete corporation.bannedIn[loserId];
-        corporation.shares[loserId] = clamp((corporation.shares[loserId] || 0) + 0.08, 0, 1);
+        corporation.shares[loserId] = clamp((corporation.shares[loserId] || 0) + SPOILS_MARKET_SHARE_POINTS, 0, MAXIMUM_MARKET_SHARE);
         addLogEntry(world, { kind: 'war', actorId: corporationId, targetId: loserId, importance: 2, text: 'SPOILS: ' + displayName(world, corporationId) + ' fought beside the winner and takes a share of the market of ' + displayName(world, loserId) + ' (+50 PP)' });
     }
 }

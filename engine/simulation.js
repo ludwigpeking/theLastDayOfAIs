@@ -5,6 +5,7 @@ import {
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
     influenceDecayPerYearOf, INFLUENCE_DECAY_PER_YEAR, captureNewsImportanceOf, businessClimateOf, getActor, lastingFactorOf,
+    keepCountryTotalsWithinBounds,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
 import { updateCapability, capabilityPresentIn, ensureTreatyBindings, decayTreatyBindings, treatyBindingOf, treatyLevelOf } from './capability.js';
@@ -116,11 +117,11 @@ function payIncome(world) {
 const RISK_SHARE_BEFORE_THRESHOLD = 0.5;   // share of the alignment debt that counts while the machines still answer to people
 // A treaty binding takes this share, at most, off the risk its signer's own systems carry; after the Threshold it protects less.
 const BINDING_RISK_REDUCTION_BEFORE_THRESHOLD = 0.7;
-const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
+export const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
 // The alignment debt of the world becomes world AI risk on this scale (points of debt for about 63 points of risk).
 const RISK_TARGET_SCALE = 400;
 // Since the Threshold world AI risk tends to at least this, less what the leader's binding holds back.
-const SELF_IMPROVEMENT_RISK_FLOOR = 25;
+export const SELF_IMPROVEMENT_RISK_FLOOR = 25;
 
 // The risk each actor's own systems carry: what its technologies risk, less its own safety work and a part of the best
 // safety work anywhere (alignment research is published), less what its treaty binding holds back, times what its
@@ -651,6 +652,7 @@ export function endTurn(world, gameData, options) {
         };
         if (world.status === 'running') checkVictory(world);
     }
+    keepCountryTotalsWithinBounds(world);
     recordHistory(world);
     if (world.status === 'running' && world.turn > world.maxTurns) {
         addLogEntry(world, { kind: 'ending', importance: 3, text: 'The year ' + world.year + ' arrives. What the world has become, it now is.' });

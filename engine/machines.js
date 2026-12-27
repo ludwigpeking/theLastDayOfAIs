@@ -9,6 +9,7 @@ import {
     seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation, lastingFactorOf,
 } from './world.js';
 import { nextRandom } from './random.js';
+import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { startWar, warOdds, forceRegimeChange } from './politics.js';
 import { sumMechanic } from './techMechanics.js';
 import { capabilityPresentIn } from './capability.js';
@@ -33,7 +34,7 @@ export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible w
 const EMERGENCE_RATE_PER_YEAR = 1.8;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
 const AI_RISK_OF_ORDINARY_DANGER = 30;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
-const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
+export const WARNING_SEASONS = 4;                // seasons between the warning and the takeover
 const DOMINION_YEARS_TO_HOLD = 5;                // and they must hold it this long
 const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
 const LIBERATION_REGIME = 'democracy';
@@ -136,7 +137,7 @@ export function establishMachineRule(world, countryId, mind, how) {
     country.bloc = null;
     country.unrest = disposition === 'guardian' ? Math.min(country.unrest, 15) : country.unrest;
     country.legitimacy = disposition === 'guardian' ? 70 : 50;
-    country.aiAdoption = 1;
+    country.aiAdoption = COUNTRY_PARAMETER_BOUNDS.aiAdoption.maximum;
     world.stats.machineTakeovers = (world.stats.machineTakeovers || 0) + 1;
     changeWorldParameter(world, 'globalTension', { add: disposition === 'sovereign' ? 12 : 5 });
     addLogEntry(world, {
@@ -243,7 +244,7 @@ function updateMachineStates(world) {
             changeCountryParameter(world, country.id, 'gdp', { multiply: seasonalFactor(1.04) });
             changeCountryParameter(world, country.id, 'military', { multiply: seasonalFactor(1.04) });
             losePopulation(country, seasonalFactor(0.99));
-            country.internetOpenness = clamp(country.internetOpenness - seasonalAmount(0.2), 0, 1);
+            country.internetOpenness = clamp(country.internetOpenness - seasonalAmount(0.2), COUNTRY_PARAMETER_BOUNDS.internetOpenness.minimum, COUNTRY_PARAMETER_BOUNDS.internetOpenness.maximum);
         }
     }
 }

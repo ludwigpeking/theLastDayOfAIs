@@ -1,7 +1,6 @@
-// Victory conditions. Every playable role has its own objective: a short list of conditions, each with a
-// progress between 0 and 1. The game is won the moment all of them hold at the end of a season.
-// When the game ends another way (time, a terminal world event, the fall of the player's regime),
-// judgeOutcome() turns the progress into a verdict.
+// Objectives. Every playable role has its own objective: a short list of conditions, each with a progress
+// between 0 and 1. It is the motive of the computer when it plays that role; the player is free to follow it or
+// not. There is no verdict: the game ends in one of the finales of the world (history.js).
 import {
     listCountries, corporationFootprint, globalFollowers, getActor, actorTypeOf, clamp, addLogEntry, calendarDate, START_YEAR, TURNS_PER_YEAR,
 } from './world.js';
@@ -593,84 +592,6 @@ export function evaluateObjective(world, actorId) {
         conditions: conditions, progress: creedHeld ? 1 : progressSum / conditions.length,
         objectiveHeld: allMet || creedHeld, reckoning: reckoning, achieved: (allMet || creedHeld) && reckoning.met, alternative: alternative,
     };
-}
-
-// What each terminal ending of the world means for each kind of player.
-// 'victory' | 'defeat' | 'judged' (the verdict follows the progress on the objective)
-function terminalOutcomeFor(world, ending) {
-    const player = world.player;
-    const actor = getActor(world, player.id);
-    const ideology = player.type === 'state' ? player.ideology : null;
-    switch (ending) {
-        case 'silicon_ascendancy':
-            return 'defeat';
-        case 'butlerian_accord':
-            if (player.id === 'green') return 'victory';
-            if (player.type === 'corporation' || player.id === 'mars') return 'defeat';
-            return 'judged';
-        case 'great_collapse':
-            if (player.id === 'wagner' || player.id === 'alqaeda') return 'judged';
-            return 'defeat';
-        case 'corporate_dominion':
-            if (player.type === 'corporation') {
-                return corporationFootprint(world, actor) >= largestRivalFootprint(world, actor) ? 'victory' : 'defeat';
-            }
-            if (ideology === 'alib') return 'judged';
-            return 'defeat';
-        case 'panopticon_peace':
-            if (ideology === 'totalitarian') return 'judged';
-            if (ideology === 'authoritarian') return 'judged';
-            if (player.id === 'buddhist') return 'judged';
-            return 'defeat';
-        default:
-            return 'judged';
-    }
-}
-
-const VERDICT_TITLES = {
-    victory: 'VICTORY', major: 'WITHIN REACH', minor: 'A PARTIAL SUCCESS', stalemate: 'STALEMATE', defeat: 'DEFEAT',
-};
-
-// The verdict on a finished game: { verdict, title, reason, evaluation }
-export function judgeOutcome(world) {
-    const evaluation = world.player ? evaluateObjective(world, world.player.id) : null;
-    let verdict;
-    let reason;
-    if (!world.player || !evaluation) return { verdict: 'stalemate', title: VERDICT_TITLES.stalemate, reason: 'No player.', evaluation: evaluation };
-    const byProgress = evaluation.progress >= 0.8 ? 'major' : evaluation.progress >= 0.6 ? 'minor' : evaluation.progress >= 0.4 ? 'stalemate' : 'defeat';
-    if (world.endReason === 'victory') {
-        verdict = 'victory';
-        reason = 'Every condition of ' + evaluation.title + ' is fulfilled.';
-    } else if (world.endReason === 'ousted') {
-        verdict = 'defeat';
-        reason = 'Your government fell before its work was done.';
-    } else if (world.endReason === 'machine_takeover') {
-        verdict = 'defeat';
-        reason = 'Your state passed to machine rule. Nobody governs it in your name any more.';
-    } else if (world.endReason === 'machine_dominion') {
-        const isMachineFriend = world.player.id === 'mars' || world.player.type === 'corporation';
-        if (world.ending === 'dominion_sovereign') { verdict = 'defeat'; reason = 'Machines that have no use for people hold most of the world. Whatever you built, it was built for them.'; }
-        else if (world.ending === 'dominion_guardian') {
-            verdict = isMachineFriend ? (byProgress === 'defeat' ? 'stalemate' : byProgress) : byProgress === 'major' ? 'minor' : byProgress === 'minor' ? 'stalemate' : 'defeat';
-            reason = 'Most of the world is kept by Guardian machines. Nobody starves, nobody is free to choose otherwise. Whether that is the kindest ending or the last defeat is yours to decide; the verdict follows how much of your own work stands (' + Math.round(100 * evaluation.progress) + '%).';
-        } else { verdict = 'defeat'; reason = 'Most of the world has been given over to machines that build for purposes of their own. People live at the edges of it.'; }
-    } else if (world.endReason === 'rival_victory') {
-        verdict = 'defeat';
-        reason = getActor(world, world.rivalWinner).name + ' completed its objective before you completed yours (' + Math.round(100 * evaluation.progress) + '%).';
-    } else if (world.endReason === 'dispersed') {
-        verdict = 'defeat';
-        reason = world.player.type === 'corporation' ? 'The company was broken: its markets are gone.' : 'The movement scattered: too few remain to carry it.';
-    } else if (world.endReason === 'terminal') {
-        const outcome = terminalOutcomeFor(world, world.ending);
-        verdict = outcome === 'judged' ? byProgress : outcome;
-        reason = outcome === 'victory' ? 'The game ended through a world event, not through your own conditions, which stood at ' + Math.round(100 * evaluation.progress) + '%. That ending is the world you were working for, so it counts as your victory.'
-            : outcome === 'defeat' ? 'The world ended in a way that leaves no room for what you stood for.'
-            : 'The world as it was has ended; your work is judged by how far it had come.';
-    } else {
-        verdict = byProgress;
-        reason = 'Time ran out with ' + Math.round(100 * evaluation.progress) + '% of the objective reached.';
-    }
-    return { verdict: verdict, title: VERDICT_TITLES[verdict], reason: reason, evaluation: evaluation };
 }
 
 // Called at the end of every season and after every action of the player. The player has no objective to win by;
