@@ -4,7 +4,7 @@ import {
     listCountries, listActors, presentTechsOf, isAtWar, computeProductivity, corporationFootprint, followerEconomy,
     shiftPolitics, changeFollowers, clamp, actorTypeOf, isPlayer, addLogEntry, START_YEAR, capFollowerTotal,
     TURNS_PER_YEAR, seasonalChance, seasonalAmount, seasonalFactor, calendarDate, seasonLabel, actingSeasonOf, displayName,
-    influenceDecayPerYearIn, businessClimateOf, getActor, lastingFactorOf,
+    influenceDecayPerYearOf, INFLUENCE_DECAY_PER_YEAR, captureNewsImportanceOf, businessClimateOf, getActor, lastingFactorOf,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
 import { updateCapability, capabilityPresentIn, ensureTreatyBindings, decayTreatyBindings, treatyBindingOf, treatyLevelOf } from './capability.js';
@@ -488,6 +488,9 @@ function recordHistory(world) {
 
 // ── Spheres and captured governments ───────────────────────────────────────
 
+// A corporation that loses its hold on a government cannot capture it again for this many seasons.
+const CAPTURE_LOCK_SEASONS = 8;
+
 function updateDependenceAndInfluence(world) {
     for (const country of listCountries(world)) {
         // Dependence fades unless it is renewed; a client stays a client until its regime falls.
@@ -502,15 +505,24 @@ function updateDependenceAndInfluence(world) {
     }
     for (const corporation of Object.values(world.corporations)) {
         if (!corporation.influence) continue;
+        // A lost hold cannot be bought back for CAPTURE_LOCK_SEASONS seasons.
+        for (const countryId of Object.keys(corporation.captureLocks || {})) {
+            const captureLock = corporation.captureLocks[countryId];
+            captureLock.seasonsLeft--;
+            if (captureLock.seasonsLeft <= 0) delete corporation.captureLocks[countryId];
+        }
         for (const countryId of Object.keys(corporation.influence)) {
             const country = world.countries[countryId];
             const wasCaptured = corporation.influence[countryId] >= CAPTURE_INFLUENCE;
-            corporation.influence[countryId] = corporation.bannedIn[countryId] ? 0 : Math.max(0, corporation.influence[countryId] - seasonalAmount(country ? influenceDecayPerYearIn(country) : 6));
+            const decayPerYear = country ? influenceDecayPerYearOf(corporation, country, wasCaptured) : INFLUENCE_DECAY_PER_YEAR;
+            corporation.influence[countryId] = corporation.bannedIn[countryId] ? 0 : Math.max(0, corporation.influence[countryId] - seasonalAmount(decayPerYear));
             // A captured government legislates for its owner.
             if (wasCaptured && country) {
                 changeCountryParameterQuietly(country, 'aiPolicy', seasonalAmount(0.04), -1, 1);
                 if (corporation.influence[countryId] < CAPTURE_INFLUENCE) {
-                    addLogEntry(world, { kind: 'diplomacy', actorId: corporation.id, targetId: countryId, importance: 3, text: 'HOLD LOST: ' + displayName(world, corporation.id) + ' loses its hold on the government of ' + displayName(world, countryId) });
+                    corporation.captureLocks = corporation.captureLocks || {};
+                    corporation.captureLocks[countryId] = { seasonsLeft: CAPTURE_LOCK_SEASONS, ceiling: CAPTURE_INFLUENCE - 1 };
+                    addLogEntry(world, { kind: 'diplomacy', actorId: corporation.id, targetId: countryId, importance: captureNewsImportanceOf(world, corporation.id, countryId), text: 'HOLD LOST: ' + displayName(world, corporation.id) + ' loses its hold on the government of ' + displayName(world, countryId) });
                 }
             }
         }

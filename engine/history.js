@@ -473,7 +473,7 @@ export function updateHistory(world) {
 const FORK_PUSHES = {
     race: {
         race: ['accelerate_ai', 'ai_megaproject', 'fund_research', 'research_sprint', 'build_datacenter', 'automate_economy', 'license_frontier_model'],
-        restraint: ['restrict_ai', 'ai_safety_treaty', 'export_controls'],
+        restraint: ['restrict_ai', 'ai_safety_treaty', 'export_controls', 'lobby_regulation'],
     },
     displacement: {
         share: ['raise_welfare', 'ai_dividend', 'retraining_program', 'fund_social_program', 'charity'],
@@ -495,7 +495,7 @@ const FORK_PUSHES = {
         ruler: ['accelerate_ai', 'automate_economy', 'ai_companions'],
     },
     answer: {
-        common_front: ['war_of_liberation', 'sabotage_machine'],
+        common_front: ['war_of_liberation', 'sabotage_machine', 'cut_off_machine_state', 'organise_inside'],
     },
 };
 const PUSH_LABELS = { breach: { won: 'War', peace: 'Peace' } };

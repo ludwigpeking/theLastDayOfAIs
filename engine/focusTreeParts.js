@@ -58,7 +58,7 @@ const LAST_CHAPTER_ANSWERS = {
     corporation: [
         chapterAnswer('cut_them_off', 'walls', 'Cut Them Off',
             'A state that answers to nobody still needs chips, power and updates. Yours stop at its border, and you help every embargo against it. Its markets were among your largest.',
-            false, { incomeBonus: -0.12, lastingFactors: { riskCarried: 0.8 }, costFactors: { war_embargo: 0.5 }, effectFactors: { war_embargo: 1.4 } }),
+            false, { incomeBonus: -0.12, lastingFactors: { riskCarried: 0.8 }, costFactors: { war_embargo: 0.5, cut_off_machine_state: 0.6 }, effectFactors: { war_embargo: 1.4 } }),
         chapterAnswer('serve_the_new_order', 'tower', 'Serve the New Order',
             'The machine states pay more than any government and ask nothing about the price. Build what they order. The company has never been so rich, and it no longer chooses its customers.',
             true, { incomeBonus: 0.25, lastingFactors: { research: 1.25, riskCarried: 1.3 }, costFactors: { expand_market: 0.6 } }),
@@ -75,7 +75,7 @@ const LAST_CHAPTER_ANSWERS = {
             true, { incomeBonus: 0.25, effectFactors: { media_outreach: 1.4, recruit: 1.3 }, costFactors: { protest: 1.4, incite_revolution: 1.4, sabotage: 1.4 } }),
         chapterAnswer('organise_inside', 'fist', 'Organise Inside',
             'Inside a machine state people still meet, in kitchens and on night shifts. Send them organisers, money and a plan. Those who are caught are not heard of again.',
-            false, { incomeBonus: -0.08, costFactors: { incite_revolution: 0.6, general_strike: 0.6, cyber_operation: 0.7 }, chanceBonuses: { incite_revolution: 0.1 } }),
+            false, { incomeBonus: -0.08, costFactors: { organise_inside: 0.6, incite_revolution: 0.6, general_strike: 0.6, cyber_operation: 0.7 }, chanceBonuses: { incite_revolution: 0.1 } }),
     ],
 };
 

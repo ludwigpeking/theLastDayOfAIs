@@ -11,7 +11,7 @@ import {
     changeWorldParameter, shiftPolitics, changeFollowers, clamp, actorTypeOf, getActor, corporationFootprint,
     TURNS_PER_YEAR, turnsInYears,
     stateSectorOf,
-    addCorporateInfluence,
+    addCorporateInfluence, influenceGainFactorOf, captureNewsImportanceOf,
 } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
@@ -21,7 +21,7 @@ import { releaseWeights, capabilityPresentIn, addTreatyBinding, treatyBindingOf,
 import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
 import {
     startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
-    warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE,
+    warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE, isYoungWorldWar,
 } from './politics.js';
 import {
     doctrineAllowsAction, doctrineCostFactor, doctrineEffectFactor, doctrineChanceBonus, dependenceFactorOf, influenceFactorOf,
@@ -30,7 +30,7 @@ import {
 import { isAutocracy, checkVictory, evaluateObjective, CLIENT_DEPENDENCE, CAPTURE_INFLUENCE, MARS_PROGRAM_STAGES, followerShareOfWorld } from './victory.js';
 import { captureState, diffStates } from './feedback.js';
 import { isNuclearState, nuclearStrike, FLASHPOINTS, quarrelBetween } from './conflict.js';
-import { isMachineRuled } from './machines.js';
+import { isMachineRuled, liberate } from './machines.js';
 import {
     factionEffectFactor, feedFaction, purgeStrongestFaction, shareSpoils, factionsOf, crisisWindowFactor, CONTRIBUTION_POINTS, addContribution,
 } from './factions.js';
@@ -190,6 +190,10 @@ export function recruitmentReceptiveness(world, nonStateActor, country) {
 
 // ── State actions ───────────────────────────────────────────────────────────
 
+// A government that a corporation has lobbied into regulating AI cannot loosen the rules again for a while
+// (see Lobby for Regulation).
+function isDeregulationForbidden(world, country) { return (country.deregulationForbiddenUntilTurn || 0) > world.turn; }
+
 // A side sues for peace only when its morale has fallen this low.
 const PEACE_SEEKING_MORALE = 55;
 const SELF_TRANSFORMATION_REST_YEARS = 10;
@@ -303,8 +307,11 @@ const STATE_ACTIONS = [
     {
         id: 'accelerate_ai', label: 'Accelerate AI', category: 'policy', policy: 'aiPolicy', targets: 'self',
         description: 'Standing policy: deregulate AI (+0.25). Faster adoption and research, faster erosion.',
+        requirementText: function (world, actor) {
+            return isDeregulationForbidden(world, actor) ? 'A law passed at the request of a corporation keeps the AI rules in force for ' + (actor.deregulationForbiddenUntilTurn - world.turn) + ' more seasons.' : 'AI policy below +0.95.';
+        },
         cost: function () { return 20; },
-        isAvailable: function (world, actor) { return actor.aiPolicy < 0.95; },
+        isAvailable: function (world, actor) { return actor.aiPolicy < 0.95 && !isDeregulationForbidden(world, actor); },
         changes: function (world, actor) { return [param(actor.id, 'aiPolicy', 0.25)]; },
     },
     {
@@ -679,7 +686,7 @@ const STATE_ACTIONS = [
         cost: function () { return 40; },
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            if (!war || (war.attacker !== actor.id && war.defender !== actor.id) || world.turn - war.startTurn < turnsInYears(2)) return false;
+            if (!war || (war.attacker !== actor.id && war.defender !== actor.id) || world.turn - war.startTurn < turnsInYears(2) || isYoungWorldWar(world, war)) return false;
             // Nobody sues for peace while their own side still believes it can win.
             const ownMorale = war.attacker === actor.id ? war.attackerMorale : war.defenderMorale;
             return ownMorale <= PEACE_SEEKING_MORALE;
@@ -1049,6 +1056,16 @@ function chooseWarSide(world, actorId, war) {
 
 // ── Corporation actions ─────────────────────────────────────────────────────
 
+// Lobby for Regulation: the AI policy of the government moves this much toward restraint (Lobby Government: +0.15).
+const LOBBY_REGULATION_POLICY_CHANGE = 0.12;
+const LOBBY_REGULATION_LOCK_SEASONS = 4;           // for this long the government cannot Accelerate AI
+// Cut Off a Machine State: its research penalty for a year, and the share of its economy lost, each a base and a part
+// for every point of the corporation's market share there.
+const CUT_OFF_RESEARCH_PENALTY = 0.15;
+const CUT_OFF_RESEARCH_PENALTY_PER_SHARE = 0.03;
+const CUT_OFF_GDP_LOSS = 0.005;
+const CUT_OFF_GDP_LOSS_PER_SHARE = 0.003;
+
 const CORPORATION_ACTIONS = [
     {
         id: 'expand_market', label: 'Expand Market', category: 'economy', targets: 'any_country',
@@ -1093,6 +1110,46 @@ const CORPORATION_ACTIONS = [
         },
         changes: function (world, actor, countryId) {
             return [param(countryId, 'aiPolicy', 0.15), param(countryId, 'welfare', -0.03), influence(countryId, actor.id, 12)];
+        },
+    },
+    {
+        id: 'lobby_regulation', label: 'Lobby for Regulation', category: 'politics', targets: 'any_country',
+        description: 'Ask a government for the rules your rivals fear: licences, safety audits, a slower frontier. A larger country costs more to persuade. Its AI policy moves toward restraint, and for a year the law cannot be loosened.',
+        cost: function () { return 30; },
+        // A corporation played by the computer lobbies for its trade (Lobby Government); only a player asks for rules.
+        isAvailable: function (world, actor, countryId) {
+            return isPlayerActor(world, actor) && (actor.shares[countryId] || 0) > 0 && !actor.bannedIn[countryId] && !isMachineRuled(world.countries[countryId]);
+        },
+        successChance: function (world, actor, countryId) {
+            const country = world.countries[countryId];
+            const regimeFactor = { alib: 0.5, democracy: 0.7, authoritarian: 0.45, totalitarian: 0.2 }[country.regime];
+            return clamp(regimeFactor + (actor.shares[countryId] || 0) / 40, 0.1, 0.95);
+        },
+        changes: function (world, actor, countryId) { return [param(countryId, 'aiPolicy', -LOBBY_REGULATION_POLICY_CHANGE)]; },
+        onSuccess: function (world, actor, countryId) {
+            const country = world.countries[countryId];
+            country.deregulationForbiddenUntilTurn = Math.max(country.deregulationForbiddenUntilTurn || 0, world.turn + LOBBY_REGULATION_LOCK_SEASONS);
+            return 'the rules hold for a year';
+        },
+    },
+    {
+        id: 'cut_off_machine_state', label: 'Cut Off a Machine State', category: 'economy', targets: 'any_country',
+        description: 'No more chips, power contracts or updates for a state that answers to its machines. Its research and its economy fall, and the world grows tense. You lose your market there.',
+        requirementText: function () { return 'From the first machine state on; the target must be under machine rule.'; },
+        cost: function () { return 40; },
+        isAvailable: function (world, actor, countryId) { return Boolean(world.machines && world.machines.firstTurn) && isMachineRuled(world.countries[countryId]); },
+        changes: function (world, actor, countryId) {
+            const marketShare = actor.shares[countryId] || 0;
+            return [
+                { kind: 'researchPenalty', actorId: countryId, delta: CUT_OFF_RESEARCH_PENALTY + CUT_OFF_RESEARCH_PENALTY_PER_SHARE * marketShare },
+                param(countryId, 'gdp', -(CUT_OFF_GDP_LOSS + CUT_OFF_GDP_LOSS_PER_SHARE * marketShare)),
+                { countryId: countryId, kind: 'share', key: actor.id, delta: -marketShare },
+                worldChange('globalTension', 2),
+            ];
+        },
+        onSuccess: function (world, actor, countryId) {
+            actor.shares[countryId] = 0;
+            return 'its research slows for a year';
         },
     },
     {
@@ -1260,6 +1317,30 @@ const CORPORATION_ACTIONS = [
 ];
 
 // ── Non-state actor actions ─────────────────────────────────────────────────
+
+// Organise Inside: the resistance a movement builds in a machine state (0 … 1, kept on country.machineRule) fades
+// unless it is renewed; every success may become a rising that returns the country to its people.
+const ORGANISE_INSIDE_FOLLOWER_SHARE = 0.01;
+const ORGANISE_INSIDE_MILITARY_LOSS = 0.04;          // share of the machine state's forces lost per success, at strength 1
+const ORGANISE_INSIDE_RESISTANCE_GAIN = 0.12;        // resistance gained per success, at strength 1 in a country of middle size
+const ORGANISED_RESISTANCE_KEPT_PER_SEASON = 0.93;
+const LIBERATION_CHANCE_PER_RESISTANCE = 0.4;
+const LIBERATION_CHANCE_MAXIMUM = 0.3;
+// People fed and healed by a Guardian rise less readily than people a Sovereign uses up.
+const LIBERATION_DISPOSITION_FACTOR = { guardian: 0.5, sovereign: 1, recluse: 0.75 };
+
+function organisingStrengthOf(country, movement) { return clamp(0.5 + 10 * (country.followers[movement.id] || 0), 0.5, 2); }
+function organisedResistanceOf(world, country) {
+    const machineRule = country.machineRule;
+    if (!machineRule || !machineRule.organisedResistance) return 0;
+    return machineRule.organisedResistance * Math.pow(ORGANISED_RESISTANCE_KEPT_PER_SEASON, Math.max(0, world.turn - (machineRule.organisedResistanceTurn || world.turn)));
+}
+// The chance that a success of Organise Inside becomes a rising, with the resistance just built.
+function liberationChanceOf(country) {
+    const machineRule = country.machineRule;
+    if (!machineRule) return 0;
+    return clamp(LIBERATION_CHANCE_PER_RESISTANCE * (machineRule.organisedResistance || 0) * (LIBERATION_DISPOSITION_FACTOR[machineRule.disposition] || 1), 0, LIBERATION_CHANCE_MAXIMUM);
+}
 
 const NONSTATE_ACTIONS = [
     {
@@ -1460,6 +1541,37 @@ const NONSTATE_ACTIONS = [
         },
     },
     {
+        id: 'organise_inside', label: 'Organise Inside', category: 'movement', targets: 'any_country',
+        description: 'Send organisers and money into a state that answers to its machines. People meet in kitchens and on night shifts, and the machine\'s hold on them weakens. Each time, the chance grows that they take their country back.',
+        requirementText: function () { return 'From the first machine state on; the target must be under machine rule, with at least 1% of its people your followers.'; },
+        cost: function () { return 40; },
+        isAvailable: function (world, actor, countryId) {
+            const country = world.countries[countryId];
+            return Boolean(world.machines && world.machines.firstTurn) && isMachineRuled(country) && (country.followers[actor.id] || 0) >= ORGANISE_INSIDE_FOLLOWER_SHARE;
+        },
+        successChance: function (world, actor, countryId) { return clamp(0.75 - effectiveSurveillance(world.countries[countryId]) / 250, 0.3, 0.75); },
+        changes: function (world, actor, countryId) {
+            const strength = organisingStrengthOf(world.countries[countryId], actor);
+            return [param(countryId, 'unrest', 6 * strength), param(countryId, 'legitimacy', -4 * strength), param(countryId, 'military', -ORGANISE_INSIDE_MILITARY_LOSS * strength * world.countries[countryId].military),
+                followers(countryId, actor.id, 0.003)];
+        },
+        onSuccess: function (world, actor, countryId) {
+            const country = world.countries[countryId];
+            const resistance = organisedResistanceOf(world, country) + ORGANISE_INSIDE_RESISTANCE_GAIN * organisingStrengthOf(country, actor) * sizeFactorOf(world, country);
+            country.machineRule.organisedResistance = clamp(resistance, 0, 1);
+            country.machineRule.organisedResistanceTurn = world.turn;
+            if (nextRandom(world) < liberationChanceOf(country)) {
+                liberate(world, countryId, actor.id);
+                return 'the people take their country back';
+            }
+            return 'the hold of the machine weakens; the chance of a rising is now ' + Math.round(100 * liberationChanceOf(country)) + '%';
+        },
+        onFailure: function (world, actor, countryId) {
+            changeFollowers(world, countryId, actor.id, -0.004);
+            return 'the organisers are found, and not heard of again';
+        },
+    },
+    {
         id: 'seek_sanctuary', label: 'Seek Sanctuary', category: 'politics', targets: 'any_country',
         description: 'Make one state your base: it cannot ban you, and your income grows while it stands. Lost if its regime falls.',
         cost: function () { return 35; },
@@ -1480,7 +1592,7 @@ const NONSTATE_ACTIONS = [
     },
     {
         id: 'convert_ruler', label: 'Convert the Ruler', category: 'politics', targets: 'any_country',
-        description: 'The state takes your creed for its own: its policy follows your programme and your followers multiply. It sheds the creed again if your following there falls under 20% or its legitimacy under 45. A great power held for five years, with your own objective half done, is victory.',
+        description: 'The state takes your creed for its own: its policy follows your programme and your followers multiply. It sheds the creed again if your following there falls under 20% or its legitimacy under 45. A great power held for five years, with your own objective half done, fulfils what the movement has always worked for.',
         cost: function () { return 70; },
         isAvailable: function (world, actor, countryId) {
             const country = world.countries[countryId];
@@ -1724,6 +1836,7 @@ const REQUIREMENTS = {
     infrastructure_loans: 'a non-major state, at most three times your size, that is not already your client (it may refuse: 85% inside your bloc, 70% unaligned, 35% in a rival bloc, less for elected governments)',
     sovereign_stack: 'surveillance 60 or more',
     revolving_door: '≥ 1.5% market share in the country',
+    lobby_regulation: 'a market share in a country governed by people',
     bundle_ecosystem: 'a market where you hold 4% or more',
     license_frontier_model: 'at least 3 more technologies than the country has',
     great_gathering: 'a country where you hold 5% or more',
@@ -1940,9 +2053,11 @@ export function applyChanges(world, actorId, changes) {
             case 'influence': {
                 const corporation = world.corporations[change.key];
                 const country = world.countries[change.countryId];
-                const levels = addCorporateInfluence(corporation, country, change.delta, influenceFactorOf(world, change.key));
+                // A large company buys a small government more easily than a small company a large one.
+                const gainFactor = change.delta > 0 ? influenceGainFactorOf(world, corporation, country) : 1;
+                const levels = addCorporateInfluence(corporation, country, change.delta, influenceFactorOf(world, change.key) * gainFactor);
                 if (levels.before < CAPTURE_INFLUENCE && levels.after >= CAPTURE_INFLUENCE) {
-                    addLogEntry(world, { kind: 'diplomacy', actorId: change.key, targetId: change.countryId, importance: 3, text: 'CAPTURED: the government of ' + displayName(world, change.countryId) + ' now answers to ' + displayName(world, change.key) });
+                    addLogEntry(world, { kind: 'diplomacy', actorId: change.key, targetId: change.countryId, importance: captureNewsImportanceOf(world, change.key, change.countryId), text: 'CAPTURED: the government of ' + displayName(world, change.countryId) + ' now answers to ' + displayName(world, change.key) });
                 }
                 break;
             }

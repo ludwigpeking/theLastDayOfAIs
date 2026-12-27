@@ -251,6 +251,12 @@ function escalateWars(world) {
     }
 }
 
+// "China", "China and Iran", "China, Iran and Pakistan".
+function namesInSentence(names) {
+    if (names.length <= 1) return names.join('');
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
 // What a finished war leaves behind. politics.endWar records { warId, attacker, defender, attackerSupporters, defenderSupporters, outcome }.
 function settleWarResults(world) {
     for (const result of world.warResults) {
@@ -288,7 +294,7 @@ function settleWarResults(world) {
         for (const winnerId of winners) changeCountryParameter(world, winnerId, 'legitimacy', { add: 8 });
         addLogEntry(world, {
             kind: 'war', actorId: winners[0], targetId: 'world', importance: 3,
-            text: 'THE WORLD WAR ENDS: ' + winners.map(function (id) { return displayName(world, id); }).join(', ') + ' have won. The system of the victors is admired everywhere; the losers\' order is discredited',
+            text: 'THE WORLD WAR ENDS: ' + namesInSentence(winners.map(function (id) { return displayName(world, id); })) + (winners.length === 1 ? ' has won' : ' have won') + '. The system of the victors is admired everywhere; the losers\' order is discredited',
         });
     }
     world.warResults = [];

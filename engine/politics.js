@@ -507,6 +507,12 @@ export function reparationsOf(world, actorId) {
 }
 
 // ── How a war ends ──────────────────────────────────────────────────────────
+// A world war is not over in a season: the war in which the great powers meet cannot end until it has lasted this long
+// as a world war. Until then no side capitulates, sues for peace or agrees to a ceasefire.
+const WORLD_WAR_MINIMUM_SEASONS = 4;
+export function isYoungWorldWar(world, war) {
+    return Boolean(world.worldWar) && world.worldWar.warId === war.id && world.turn - world.worldWar.startTurn < WORLD_WAR_MINIMUM_SEASONS;
+}
 // outcome: 'attacker' | 'defender' (who won) | 'armistice'
 // termsId: 'capitulation' — the loser's armies or home front have broken: reparations, and its regime is replaced
 //          'reparations'  — the loser sued for peace: it pays, and its government is discredited
@@ -586,6 +592,10 @@ export function offerPeace(world, war, suingSide) {
     const strongerId = war[strongerSide];
     const stronger = world.countries[strongerId];
     war.nextPeaceTurn = world.turn + TURNS_PER_YEAR;
+    if (isYoungWorldWar(world, war)) {
+        addLogEntry(world, { kind: 'war', actorId: suingId, targetId: strongerId, importance: 1, text: displayName(world, suingId) + ' sues for peace; the great powers have only begun their war, and it goes on' });
+        return 'refused';
+    }
     if (isPlayerCountry(world, strongerId) && raisePeaceOfferDecision(world, war, suingSide)) return 'awaiting';
     const isHard = Boolean(stronger.machineRule) || stronger.regime === 'authoritarian' || stronger.regime === 'totalitarian';
     if (!isPlayerCountry(world, strongerId) && isHard && moraleOf(war, strongerSide) >= 60 && nextRandom(world) < 0.5) {
@@ -667,6 +677,8 @@ export function updateWars(world) {
             war[moraleKey] = clamp(war[moraleKey] + seasonalAmount(pointsPerYear), 0, 100);
         }
 
+        // The great powers have only just met: their war goes on, whatever the morale of its first belligerents.
+        if (isYoungWorldWar(world, war)) continue;
         if (war.attackerMorale <= 0) endWar(world, war, 'defender', 'capitulation');
         else if (war.defenderMorale <= 0) endWar(world, war, 'attacker', 'capitulation');
         // A stalemate ends in a ceasefire only once both sides are worn down.

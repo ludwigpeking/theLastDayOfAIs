@@ -347,21 +347,64 @@ export function changeCountryParameter(world, countryId, parameterName, change) 
 // ── Corporate influence over a government ──
 // Large economies are harder to buy: the same effort moves the government of a large country less,
 // and its institutions shed bought influence faster.
+const INFLUENCE_SIZE_FACTOR_MAXIMUM = 1.2;
 export function influenceSizeFactorOf(country) {
-    return clamp(1.9 - 0.36 * Math.log10(Math.max(10, country.gdp)), 0.25, 1.2);
+    return clamp(1.9 - 0.36 * Math.log10(Math.max(10, country.gdp)), 0.25, INFLUENCE_SIZE_FACTOR_MAXIMUM);
 }
 // Diminishing returns: the more of a government a corporation already holds, the less each further effort adds.
 // Every source of influence (actions and decisions alike) goes through here, so rotating between them does not escape it.
+// A corporation that lost its hold on a government cannot buy it back at once: while the lock lasts, influence there
+// stops just under the capture level (corporation.captureLocks[countryId] = { seasonsLeft, ceiling }).
 export function addCorporateInfluence(corporation, country, rawPoints, corporationFactor) {
     corporation.influence = corporation.influence || {};
     const before = corporation.influence[country.id] || 0;
     const headroomFactor = rawPoints > 0 ? clamp(1 - before / 100, 0, 1) : 1;
-    const after = clamp(before + rawPoints * (corporationFactor || 1) * influenceSizeFactorOf(country) * headroomFactor, 0, 100);
+    let after = clamp(before + rawPoints * (corporationFactor || 1) * influenceSizeFactorOf(country) * headroomFactor, 0, 100);
+    const captureLock = (corporation.captureLocks || {})[country.id];
+    if (rawPoints > 0 && captureLock && captureLock.seasonsLeft > 0) after = Math.max(before, Math.min(after, captureLock.ceiling));
     corporation.influence[country.id] = after;
     return { before: before, after: after };
 }
+
+// How loud the capture of a government, or the loss of the hold on it, is told: a great power is news for the
+// world; a lesser state only when the player is the corporation, or the country, or its home.
+export function captureNewsImportanceOf(world, corporationId, countryId) {
+    const country = world.countries[countryId];
+    if (country && country.type === 'major') return 3;
+    if (!world.player) return 1;
+    const playerActor = getActor(world, world.player.id);
+    const playerHomeId = playerActor && playerActor.home ? playerActor.home : world.player.id;
+    return world.player.id === corporationId || world.player.id === countryId || playerHomeId === countryId ? 3 : 1;
+}
+
+// The weight of the company against the country: one success adds more the larger the corporation is against the
+// government it works on (the cost by size turned round). Its weight is its footprint (market share × GDP in every
+// country) against the GDP of the target. Above INFLUENCE_WEIGHT_WITHOUT_GAIN the gain grows with the square root of
+// the weight, up to INFLUENCE_GAIN_FACTOR_MAXIMUM times the listed amount. It only makes up for the size of the
+// target: together with the size factor it never exceeds what the smallest states give anyway, so a little haven is
+// no cheaper to buy than before.
+const INFLUENCE_WEIGHT_WITHOUT_GAIN = 0.002;
+const INFLUENCE_GAIN_PER_ROOT_OF_WEIGHT = 10;
+const INFLUENCE_GAIN_FACTOR_MAXIMUM = 2.5;
+export function influenceGainFactorOf(world, corporation, country) {
+    const weight = corporationFootprint(world, corporation) / Math.max(1, country.gdp);
+    const gainFactor = 1 + INFLUENCE_GAIN_PER_ROOT_OF_WEIGHT * (Math.sqrt(weight) - Math.sqrt(INFLUENCE_WEIGHT_WITHOUT_GAIN));
+    const sizeMakeUpMaximum = Math.max(1, INFLUENCE_SIZE_FACTOR_MAXIMUM / influenceSizeFactorOf(country));
+    return clamp(gainFactor, 1, Math.min(INFLUENCE_GAIN_FACTOR_MAXIMUM, sizeMakeUpMaximum));
+}
+
+// Bought influence fades without upkeep, fastest in the largest states. It fades more slowly where the corporation
+// does business (its market share there: at MARKET_SHARE_HALVING_DECAY percent, half as fast), and a government it
+// holds forgets it at half the rate again.
 export const INFLUENCE_DECAY_PER_YEAR = 6;
+const MARKET_SHARE_HALVING_DECAY = 4;
+const HELD_GOVERNMENT_DECAY_FACTOR = 0.5;
 export function influenceDecayPerYearIn(country) { return INFLUENCE_DECAY_PER_YEAR / Math.sqrt(influenceSizeFactorOf(country)); }
+export function influenceDecayPerYearOf(corporation, country, isHeld) {
+    const marketShare = (corporation.shares || {})[country.id] || 0;
+    const marketDecayFactor = 1 / (1 + marketShare / MARKET_SHARE_HALVING_DECAY);
+    return influenceDecayPerYearIn(country) * marketDecayFactor * (isHeld ? HELD_GOVERNMENT_DECAY_FACTOR : 1);
+}
 
 // Diminishing returns: improving something that is already good gets harder.
 // Applies to deliberate additions (actions and events); natural dynamics set values directly.
