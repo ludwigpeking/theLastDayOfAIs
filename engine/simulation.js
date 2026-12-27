@@ -23,7 +23,7 @@ const INCOME_BASE_FACTOR = 1.1;          // every actor can afford a little more
 const INCOME_GROWTH_PER_DOUBLING = 0.3;  // and an actor that doubles in size earns this much more of its income again
 
 import { captureBaseline } from './values.js';
-import { captureCauseBaseline } from './causes.js';
+import { causeNumbersBeforeSeasonOf, recordCauseSeason } from './causes.js';
 import { shuffleInPlace } from './random.js';
 import { captureVictoryBaseline, checkVictory, evaluateObjective, clientStatesOf, capturedCountriesOf, CAPTURE_INFLUENCE } from './victory.js';
 import { softPowerAppealOf, updateMilestones } from './doctrines.js';
@@ -529,7 +529,8 @@ export function initializeWorld(world, gameData) {
     updateGlobals(world);
     ensureHistory(world);
     captureVictoryBaseline(world);
-    captureCauseBaseline(world);
+    // The numbers a cause is measured against are taken at the end of the first season, after the economy has run
+    // once (recordCauseSeason).
     for (const actor of listActors(world)) {
         if (!isPlayer(world, actor.id) || world.player.autoResearch) chooseResearch(world, actor.id);
     }
@@ -577,6 +578,8 @@ export function endTurn(world, gameData, options) {
     const objectiveBefore = playerId ? evaluateObjective(world, playerId) : null;
     const resolvedSeason = seasonLabel(world);
     const resolvedTurn = world.turn;
+    // The numbers of the player's cause as the season begins, for the report of how the season moved them.
+    const causeNumbersBefore = causeNumbersBeforeSeasonOf(world);
     // Questions the player left unanswered take their default.
     expireDecisions(world);
 
@@ -643,6 +646,8 @@ export function endTurn(world, gameData, options) {
     }
     // Machine states that have come to hold the world end it in their own finale.
     if (world.status === 'ended' && world.endReason === 'machine_dominion' && !world.finale) concludeWorld(world, 'machine_dominion');
+    // The player's cause: the start numbers after the first season, the numbers the season began with, its warning.
+    recordCauseSeason(world, causeNumbersBefore, resolvedTurn);
     if (settings.onTurnEnd) settings.onTurnEnd(world);
     return world;
 }

@@ -5,7 +5,7 @@ import { listCountries, addLogEntry, clamp, START_YEAR, TURNS_PER_YEAR } from '.
 import { machineSharesOf, machineStatesOf } from './machines.js';
 import { capabilityLeaderOf, publicCapabilityOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY } from './capability.js';
 import { aiUseOf } from './economy.js';
-import { freePopulationShareOf, worldGdpOf, worldPopulationOf, capturedGdpShareOf, isFree } from './victory.js';
+import { freePopulationShareOf, worldGdpOf, worldPopulationOf, isFree, CAPTURE_INFLUENCE } from './victory.js';
 
 // ── Ages and events ─────────────────────────────────────────────────────────
 
@@ -40,7 +40,7 @@ export const MOMENTS = {
     threshold: {
         title: 'THE THRESHOLD',
         card: 'Somebody has built a system that improves itself. Until today a machine did what it was built to do. From today its builders can no longer say for certain what it will be next year. Nothing looks different this morning. The markets open, the trains run, the ministers read their briefings. But control has started to slip, and from now on the risks count in full. Who holds the switch, and under what rules, is decided in the next few years.',
-        rules: 'Before the Threshold the world\'s AI systems counted for half of their risk; from now on they count in full, and for up to one and a half times over five years, and treaty bindings protect less. A country whose state runs on strong AI can now lose its government to its machines, and the AI policy question THE SWITCH opens.',
+        rules: 'The world\'s AI systems now count in full, not for half, and for up to one and a half times over five years; a treaty binding takes at most 35% off its holder\'s risk (70% before), and world AI risk no longer falls below about 25 unless the one who leads is bound. A country whose state runs on strong AI can now lose its government to its machines, and the AI policy question THE SWITCH opens.',
     },
     reckoning: {
         title: 'THE RECKONING',
@@ -144,16 +144,33 @@ function autocracyMeasuresOf(world) {
         autocraticPeople += country.population;
         surveillanceWeighted += country.surveillance * country.population;
     }
-    return { populationShare: humanPeople > 0 ? autocraticPeople / humanPeople : 0, surveillance: autocraticPeople > 0 ? surveillanceWeighted / autocraticPeople : 0 };
+    const worldPeople = worldPopulationOf(world);
+    return {
+        populationShare: humanPeople > 0 ? autocraticPeople / humanPeople : 0, surveillance: autocraticPeople > 0 ? surveillanceWeighted / autocraticPeople : 0,
+        // The same people on the base of all the world's people, so that it adds up with the free and the machine-ruled.
+        shareOfAllPeople: worldPeople > 0 ? autocraticPeople / worldPeople : 0,
+    };
 }
 
+// A government counts for the corporations in proportion to the strongest hold any of them has on it: from half the
+// capture level of influence it counts by influence ÷ capture level, and in full from the capture level on. A state
+// that has become the property of its companies (anarcho-liberal by buy-out) counts in full. Machine states do not count.
+const PARTIAL_HOLD_START_SHARE = 0.5;
 function corporateHoldOf(world) {
-    let capturedShare = 0;
-    for (const corporation of Object.values(world.corporations)) capturedShare += capturedGdpShareOf(world, corporation);
-    // States that have become the property of their companies (anarcho-liberal by buy-out) count as held.
-    let companyStateGdp = 0;
-    for (const country of humanStatesOf(world)) if (country.regime === 'alib') companyStateGdp += country.gdp;
-    return clamp(capturedShare + companyStateGdp / worldGdpOf(world), 0, 1);
+    const worldGdp = worldGdpOf(world);
+    if (!(worldGdp > 0)) return 0;
+    const corporations = Object.values(world.corporations);
+    let heldGdp = 0;
+    for (const country of humanStatesOf(world)) {
+        if (country.regime === 'alib') { heldGdp += country.gdp; continue; }
+        let strongestInfluence = 0;
+        for (const corporation of corporations) {
+            if (corporation.bannedIn && corporation.bannedIn[country.id]) continue;
+            strongestInfluence = Math.max(strongestInfluence, (corporation.influence || {})[country.id] || 0);
+        }
+        if (strongestInfluence >= PARTIAL_HOLD_START_SHARE * CAPTURE_INFLUENCE) heldGdp += country.gdp * Math.min(1, strongestInfluence / CAPTURE_INFLUENCE);
+    }
+    return clamp(heldGdp / worldGdp, 0, 1);
 }
 
 // The numbers a finale is read from.
@@ -166,11 +183,37 @@ export function worldMeasuresOf(world) {
     return {
         machineShare: machineShares.total, guardianShare: machineShares.guardian, sovereignShare: machineShares.sovereign, recluseShare: machineShares.recluse,
         freePopulationShare: freePopulationShareOf(world), autocracyPopulationShare: autocracy.populationShare, autocracySurveillance: autocracy.surveillance,
+        unfreePopulationShare: autocracy.shareOfAllPeople,
         corporateHold: corporateHoldOf(world), meanAiPolicy: humanGdp > 0 ? policyWeighted / humanGdp : 0,
+        // The Accord event, as a fact of the world's history; the finale THE ACCORD no longer needs it.
         hasAccord: Boolean(world.turningPoints && world.turningPoints.butlerian_accord !== undefined),
         aiRisk: world.globals.aiRisk, treatyLevel: world.globals.treatyLevel || 0,
     };
 }
+
+// The bars of the four finales of human worlds. The causes that name a finale hold by the same test (causes.js).
+export const FINALE_BARS = {
+    accordTreatyLevel: 0.5, accordMeanAiPolicy: -0.15, accordMachineShare: 0.2,
+    companyCorporateHold: 0.15,
+    glassAutocracyShare: 0.6, glassSurveillance: 55,
+    freePopulationShare: 0.6, freeMachineShare: 0.2,
+};
+// THE ACCORD: the frontier is bound by treaty, the world holds its machines back, and machines hold little.
+export function standsInAccord(measures) {
+    return measures.treatyLevel >= FINALE_BARS.accordTreatyLevel && measures.meanAiPolicy <= FINALE_BARS.accordMeanAiPolicy && measures.machineShare < FINALE_BARS.accordMachineShare;
+}
+// THE COMPANY WORLD: governments held by corporations, counted in proportion, carry this share of the world economy.
+export function standsInCompanyWorld(measures) { return measures.corporateHold >= FINALE_BARS.companyCorporateHold; }
+// THE GLASS WORLD: most people under watching governments they cannot remove (no machine world: see finaleIdOf).
+export function standsInGlassWorld(measures) {
+    return measures.autocracyPopulationShare >= FINALE_BARS.glassAutocracyShare && measures.autocracySurveillance >= FINALE_BARS.glassSurveillance;
+}
+// THE FREE WORLD: most people under governments they can remove, and machines hold little.
+export function standsInFreeWorld(measures) {
+    return measures.freePopulationShare >= FINALE_BARS.freePopulationShare && measures.machineShare < FINALE_BARS.freeMachineShare;
+}
+// Machines hold the world once they have this share of its economy (the finale goes to the strongest kind).
+export function standsInMachineWorld(measures) { return measures.machineShare >= MACHINE_WORLD_SHARE; }
 
 // ── Forks ───────────────────────────────────────────────────────────────────
 
@@ -352,14 +395,14 @@ export function finaleIdOf(world) {
     const history = ensureHistory(world);
     const measures = worldMeasuresOf(world);
     if (history.ruinTurn) return 'ruin';
-    if (measures.machineShare >= MACHINE_WORLD_SHARE) {
+    if (standsInMachineWorld(measures)) {
         if (measures.sovereignShare >= measures.guardianShare && measures.sovereignShare >= measures.recluseShare) return 'last_day';
         return measures.guardianShare >= measures.recluseShare ? 'garden' : 'silence';
     }
-    if (measures.hasAccord && measures.meanAiPolicy <= -0.15) return 'accord';
-    if (measures.corporateHold >= 0.3) return 'company_world';
-    if (measures.autocracyPopulationShare >= 0.6 && measures.autocracySurveillance >= 55) return 'glass_world';
-    if (measures.freePopulationShare >= 0.6 && measures.machineShare < 0.2) return 'free_world';
+    if (standsInAccord(measures)) return 'accord';
+    if (standsInCompanyWorld(measures)) return 'company_world';
+    if (standsInGlassWorld(measures)) return 'glass_world';
+    if (standsInFreeWorld(measures)) return 'free_world';
     return 'divided_world';
 }
 
