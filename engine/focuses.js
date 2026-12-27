@@ -11,7 +11,12 @@
 // The first three fields are the course; what both trees leave behind is kept together in modifiers.
 //
 // A player who has a tree does not pick a doctrine at the start: a focus of the tree's third row adopts one.
-import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, seasonalFactor } from './world.js';
+//
+// A focus can wait for the world (conditionOf): a technology of one's own (requiresAnyTech), a technology anybody
+// holds (requiresWorldTech), and opensAt = { moment, year }: the Upheaval, the Threshold, the Reckoning or two years
+// into it, or that year, whichever comes first. The late rows of both trees are opened this way, so that a world held
+// back still reaches them.
+import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, listActors, seasonalFactor } from './world.js';
 import { TECH_BY_ID } from './techMechanics.js';
 import { ageOf, AGES } from './history.js';
 import { AI_POLICY_TREES } from './focusTreesAiPolicy.js';
@@ -132,7 +137,8 @@ export function focusEffectLines(focus) {
             const entry = COUNTRY_CHANGE_LABELS[key];
             add(entry.label + ' ' + signedText(amount * entry.scale, Math.abs(amount * entry.scale) < 1 ? 1 : 0) + entry.unit, entry.lowerIsBetter ? amount < 0 : amount > 0);
         } else if (WORLD_CHANGE_LABELS[key]) {
-            add(WORLD_CHANGE_LABELS[key].label + ' ' + signedText(amount), amount < 0);
+            // The world drifts back toward what its machines and wars make of it: a change of this kind fades.
+            add(WORLD_CHANGE_LABELS[key].label + ' ' + signedText(amount) + ', for about two years', amount < 0);
         } else if (key === 'militaryFactor') add('Army ' + (amount >= 1 ? '+' : '−') + percentText(amount - 1) + ' at once', amount >= 1);
         else if (key === 'powerPoints') add(signedText(amount) + ' power points', amount > 0);
         else if (key === 'researchSeasons') add('Research: ' + plainNumber(amount) + ' seasons of work added to your project', true);
@@ -172,14 +178,77 @@ export function focusEffectLines(focus) {
 
 // ── Status ──────────────────────────────────────────────────────────────────
 
+// The moments of the world a focus can wait for (opensAt.moment). afterReckoning: this many seasons after the first
+// machine state.
+const SEASONS_AFTER_RECKONING = 8;
+export const FOCUS_MOMENTS = {
+    upheaval:       { name: 'the Upheaval', shortName: 'the Upheaval' },
+    threshold:      { name: 'the Threshold, when somebody builds a machine that improves itself', shortName: 'the Threshold' },
+    reckoning:      { name: 'the Reckoning, when the first state answers to its machines', shortName: 'the Reckoning' },
+    afterReckoning: { name: 'two years into the Reckoning', shortName: 'two years into the Reckoning' },
+};
+
+function momentHasCome(world, momentId) {
+    const ageId = ageOf(world).id;
+    const firstMachineTurn = world.machines && world.machines.firstTurn ? world.machines.firstTurn : 0;
+    if (momentId === 'upheaval') return ageId !== 'boom';
+    if (momentId === 'threshold') return Boolean(world.thresholdTurn) || ageId === 'reckoning';
+    if (momentId === 'reckoning') return Boolean(firstMachineTurn);
+    if (momentId === 'afterReckoning') return Boolean(firstMachineTurn) && world.turn >= firstMachineTurn + SEASONS_AFTER_RECKONING;
+    return false;
+}
+
+function isTechHeldInWorld(world, techId) {
+    return listActors(world).some(function (actor) { return (actor.techs || []).includes(techId); });
+}
+
+function techNamesText(techIds) {
+    return techIds.map(function (techId) { return '“' + TECH_BY_ID[techId].name + '”'; }).join(' or ');
+}
+
+// What a gated focus waits for, in a few words for the box in the tree ("the Threshold, or 2042"), or '' when it
+// waits for nothing of the world.
+export function focusWaitText(focus) {
+    const parts = [];
+    if (focus.requiresAnyTech) parts.push('a technology');
+    if (focus.requiresWorldTech) parts.push('a technology in the world');
+    if (focus.opensAt && focus.opensAt.moment) parts.push(FOCUS_MOMENTS[focus.opensAt.moment].shortName);
+    if (focus.requiresAge) parts.push(AGES[focus.requiresAge].name);
+    if (focus.requiresThreshold) parts.push('the Threshold');
+    if (focus.opensAt && focus.opensAt.year) parts.push(String(focus.opensAt.year));
+    return parts.join(', or ');
+}
+
 // Whether the focus asks for something of the world beyond other focuses, and whether that holds now.
+// A gate may name several things (a technology of one's own, a technology anyone holds, a moment of the world, a
+// year); it opens with whichever comes first.
 function conditionOf(world, actorId, focus) {
-    if (focus.requiresAnyTech) {
+    const isGated = focus.requiresAnyTech || focus.requiresWorldTech || focus.opensAt;
+    if (isGated) {
         const actor = getActor(world, actorId);
-        const names = focus.requiresAnyTech.map(function (techId) { return '“' + TECH_BY_ID[techId].name + '”'; });
+        const alternatives = [];
+        if (focus.requiresAnyTech) {
+            alternatives.push({
+                met: focus.requiresAnyTech.some(function (techId) { return actor.techs.includes(techId); }),
+                text: 'the technology ' + techNamesText(focus.requiresAnyTech) + ' (research it on the TECH board)',
+            });
+        }
+        if (focus.requiresWorldTech) {
+            alternatives.push({
+                met: focus.requiresWorldTech.some(function (techId) { return isTechHeldInWorld(world, techId); }),
+                text: 'somebody in the world to have the technology ' + techNamesText(focus.requiresWorldTech),
+            });
+        }
+        if (focus.opensAt && focus.opensAt.moment) {
+            alternatives.push({ met: momentHasCome(world, focus.opensAt.moment), text: FOCUS_MOMENTS[focus.opensAt.moment].name });
+        }
+        if (focus.opensAt && focus.opensAt.year) {
+            alternatives.push({ met: world.year >= focus.opensAt.year, text: focus.opensAt.year + ' at the latest' });
+        }
+        const texts = alternatives.map(function (alternative) { return alternative.text; });
         return {
-            met: focus.requiresAnyTech.some(function (techId) { return actor.techs.includes(techId); }),
-            text: 'the technology ' + names.join(' or ') + ' (research it on the TECH board)',
+            met: alternatives.some(function (alternative) { return alternative.met; }),
+            text: texts.join(', or '),
         };
     }
     if (focus.requiresAge) {
@@ -197,6 +266,8 @@ function conditionOf(world, actorId, focus) {
 
 // Every focus of the actor's tree with where it stands:
 //   status 'done' | 'current' | 'available' | 'locked' (something is still needed) | 'closed' (given up for good)
+//   reason    why it is locked or closed, as a phrase for the card
+//   waitsFor  only when all it lacks is the world: what it waits for in a few words, e.g. "the Threshold, or 2042"
 export function listFocuses(world, actorId, trackId) {
     const tree = focusTrackTreeOf(world, actorId, trackId || 'course');
     if (!tree) return [];
@@ -218,7 +289,7 @@ export function listFocuses(world, actorId, trackId) {
             return entry;
         }
         const condition = conditionOf(world, actorId, focus);
-        if (!condition.met) { entry.status = 'locked'; entry.reason = 'needs: ' + condition.text; return entry; }
+        if (!condition.met) { entry.status = 'locked'; entry.reason = 'needs: ' + condition.text; entry.waitsFor = focusWaitText(focus); return entry; }
         return entry;
     });
 }
@@ -411,7 +482,14 @@ export function validateFocusTrees(world) {
                 if (!LASTING_FACTOR_LABELS[factorName]) problems.push(where + 'unknown lasting factor ' + factorName);
                 else if (LASTING_FACTOR_LABELS[factorName].stateOnly && actorType !== 'state') problems.push(where + factorName + ' is for states only');
             }
-            for (const techId of focus.requiresAnyTech || []) if (!TECH_BY_ID[techId]) problems.push(where + 'unknown technology ' + techId);
+            for (const techId of (focus.requiresAnyTech || []).concat(focus.requiresWorldTech || [])) if (!TECH_BY_ID[techId]) problems.push(where + 'unknown technology ' + techId);
+            if (focus.opensAt) {
+                if (focus.opensAt.moment && !FOCUS_MOMENTS[focus.opensAt.moment]) problems.push(where + 'unknown moment ' + focus.opensAt.moment);
+                if (!(focus.opensAt.year >= 2027 && focus.opensAt.year <= 2055)) problems.push(where + 'a gate opens at a moment or in a year between 2027 and 2055, whichever comes first');
+            }
+            // World AI risk drifts back to what the machines make of it within two years; a focus that lowers it must
+            // leave a lasting factor on the risk its own systems carry instead.
+            if (focus.now && focus.now.aiRisk < 0) problems.push(where + 'a one-time cut of world AI risk fades; use lastingFactors.riskCarried');
             if (focus.requiresAge && !AGES[focus.requiresAge]) problems.push(where + 'unknown age ' + focus.requiresAge);
             if ((focus.perSeason || focus.growthPerYear || focus.militaryGrowthPerYear) && actorType !== 'state') problems.push(where + 'lasting changes to a country are for states only');
         }

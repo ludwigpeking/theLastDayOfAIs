@@ -41,7 +41,7 @@ export const STATE_FOCUS_TREES = {
             direction('beacon', 'The Largest Democracy', 'A billion voters are an argument no pamphlet can match. Turn their peoples, not their borders.', 'beacon', ['voice_of_south', 'stack_for_minds', 'trade_over_ridge']),
             direction('abundance', 'Abundance for a Billion', 'Show that the machine age can lift a poor country without leaving half of it behind.', 'aligned_abundance', ['stack_for_minds', 'factory_of_world', 'voice_of_south']),
         ],
-        goal('free_century', 'A Free Century', 'The cause is half won. Put the weight of a billion people behind finishing it.', 'globe')),
+        goal('free_century', 'A Free Century', 'The hard years have come, and the course is set. Put the weight of a billion people behind it: money at once, and more every season, for good.', 'globe')),
 
     // ═════════════════════════════════════════════════════════════════════════
     EU: buildTree('eu',
@@ -65,7 +65,7 @@ export const STATE_FOCUS_TREES = {
                 { now: { researchSeasons: 2, aiPolicy: 0.1 }, costFactors: { fund_research: 0.7 } }),
             answer('brussels_effect', 'scales', 'The Brussels Effect',
                 'You cannot build it, so govern it: whoever sells to four hundred million rich customers follows your rules everywhere. It works while they still want the market.', 15,
-                { now: { aiRisk: -2 }, costFactors: { ai_safety_treaty: 0.7, regulate_corporation: 0.7 }, effectFactors: { ai_safety_treaty: 1.3 } }),
+                { lastingFactors: { riskCarried: 0.9 }, costFactors: { ai_safety_treaty: 0.7, regulate_corporation: 0.7 }, effectFactors: { ai_safety_treaty: 1.3 } }),
 
             problem('war_next_door', 'front', 'The War Next Door',
                 'Ukraine has fought since 2022 on your border. The American guarantee you grew up under now comes with a bill and a question mark.', { now: { powerPoints: 15 } }),
@@ -81,7 +81,7 @@ export const STATE_FOCUS_TREES = {
             direction('beacon', 'The Union as Promise', 'Half a continent joined you by choice. Keep the door open and let their neighbours see through it.', 'beacon', ['bring_ukraine_in', 'brussels_effect', 'federal_leap']),
             direction('abundance', 'The European Model', 'Safe machines, short weeks, nobody left behind: the welfare state rebuilt for the age of the machine.', 'aligned_abundance', ['brussels_effect', 'europe_of_nations', 'eurostack', 'federal_leap']),
         ],
-        goal('europe_whole', 'Europe Whole and Free', 'The cause is half won. Finish what the Union was founded for.', 'columns')),
+        goal('europe_whole', 'Europe Whole and Free', 'The hard years have come, and the course is set. Put the weight of the Union behind what it was founded for: money at once, and more every season, for good.', 'columns')),
 
     // ═════════════════════════════════════════════════════════════════════════
     BRA: buildTree('bra',
@@ -145,7 +145,7 @@ export const STATE_FOCUS_TREES = {
                 { now: { aiPolicy: 0.12, inequality: 0.02 }, growthPerYear: 0.005, costFactors: { automate_economy: 0.8, invest_infrastructure: 0.8 } }),
             answer('safety_capital', 'flask', 'The World\'s Safety Institute',
                 'You hosted the first summit on the dangers of the machine. Be the place every frontier model is tested before it is released. Respect does not pay wages.', 15,
-                { now: { aiRisk: -2, researchSeasons: 1 }, costFactors: { ai_safety_treaty: 0.7 }, effectFactors: { ai_safety_treaty: 1.3 } }),
+                { now: { researchSeasons: 1 }, lastingFactors: { riskCarried: 0.9 }, costFactors: { ai_safety_treaty: 0.7 }, effectFactors: { ai_safety_treaty: 1.3 } }),
 
             problem('city_and_the_rest', 'skyline', 'The City and the Rest',
                 'London earns like Switzerland; the old industrial towns earn like the poorest regions of Europe. They were promised levelling up and got slogans.', { now: { powerPoints: 15 } }),

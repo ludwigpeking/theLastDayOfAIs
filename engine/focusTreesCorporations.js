@@ -41,7 +41,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Layer Under Everything', 'Search, mail, maps, the browser, the telephone: put the machine in all of them at once.', 'platform_monopoly', ['cannibalise_yourself', 'defend_the_results_page', 'silicon_of_our_own']),
             direction('shadow', 'Too Useful to Break Up', 'A company every government depends on is a company no court will finally dismantle.', 'shadow_government', ['fight_in_every_court', 'spin_off_first', 'defend_the_results_page']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'globe')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'globe')),
 
     // ═════════════════════════════════════════════════════════════════════════
     microsoft: buildTree('msf',
@@ -81,7 +81,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Operating System of Work', 'Share first, profit later. Be the layer every office, model and agent runs on.', 'platform_monopoly', ['sell_every_model', 'assistant_in_everything', 'sovereign_clouds']),
             direction('shadow', 'The State\'s Supplier', 'A company the state cannot function without is a company the state cannot touch.', 'shadow_government', ['security_before_features', 'sovereign_clouds', 'sell_every_model']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'globe')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'globe')),
 
     // ═════════════════════════════════════════════════════════════════════════
     tesla: buildTree('tsl',
@@ -121,7 +121,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Fleet', 'Share first, profit later: a car, a charger, a robot and a satellite link in every market.', 'platform_monopoly', ['the_cheap_car', 'the_sky_network', 'back_to_the_factory_floor']),
             direction('shadow', 'The Indispensable Contractor', 'A state that reaches orbit only on your rockets is a state that cannot touch you.', 'shadow_government', ['in_the_room_with_power', 'the_sky_network']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'orbits')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'orbits')),
 
     // ═════════════════════════════════════════════════════════════════════════
     apple: buildTree('apl',
@@ -136,7 +136,7 @@ export const CORPORATION_FOCUS_TREES = {
                 { now: { marketShareFactor: 1.04 }, costFactors: { acquire_rival: 0.65 } }),
             answer('on_the_device', 'chip', 'On the Device, or Not at All',
                 'Smaller models that run on your own chips and never send a word to a server. Less clever, and nobody can read your customers\' lives.', 20,
-                { now: { researchSeasons: 2, aiRisk: -1 }, effectFactors: { media_campaign: 1.3 } }),
+                { now: { researchSeasons: 2 }, lastingFactors: { riskCarried: 0.95 }, effectFactors: { media_campaign: 1.3 } }),
 
             problem('made_in_one_country', 'factory', 'Made in One Country',
                 'Nine in ten of your telephones are assembled in China, by suppliers you trained over twenty years. A blockade or a tariff stops the company.', { now: { powerPoints: 15 } }),
@@ -161,7 +161,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Device Everything Runs On', 'Share first, profit later. Whatever model wins, people will reach it through your glass.', 'platform_monopoly', ['open_the_gates', 'defend_the_wall', 'buy_the_brain', 'move_the_lines']),
             direction('shadow', 'A Friend in Both Capitals', 'A company two rival governments both need is a company neither can touch.', 'shadow_government', ['stay_and_deal', 'defend_the_wall', 'move_the_lines']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'globe')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'globe')),
 
     // ═════════════════════════════════════════════════════════════════════════
     nvidia: buildTree('nvd',
@@ -201,7 +201,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Standard', 'Share first, profit later. When every model is written for your chips, every market is yours.', 'platform_monopoly', ['a_chip_for_every_rule', 'the_moat_is_software', 'a_second_source', 'a_factory_for_every_nation']),
             direction('shadow', 'Supplier to Every State', 'Governments that built their machine intelligence on your chips do not regulate you; they ask for delivery dates.', 'shadow_government', ['comply_and_persuade', 'a_factory_for_every_nation', 'a_second_source']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'chip')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'chip')),
 
     // ═════════════════════════════════════════════════════════════════════════
     tiktok: buildTree('ttk',
@@ -241,7 +241,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The World\'s Screen', 'Share first, profit later: the feed, the shop and the companion in every market at once.', 'platform_monopoly', ['the_everything_shop', 'maximum_engagement', 'local_owners_everywhere']),
             direction('shadow', 'Too Popular to Ban', 'A government whose voters love the product is a government that finds reasons to delay.', 'shadow_government', ['fight_the_ban', 'duty_of_care', 'local_owners_everywhere']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'lens')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'lens')),
 
     // ═════════════════════════════════════════════════════════════════════════
     alibaba: buildTree('alb',
@@ -281,7 +281,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Marketplace of Everything', 'Share first, profit later: shop, payments, cloud and models, bundled in every market you can enter.', 'platform_monopoly', ['sell_to_the_world', 'commerce_first', 'open_everything']),
             direction('shadow', 'The Party\'s Company', 'A firm the state relies on for its own modernisation is a firm it will not break twice.', 'shadow_government', ['national_champion', 'commerce_first', 'cloud_first']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'harbour')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'harbour')),
 
     // ═════════════════════════════════════════════════════════════════════════
     tencent: buildTree('tnc',
@@ -321,7 +321,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The App the World Lives In', 'Share first, profit later: chat, payment, play and agent, in every market at once.', 'platform_monopoly', ['export_the_super_app', 'an_agent_in_the_app', 'buy_the_next_generation', 'studios_abroad']),
             direction('shadow', 'The Quiet Shareholder', 'Own a little of everything and be seen nowhere. Influence that needs no headline.', 'shadow_government', ['cash_in_the_stakes', 'buy_the_next_generation', 'hard_technology']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'network')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'network')),
 
     // ═════════════════════════════════════════════════════════════════════════
     huawei: buildTree('hwi',
@@ -361,7 +361,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Network of the Global South', 'Share first, profit later: towers, telephones, clouds and models for every country the West overlooked.', 'platform_monopoly', ['the_rest_of_the_world', 'more_chips_not_better', 'grey_channels', 'open_the_source']),
             direction('shadow', 'The State\'s Engineer', 'When a country\'s networks, cameras and clouds are yours, its ministers answer your calls.', 'shadow_government', ['the_rest_of_the_world', 'the_whole_stack_at_home', 'more_chips_not_better']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'tower')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'tower')),
 
     // ═════════════════════════════════════════════════════════════════════════
     asml: buildTree('asm',
@@ -401,7 +401,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'A Machine in Every Fab', 'Share first, profit later: installed everywhere, serviced for decades, impossible to replace.', 'platform_monopoly', ['service_every_machine', 'spread_the_factories', 'price_like_a_monopoly']),
             direction('shadow', 'The Chokepoint', 'Governments that need your machine for their own security write the rules with you in the room.', 'shadow_government', ['follow_the_alliance', 'price_like_a_monopoly', 'stay_rooted']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'lens')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'lens')),
 
     // ═════════════════════════════════════════════════════════════════════════
     tsmc: buildTree('tsm',
@@ -441,7 +441,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'Everyone\'s Foundry', 'Share first, profit later: every designer on Earth builds for your process, in your factories, wherever they stand.', 'platform_monopoly', ['fabs_on_three_continents', 'the_highest_bidder', 'power_of_our_own', 'do_more_with_less']),
             direction('shadow', 'The Kingmaker', 'You decide who gets the chips. Governments and companies alike learn to ask politely.', 'shadow_government', ['choose_the_winners', 'fabs_on_three_continents', 'power_of_our_own']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'chip')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'chip')),
 
     // ═════════════════════════════════════════════════════════════════════════
     samsung: buildTree('sms',
@@ -481,7 +481,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'A Samsung in Every Hand', 'Share first, profit later: the chip, the screen and the device, in every market.', 'platform_monopoly', ['one_samsung', 'good_enough_and_plentiful', 'spin_off_the_foundry']),
             direction('shadow', 'The Company That Is a Country', 'A state that cannot afford your failure cannot afford to regulate you either.', 'shadow_government', ['a_friend_in_the_palace', 'one_samsung', 'good_enough_and_plentiful']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'blocks')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'blocks')),
 
     // ═════════════════════════════════════════════════════════════════════════
     schneider: buildTree('sch',
@@ -521,7 +521,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'In Every Wall', 'Share first, profit later. Be the equipment behind every socket, charger and server hall.', 'platform_monopoly', ['electrify_everything', 'go_where_they_build', 'copper_and_steel']),
             direction('shadow', 'Standards Are Power', 'Whoever writes the building code has no need to win the tender.', 'shadow_government', ['write_the_green_rules', 'electrify_everything', 'copper_and_steel']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'bolt')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'bolt')),
 
     // ═════════════════════════════════════════════════════════════════════════
     arm: buildTree('arm',
@@ -561,7 +561,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'In Every Device', 'Share first, profit later. If every chip is yours, the price can come afterwards.', 'platform_monopoly', ['the_switzerland_of_chips', 'lock_the_ecosystem', 'open_some_of_it']),
             direction('shadow', 'The Licence Is the Law', 'Whoever may revoke the blueprint is consulted before any chip law is written.', 'shadow_government', ['pick_a_bloc', 'raise_the_royalty', 'lock_the_ecosystem']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'chip')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'chip')),
 
     // ═════════════════════════════════════════════════════════════════════════
     sony: buildTree('sny',
@@ -601,7 +601,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The House of Stories', 'Share first, profit later: music, film and play on every screen in every market.', 'platform_monopoly', ['stories_not_devices', 'play_anywhere', 'license_the_catalogue', 'worlds_that_write_themselves']),
             direction('shadow', 'The Authors\' Lobby', 'Whoever writes the copyright law for the machine age decides who is paid for the last century of culture.', 'shadow_government', ['defend_the_artists', 'license_the_catalogue', 'stories_not_devices']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'lens')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'lens')),
 
     // ═════════════════════════════════════════════════════════════════════════
     aramco: buildTree('arc',
@@ -641,7 +641,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The World\'s Energy Counter', 'Share first, profit later: oil, gas, chemicals and electrons, in every market at once.', 'platform_monopoly', ['the_last_producer_standing', 'gas_and_hydrogen', 'sell_it_while_they_buy', 'the_data_center_kingdom']),
             direction('shadow', 'The State Within the State', 'You already pay for one government. Others can be made to depend on you too.', 'shadow_government', ['serve_the_vision', 'sell_it_while_they_buy', 'gas_and_hydrogen']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'barrel')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'barrel')),
 
     // ═════════════════════════════════════════════════════════════════════════
     skhynix: buildTree('skh',
@@ -681,7 +681,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'In Every Server', 'Share first, profit later. Every accelerator, whoever designs it, filled with your memory.', 'platform_monopoly', ['sell_to_every_designer', 'keep_them_running', 'build_through_the_cycle']),
             direction('shadow', 'A Strategic Asset', 'A company two governments subsidise for their own security is a company neither will let fall.', 'shadow_government', ['bring_it_home', 'ration_and_profit', 'keep_them_running']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'chip')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'chip')),
 
     // ═════════════════════════════════════════════════════════════════════════
     tata: buildTree('tat',
@@ -721,7 +721,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The House in Every Home', 'Share first, profit later: the car, the telephone, the tea and the software, across the whole of the South.', 'platform_monopoly', ['assemble_for_the_world', 'agents_for_hire', 'the_shareholders_turn']),
             direction('shadow', 'The Trusted House', 'A century of building what the nation needed. Governments do not regulate their oldest partner.', 'shadow_government', ['nation_builder', 'retrain_six_hundred_thousand', 'a_fab_in_gujarat']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'blocks')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'blocks')),
 
     // ═════════════════════════════════════════════════════════════════════════
     reliance: buildTree('rel',
@@ -761,7 +761,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'Everything a Billion People Buy', 'Share first, profit later: the network, the shop, the screen and the assistant, bundled.', 'platform_monopoly', ['intelligence_at_the_price_of_tea', 'one_empire', 'climb_the_ladder', 'three_heirs_three_companies']),
             direction('shadow', 'The House Beside the Government', 'A company that builds what the state promises its voters is a company the state protects.', 'shadow_government', ['the_green_giga_complex', 'one_empire', 'climb_the_ladder']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'network')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'network')),
 
     // ═════════════════════════════════════════════════════════════════════════
     bhp: buildTree('bhp',
@@ -801,7 +801,7 @@ export const CORPORATION_FOCUS_TREES = {
             direction('platform', 'The Metal Under Everything', 'Share first, profit later. Every wire, magnet and battery starts in one of your pits.', 'platform_monopoly', ['the_copper_pivot', 'milk_the_iron', 'partner_with_the_state']),
             direction('shadow', 'The Treasury\'s Best Friend', 'A government that lives on your royalties thinks twice before it changes your contract.', 'shadow_government', ['send_the_lawyers', 'partner_with_the_state', 'keep_the_towns_alive', 'milk_the_iron']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'gear')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'gear')),
 
     // ═════════════════════════════════════════════════════════════════════════
     anthropic: buildTree('ant',
@@ -813,7 +813,7 @@ export const CORPORATION_FOCUS_TREES = {
                 'To study the most capable systems you have to build them. Each new model you release moves the frontier you say worries you.', { now: { researchSeasons: 1 } }),
             answer('hold_the_commitments', 'shield', 'Hold the Commitments',
                 'When a test says a model is not safe to ship, do not ship it, whatever a rival does that week. It costs customers. It is the reason you exist.', 15,
-                { now: { aiRisk: -3, marketShareFactor: 0.96 }, effectFactors: { lobby_government: 1.3 } }),
+                { now: { marketShareFactor: 0.96 }, lastingFactors: { riskCarried: 0.85 }, effectFactors: { lobby_government: 1.3 } }),
             answer('keep_pace', 'flame', 'Keep Pace',
                 'A laboratory that falls behind has no influence on anything. Match every release, and trust your own care to be enough.', 15,
                 { now: { researchSeasons: 2, aiRisk: 1 }, costFactors: { research_sprint: 0.8 } }),
@@ -834,12 +834,12 @@ export const CORPORATION_FOCUS_TREES = {
                 { now: { aiRisk: 1 }, incomeBonus: 0.08 }),
             answer('research_in_the_open', 'lens', 'Research in the Open',
                 'Publish how to look inside a model and what you find there, for every laboratory to use. Rivals benefit. So does everyone else.', 15,
-                { now: { aiRisk: -2, researchSeasons: 1 }, costFactors: { open_source_release: 0.5 }, effectFactors: { open_source_release: 1.3 } }),
+                { now: { researchSeasons: 1 }, lastingFactors: { riskCarried: 0.9 }, costFactors: { open_source_release: 0.5 }, effectFactors: { open_source_release: 1.3 } }),
         ],
         [
             direction('frontier', 'The Careful Frontier', 'Research above revenue. Whoever builds general intelligence first decides how carefully it is done.', 'frontier_lab', ['hold_the_commitments', 'keep_pace', 'capacity_of_our_own', 'research_in_the_open']),
             direction('platform', 'The Model Businesses Run On', 'Share first, profit later. Be the system every company trusts with its own work.', 'platform_monopoly', ['agents_at_work', 'on_every_cloud', 'keep_pace']),
             direction('shadow', 'The Adviser Governments Call', 'When the rules for the machine are written, be the laboratory whose evidence is believed.', 'shadow_government', ['hold_the_commitments', 'research_in_the_open', 'on_every_cloud']),
         ],
-        goal('dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', 'scales')),
+        goal('dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', 'scales')),
 };

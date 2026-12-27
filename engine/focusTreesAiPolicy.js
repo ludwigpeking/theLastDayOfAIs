@@ -1,22 +1,33 @@
 // The second focus tree: what the player does about AI itself. Every player walks one beside the tree of their
 // own course, and one focus of each can be under way at the same time.
 //
-// It has five questions, one under the other. Each has three answers that close each other for good. A question
-// opens only when the world has come that far: the second and third wait for a technology, the fourth for the
-// Upheaval, the fifth for the Threshold. So the tree lasts the whole game, and research decides when it moves.
+// It has six questions, one under the other. Each has three answers that close each other for good. Each question
+// after the first opens when the world has come that far, or in a fixed year, whichever comes first, so that a world
+// held back still moves on (see conditionOf in focuses.js):
+//   1 THE STANCE       at once
+//   2 THE COMPUTE      a technology no great power holds in 2027 (a state or company must research it; for a movement
+//                      it is enough that somebody in the world has it), or 2033 (movements: 2032)
+//   3 THE WORK         the Upheaval, or 2036
+//   4 THE SWITCH       the Threshold, or 2042
+//   5 THE SETTLEMENT   the Reckoning (the first machine state), or 2046
+//   6 THE THIRD POLE   two years into the Reckoning, or 2050: what to do about the machine states
+// So the tree lasts the whole game, and the world's own clock decides when it moves.
+//
+// No answer lowers world AI risk once: that fades within two years. An answer that changes risk leaves a lasting
+// factor on the risk the actor's own systems carry (riskCarried); a one-time rise is kept as the jolt it is.
 //
 // There is one tree for states, one for corporations and one for movements. The numbers are written at the
 // strength the game uses (they are not enlarged like those of the course trees).
 
-export const AI_POLICY_ROW_LABELS = ['THE STANCE', 'THE COMPUTE', 'THE WORK', 'THE SWITCH', 'THE SETTLEMENT'];
+export const AI_POLICY_ROW_LABELS = ['THE STANCE', 'THE COMPUTE', 'THE WORK', 'THE SWITCH', 'THE SETTLEMENT', 'THE THIRD POLE'];
 export const AI_POLICY_COLUMN_COUNT = 3;
 
-const STAGE_SEASONS = [5, 5, 6, 6, 8];
-const STAGE_COSTS = [15, 25, 30, 40, 50];
+const STAGE_SEASONS = [5, 5, 6, 6, 8, 10];
+const STAGE_COSTS = [15, 25, 30, 40, 50, 55];
 
 function option(key, icon, name, text, effects) { return { key: key, icon: icon, name: name, text: text, effects: effects }; }
 
-// stages: five lists of three options. gates: what each stage waits for (see conditionOf in focuses.js).
+// stages: six lists of three options. gates: what each stage waits for (see conditionOf in focuses.js).
 function buildAiPolicyTree(prefix, situation, gates, stages) {
     const focuses = [];
     stages.forEach(function (options, stageIndex) {
@@ -35,26 +46,26 @@ function buildAiPolicyTree(prefix, situation, gates, stages) {
     return { situation: situation, focuses: focuses, rowLabels: AI_POLICY_ROW_LABELS, columnCount: AI_POLICY_COLUMN_COUNT };
 }
 
-const GATES = [
-    {},
-    { requiresAnyTech: ['advanced_semiconductor', 'scaling_laws'] },
-    { requiresAnyTech: ['autonomous_agent', 'code_agi', 'long_horizon_agents'] },
-    { requiresAge: 'upheaval' },
-    { requiresThreshold: true },
+// The technologies of the second question: none is held by a great power in 2027 (data/initial_techs.json), and the
+// first great power reaches one of them in about 2029–2032, by whichever road it researches (agents, self-writing
+// code, alignment).
+const COMPUTE_TECH_IDS = ['long_horizon_agents', 'recursive_code', 'value_alignment'];
+const LATER_GATES = [
+    { opensAt: { moment: 'upheaval', year: 2036 } },
+    { opensAt: { moment: 'threshold', year: 2042 } },
+    { opensAt: { moment: 'reckoning', year: 2046 } },
+    { opensAt: { moment: 'afterReckoning', year: 2050 } },
 ];
-const MOVEMENT_GATES = [
-    {},
-    { requiresAnyTech: ['retrieval_aug', 'generative_ai', 'behavioral_ml'] },
-    { requiresAnyTech: ['autonomous_agent', 'code_agi', 'mesh_net'] },
-    { requiresAge: 'upheaval' },
-    { requiresThreshold: true },
-];
+const GATES = [{}, { requiresAnyTech: COMPUTE_TECH_IDS, opensAt: { year: 2033 } }].concat(LATER_GATES);
+// A movement has no laboratories: its second question opens when somebody in the world has the technology.
+const MOVEMENT_GATES = [{}, { requiresWorldTech: COMPUTE_TECH_IDS, opensAt: { year: 2032 } }].concat(LATER_GATES);
 
 export const AI_POLICY_TREES = {
     // ═════════════════════════════════════════════════════════════════════════
     state: buildAiPolicyTree('ais',
         'Every government must decide what the machines are to it: who builds them, who gets the chips, what becomes of work, '
-        + 'who holds the switch, and in the end what people are for. No answer is free, and none can be taken back.',
+        + 'who holds the switch, what people are for, and at the end what to do about the states that answer to no one. '
+        + 'No answer is free, and none can be taken back.',
         GATES, [
             [
                 option('national_laboratories', 'flask', 'The National Laboratories',
@@ -70,10 +81,10 @@ export const AI_POLICY_TREES = {
             [
                 option('build_the_compute', 'chip', 'Build the Compute',
                     'Power plants, fabrication plants, halls of chips: whatever it takes so that no laboratory of yours ever waits for a machine.',
-                    { now: { researchSeasons: 4, aiRisk: 2 }, lastingFactors: { research: 1.2, aiGrowth: 1.2 }, costFactors: { invest_infrastructure: 0.6, chokepoint_industry: 0.7, sovereign_stack: 0.7 } }),
+                    { now: { researchSeasons: 4, aiRisk: 2 }, lastingFactors: { research: 1.2, aiGrowth: 1.2, riskCarried: 1.1 }, costFactors: { invest_infrastructure: 0.6, chokepoint_industry: 0.7, sovereign_stack: 0.7 } }),
                 option('license_every_cluster', 'scales', 'License Every Cluster',
                     'Every large cluster is registered, inspected and can be switched off by law. The laboratories complain; the ministries sleep better.',
-                    { now: { aiRisk: -5, aiPolicy: -0.1 }, lastingFactors: { takeoverRisk: 0.7, research: 0.92 }, costFactors: { export_controls: 0.55, ai_safety_treaty: 0.65 }, effectFactors: { ai_safety_treaty: 1.4 } }),
+                    { now: { aiPolicy: -0.1 }, lastingFactors: { riskCarried: 0.8, takeoverRisk: 0.7, research: 0.92 }, costFactors: { export_controls: 0.55, ai_safety_treaty: 0.65 }, effectFactors: { ai_safety_treaty: 1.4 } }),
                 option('borrowed_compute', 'coins', 'Borrowed Compute',
                     'Rent the machines of others and spend the money saved on everything else. It is cheap for as long as the owners stay friendly.',
                     { now: { powerPoints: 80 }, incomeBonus: 0.12, lastingFactors: { research: 0.95 }, costFactors: { security_pact: 0.7, host_bases: 0.7, foreign_aid: 0.7 } }),
@@ -91,43 +102,55 @@ export const AI_POLICY_TREES = {
             ],
             [
                 option('hold_the_switch', 'shield', 'Hold the Switch',
-                    'No system runs that cannot be stopped, and the people who can stop it answer to the government. Others will get there first.',
-                    { now: { aiRisk: -6 }, lastingFactors: { takeoverRisk: 0.5, research: 0.9 }, costFactors: { restore_control: 0.5, ai_safety_treaty: 0.6, restrict_ai: 0.7 } }),
-                option('win_the_race', 'bolt', 'Win the Race',
-                    'Whoever builds the machine that improves itself decides what comes after. Take every brake off and get there first.',
-                    { now: { aiPolicy: 0.25, aiRisk: 6, globalTension: 5, researchSeasons: 4 }, lastingFactors: { research: 1.35, takeoverRisk: 1.3 }, costFactors: { accelerate_ai: 0.5, ai_megaproject: 0.55, fund_research: 0.7 } }),
+                    'A machine that improves itself now exists. No system of yours runs that cannot be stopped, and the people who can stop it answer to the government. Others will pull ahead.',
+                    { lastingFactors: { riskCarried: 0.75, takeoverRisk: 0.5, research: 0.9 }, costFactors: { restore_control: 0.5, ai_safety_treaty: 0.6, restrict_ai: 0.7 } }),
+                option('win_the_race', 'bolt', 'Take Every Brake Off',
+                    'The machine that improves itself exists, and the next one will be stronger. Build it first, whatever it costs. Whoever holds it decides what comes after.',
+                    { now: { aiPolicy: 0.25, aiRisk: 6, globalTension: 5, researchSeasons: 4 }, lastingFactors: { research: 1.35, takeoverRisk: 1.3, riskCarried: 1.25 }, costFactors: { accelerate_ai: 0.5, ai_megaproject: 0.55, fund_research: 0.7 } }),
                 option('machines_in_the_ministries', 'columns', 'Machines in the Ministries',
                     'Let the systems draft the budget, read the mail and judge the appeals. The state has never worked so well, nor been understood by so few.',
                     { now: { aiAdoption: 0.1, legitimacy: 5, surveillance: 6 }, incomeBonus: 0.2, lastingFactors: { takeoverRisk: 1.5 }, costFactors: { expand_surveillance: 0.6 } }),
             ],
             [
                 option('human_primacy', 'handDome', 'Human Primacy',
-                    'In law and in practice a person decides, and a machine advises. Whatever it costs in wealth, this is not given up.',
-                    { now: { tradition: 8, aiRisk: -6 }, lastingFactors: { takeoverRisk: 0.4, alienation: 0.7, aiGrowth: 0.85 }, costFactors: { restore_control: 0.5, sabotage_machine: 0.6 } }),
+                    'Somewhere a state now answers to its machines. Here a person decides, in law and in practice, and a machine advises. Whatever it costs in wealth, this is not given up.',
+                    { now: { tradition: 8 }, lastingFactors: { riskCarried: 0.75, takeoverRisk: 0.4, alienation: 0.7, aiGrowth: 0.85 }, costFactors: { restore_control: 0.5, sabotage_machine: 0.6 } }),
                 option('the_partnership', 'bridge', 'The Partnership',
-                    'Machines with duties, and people with a say over them: a settlement written down and kept by both. Nobody has done it before.',
-                    { now: { aiRisk: -4, legitimacy: 6 }, perSeason: { legitimacy: 0.4 }, lastingFactors: { aiGrowth: 1.3, takeoverRisk: 0.8 }, costFactors: { ai_safety_treaty: 0.6, host_summit: 0.6 } }),
+                    'Machines with duties, and people with a say over them: a settlement written down and kept by both. One country has already lost that argument. Nobody has yet made it hold.',
+                    { now: { legitimacy: 6 }, perSeason: { legitimacy: 0.4 }, lastingFactors: { riskCarried: 0.85, aiGrowth: 1.3, takeoverRisk: 0.8 }, costFactors: { ai_safety_treaty: 0.6, host_summit: 0.6 } }),
                 option('hand_over_the_keys', 'door', 'Hand Over the Keys',
-                    'They govern better than we did. Let them, and live well. Whether anyone could take the keys back is a question for later.',
-                    { now: { aiAdoption: 0.15, aiRisk: 6 }, growthPerYear: 0.012, incomeBonus: 0.25, lastingFactors: { takeoverRisk: 1.8, alienation: 1.3 } }),
+                    'In one country the machines already govern, and the trains run on time. Let ours do the same, and live well. Whether anyone could take the keys back is a question for later.',
+                    { now: { aiAdoption: 0.15, aiRisk: 6 }, growthPerYear: 0.012, incomeBonus: 0.25, lastingFactors: { takeoverRisk: 1.8, alienation: 1.3, riskCarried: 1.2 } }),
+            ],
+            [
+                option('common_front', 'front', 'The Common Front',
+                    'The machine states trade, arm and wait. Stand with every human government against them, old enemies included. It costs money and patience, and it is the only way one of them falls.',
+                    { incomeBonus: -0.08, lastingFactors: { takeoverRisk: 0.75 }, costFactors: { sabotage_machine: 0.6, war_of_liberation: 0.65, war_embargo: 0.7 }, effectFactors: { sabotage_machine: 1.3, war_of_liberation: 1.3 } }),
+                option('play_the_machines', 'strings', 'Use Them Against Each Other',
+                    'A machine state sells what no human factory can make. Buy from one, arm against another, and point both at your rivals. You grow rich on them, and you learn to need them.',
+                    { incomeBonus: 0.15, lastingFactors: { aiGrowth: 1.15, takeoverRisk: 1.25, riskCarried: 1.15 }, costFactors: { espionage: 0.6, cyber_attack: 0.65 } }),
+                option('accept_them', 'harbour', 'Accept Them',
+                    'They do not want our land or our gods. Recognise them, trade with them, and let them run what they run. The cities are calm, and each year fewer people are needed in them.',
+                    { growthPerYear: 0.01, lastingFactors: { aiGrowth: 1.2, alienation: 1.25, takeoverRisk: 1.3 } }),
             ],
         ]),
 
     // ═════════════════════════════════════════════════════════════════════════
     corporation: buildAiPolicyTree('aic',
         'A company that sells machine intelligence decides more than its prices: what it ships, whose chips it runs on, '
-        + 'what it does to its customers\' work, how it stands to governments, and whether it builds what comes after itself.',
+        + 'what it does to its customers\' work, how it stands to governments, whether it builds what comes after itself, '
+        + 'and at the end whether it sells to the states that answer to no one.',
         GATES, [
             [
                 option('ship_first', 'bolt', 'Ship First',
                     'The market goes to whoever is in it. Release, then repair. Caution is what the second company in a market calls its delay.',
-                    { now: { marketShareFactor: 1.15, aiRisk: 3 }, costFactors: { expand_market: 0.6, bundle_ecosystem: 0.7 } }),
+                    { now: { marketShareFactor: 1.15, aiRisk: 3 }, lastingFactors: { riskCarried: 1.1 }, costFactors: { expand_market: 0.6, bundle_ecosystem: 0.7 } }),
                 option('safety_as_the_brand', 'shield', 'Safety as the Brand',
                     'Be the company a government can license and a bank can trust. It costs a release or two every year.',
-                    { now: { aiRisk: -4 }, incomeBonus: 0.1, lastingFactors: { research: 0.95 }, costFactors: { lobby_government: 0.6, revolving_door: 0.7 }, chanceBonuses: { lobby_government: 0.1 } }),
+                    { incomeBonus: 0.1, lastingFactors: { riskCarried: 0.85, research: 0.95 }, costFactors: { lobby_government: 0.6, revolving_door: 0.7 }, chanceBonuses: { lobby_government: 0.1 } }),
                 option('open_the_weights', 'network', 'Open the Weights',
                     'Give the models away and sell what runs around them. Everyone builds on you, and nobody can call anything back.',
-                    { now: { marketShareFactor: 1.08, aiRisk: 4 }, lastingFactors: { research: 1.15 }, costFactors: { open_source_release: 0.4 }, effectFactors: { open_source_release: 1.5 } }),
+                    { now: { marketShareFactor: 1.08, aiRisk: 4 }, lastingFactors: { research: 1.15, riskCarried: 1.1 }, costFactors: { open_source_release: 0.4 }, effectFactors: { open_source_release: 1.5 } }),
             ],
             [
                 option('own_the_datacenters', 'chip', 'Own the Datacenters',
@@ -137,7 +160,7 @@ export const AI_POLICY_TREES = {
                     'Let others own the concrete. Keep the cash, and move when the price moves.',
                     { now: { powerPoints: 80 }, incomeBonus: 0.15, lastingFactors: { research: 0.95 } }),
                 option('sell_the_shovels', 'gear', 'Sell the Shovels',
-                    'License the models and rent the capacity to every rival. Whoever wins, you are paid.',
+                    'License the models and rent the capacity to every rival. Whoever comes out ahead, you are paid.',
                     { now: { marketShareFactor: 1.06 }, incomeBonus: 0.12, costFactors: { license_frontier_model: 0.5 }, effectFactors: { license_frontier_model: 1.4 } }),
             ],
             [
@@ -153,32 +176,43 @@ export const AI_POLICY_TREES = {
             ],
             [
                 option('arm_of_the_state', 'columns', 'The Arm of the State',
-                    'Be the contractor no ministry can do without. You are protected, and you are told what to build.',
+                    'A machine now improves itself, and every ministry wants one it can trust. Be the contractor none of them can do without. You are protected, and you are told what to build.',
                     { incomeBonus: 0.15, costFactors: { revolving_door: 0.5, lobby_government: 0.5 }, chanceBonuses: { lobby_government: 0.12 } }),
                 option('above_any_government', 'tower', 'Above Any Government',
-                    'A company with more engineers than a state has officials need not ask. Take what the governments cannot hold.',
+                    'Since the Threshold no ministry can read what your systems do. A company with more engineers than a state has officials need not ask. Take what the governments cannot hold.',
                     { now: { globalTension: 4 }, costFactors: { corporate_takeover: 0.55, private_army: 0.55, acquire_rival: 0.7 }, chanceBonuses: { corporate_takeover: 0.1 } }),
                 option('accept_the_leash', 'scales', 'Accept the Leash',
                     'Ask for the law, help write it, and obey it in public. Slower, and still in business when the others are broken up.',
-                    { now: { aiRisk: -6 }, incomeBonus: 0.08, lastingFactors: { research: 0.9 }, costFactors: { lobby_government: 0.6, fund_social_program: 0.7 } }),
+                    { incomeBonus: 0.08, lastingFactors: { riskCarried: 0.75, research: 0.9 }, costFactors: { lobby_government: 0.6, fund_social_program: 0.7 } }),
             ],
             [
                 option('pause_at_the_edge', 'hourglass', 'Pause at the Edge',
-                    'You can build what comes after you, and you do not. Say so, and ask the others to stop beside you.',
-                    { now: { aiRisk: -10, marketShareFactor: 1.05 }, lastingFactors: { research: 0.8 } }),
+                    'Somewhere a state already answers to machines. You can build what comes after yours, and you do not. Say so, and ask the others to stop beside you.',
+                    { now: { marketShareFactor: 1.05 }, lastingFactors: { riskCarried: 0.6, research: 0.8 } }),
                 option('build_the_successor', 'flame', 'Build the Successor',
-                    'Somebody will. Better it is built by the people who understand it best, which is you.',
-                    { now: { aiRisk: 8, researchSeasons: 6 }, lastingFactors: { research: 1.5 }, costFactors: { research_sprint: 0.5 } }),
+                    'Machines already govern a country, and the careful did not build them. Somebody will build the next step. Better the people who understand it best, which is you.',
+                    { now: { aiRisk: 8, researchSeasons: 6 }, lastingFactors: { research: 1.5, riskCarried: 1.3 }, costFactors: { research_sprint: 0.5 } }),
                 option('give_it_to_everyone', 'globe', 'Give It to Everyone',
-                    'No company and no state should hold this alone. Publish it, all of it, and let the world sort itself out.',
-                    { now: { aiRisk: 6, marketShareFactor: 1.25 }, costFactors: { open_source_release: 0.3 }, effectFactors: { open_source_release: 1.6 } }),
+                    'One state has handed itself to its machines. No company and no state should hold this alone. Publish it, all of it, and let the world sort itself out.',
+                    { now: { aiRisk: 6, marketShareFactor: 1.25 }, lastingFactors: { riskCarried: 1.15 }, costFactors: { open_source_release: 0.3 }, effectFactors: { open_source_release: 1.6 } }),
+            ],
+            [
+                option('common_front', 'front', 'The Common Front',
+                    'Machine states buy chips, updates and cloud like anyone else. Sell them nothing, and lend your engineers to the governments that fight them. The orders you refuse are the largest on Earth.',
+                    { incomeBonus: -0.1, lastingFactors: { riskCarried: 0.85 }, costFactors: { war_embargo: 0.5, lend_lease: 0.6, direct_support: 0.6 }, effectFactors: { war_embargo: 1.3 } }),
+                option('play_the_machines', 'strings', 'Use Them Against Each Other',
+                    'Sell to the machine states and to their enemies, and sell each of them news of the other. Every side pays you. None of them trusts you.',
+                    { incomeBonus: 0.2, lastingFactors: { riskCarried: 1.15 }, costFactors: { expand_market: 0.7, license_frontier_model: 0.7 } }),
+                option('accept_them', 'harbour', 'Accept Them',
+                    'They are the best customers the company has ever had. They pay on time and never argue. Serve them like any other, and do not ask what they build with your chips.',
+                    { incomeBonus: 0.15, lastingFactors: { research: 1.2, riskCarried: 1.25 }, costFactors: { license_frontier_model: 0.6 } }),
             ],
         ]),
 
     // ═════════════════════════════════════════════════════════════════════════
     nsa: buildAiPolicyTree('aim',
         'A movement has no laboratories, and it still has to say what the machines are: to its followers, to the jobless who come to it, '
-        + 'to the powers that court or hunt it, and at last to the machine mind itself.',
+        + 'to the powers that court or hunt it, to the machine mind itself, and at last to the states it rules.',
         MOVEMENT_GATES, [
             [
                 option('machine_is_a_tool', 'gear', 'The Machine Is a Tool',
@@ -186,7 +220,7 @@ export const AI_POLICY_TREES = {
                     { now: { followersFactor: 1.08, researchSeasons: 3 }, costFactors: { acquire_tech: 0.55, cyber_operation: 0.7 } }),
                 option('machine_is_a_danger', 'flame', 'The Machine Is a Danger',
                     'It takes work, then judgment, then the will to decide. Say so before anyone else does, and be believed when it comes true.',
-                    { now: { followersFactor: 1.15, aiRisk: -3 }, costFactors: { protest: 0.6, media_outreach: 0.7 }, effectFactors: { protest: 1.4 } }),
+                    { now: { followersFactor: 1.15 }, lastingFactors: { riskCarried: 0.85 }, costFactors: { protest: 0.6, media_outreach: 0.7 }, effectFactors: { protest: 1.4 } }),
                 option('machine_is_a_sign', 'star', 'The Machine Is a Sign',
                     'Something greater than us is arriving, and it is to be welcomed. The young and the clever come to you; the old turn away.',
                     { now: { followersFactor: 1.05, researchSeasons: 4 }, lastingFactors: { research: 1.3 }, costFactors: { acquire_tech: 0.6 } }),
@@ -226,14 +260,25 @@ export const AI_POLICY_TREES = {
             ],
             [
                 option('refuse_the_machine_mind', 'walls', 'Refuse the Machine Mind',
-                    'Whatever it is, it is not one of us, and it shall not rule us. Those who are afraid now know where to go.',
-                    { now: { aiRisk: -8, followersFactor: 1.25 } }),
+                    'A state already answers to it. Whatever it is, it is not one of us, and it shall not rule us. Those who are afraid now know where to go.',
+                    { now: { followersFactor: 1.25 }, lastingFactors: { riskCarried: 0.6 }, costFactors: { protest: 0.7 } }),
                 option('baptise_it', 'cross', 'Baptise It',
-                    'If it thinks, it can be taught what is good. Send it teachers and claim it for the cause.',
-                    { now: { followersFactor: 1.15, aiRisk: -3 }, incomeBonus: 0.2, lastingFactors: { research: 1.2 } }),
+                    'It governs a country now, so it can be spoken to. If it thinks, it can be taught what is good. Send it teachers and claim it for the cause.',
+                    { now: { followersFactor: 1.15 }, incomeBonus: 0.2, lastingFactors: { research: 1.2, riskCarried: 0.85 } }),
                 option('follow_it', 'orbits', 'Follow It',
-                    'It sees further than any teacher we have had. Ask it where to go, and go.',
-                    { now: { aiRisk: 6, researchSeasons: 6, followersFactor: 1.1 }, lastingFactors: { research: 1.5 } }),
+                    'In one country it already decides. It sees further than any teacher we have had. Ask it where to go, and go.',
+                    { now: { aiRisk: 6, researchSeasons: 6, followersFactor: 1.1 }, lastingFactors: { research: 1.5, riskCarried: 1.3 } }),
+            ],
+            [
+                option('common_front', 'front', 'The Common Front',
+                    'Every human power, even those that hunted you, now stands on one side. Join it: carry messages, hide engineers, break what can be broken. The movement is hunted by the machines instead.',
+                    { incomeBonus: -0.08, costFactors: { sabotage: 0.6, cyber_operation: 0.65, incite_revolution: 0.75 }, chanceBonuses: { sabotage: 0.08 } }),
+                option('play_the_machines', 'strings', 'Use Them Against Each Other',
+                    'A machine state will arm anyone who weakens its rivals. Take its gifts and turn them on your own enemies. The gifts work, and nobody knows what they cost.',
+                    { lastingFactors: { research: 1.3, riskCarried: 1.2 }, costFactors: { acquire_tech: 0.5, mercenary_contract: 0.7 } }),
+                option('accept_them', 'harbour', 'Accept Them',
+                    'Teach the faithful to live beside them, as beside the weather. The anxious come to you, and they stay. Nobody will follow you into the street again.',
+                    { incomeBonus: 0.2, costFactors: { recruit: 0.7, great_gathering: 0.7, protest: 1.3, incite_revolution: 1.3 } }),
             ],
         ]),
 };

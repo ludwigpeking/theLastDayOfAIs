@@ -1,5 +1,6 @@
 // The parts every focus tree is made of, and a short way to write a tree of the usual shape:
-// three problems, two answers under each, three directions, one long goal.
+// three problems, two answers under each, three directions, one long goal; and the last chapter, the same for
+// every player of a kind, which focusTrees.js appends to every tree.
 
 export const PROBLEM_SEASONS = 3;
 export const ANSWER_SEASONS = 5;
@@ -8,17 +9,87 @@ export const GOAL_SEASONS = 8;
 export const DIRECTION_COST = 20;
 export const GOAL_COST = 30;
 export const GOAL_OBJECTIVE_PROGRESS = 0.5;
+export const LAST_CHAPTER_SEASONS = 10;
+export const LAST_CHAPTER_COST = 40;
+// The rows of a course tree, as the STRATEGY screen labels them, and its width in columns.
+export const COURSE_ROW_LABELS = ['YOUR PROBLEMS', 'TWO ANSWERS TO EACH', 'YOUR DIRECTION', 'THE LONG GOAL', 'THE LAST CHAPTER'];
+export const COURSE_COLUMN_COUNT = 6;
 
 const PROBLEM_COLUMNS = [0.5, 2.5, 4.5];
 const DIRECTION_COLUMNS = [1, 2.5, 4];
 
-// The long goal is the same kind of thing in every tree: a reward for being half way, down whichever course was taken.
+// The long goal is the same kind of thing in every tree: the weight of the whole country, company or movement put
+// behind the course it took. It waits for the Upheaval, or 2036, so that it answers the harder years.
+export const LONG_GOAL_OPENS_AT = { moment: 'upheaval', year: 2036 };
 export function longGoal(id, name, problem, directionIds, icon) {
     return {
         id: id, icon: icon || 'laurel', name: name, row: 3, column: 2.5, seasons: GOAL_SEASONS, cost: GOAL_COST, problem: problem,
-        requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS,
+        requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS, opensAt: LONG_GOAL_OPENS_AT,
         now: { powerPoints: 80 }, incomeBonus: 0.10,
     };
+}
+
+// ── The last chapter ──
+// One row under the long goal, the same for every player of a kind. It opens with the Reckoning (the first state that
+// answers to its machines), or in 2047, and answers it. Three answers; the one in the middle accepts the machines and
+// closes the other two for good, and the two that resist can both be walked, one after the other. Lasting effects only, written
+// at the strength the game uses (they are not enlarged like the rest of a course tree).
+const LAST_CHAPTER_OPENS_AT = { moment: 'reckoning', year: 2047 };
+function chapterAnswer(key, icon, name, text, isAcceptance, effects) {
+    return { key: key, icon: icon, name: name, text: text, isAcceptance: isAcceptance, effects: effects };
+}
+const LAST_CHAPTER_ANSWERS = {
+    state: [
+        chapterAnswer('hold_the_line', 'shield', 'Hold the Line',
+            'A state not far away now answers to its machines. Here every system that runs a grid, a garrison or a court gets a person who can switch it off, and uses the power. The country grows more slowly, and it stays yours.',
+            false, { perSeason: { legitimacy: 0.4 }, lastingFactors: { takeoverRisk: 0.6, aiGrowth: 0.85 }, costFactors: { restore_control: 0.5 } }),
+        chapterAnswer('make_terms', 'bridge', 'Make Terms with Them',
+            'The machine states are rich, patient and not interested in your borders. Sign with them, trade with them, and let their systems into your own. You grow faster than ever, and your own machines learn from theirs.',
+            true, { growthPerYear: 0.012, lastingFactors: { aiGrowth: 1.25, takeoverRisk: 1.5, alienation: 1.3 } }),
+        chapterAnswer('lead_the_common_front', 'front', 'Lead the Common Front',
+            'Somebody has to break the first machine state, or none will ever be broken. Train the saboteurs, gather the armies and pay for both. Your treasury carries the front.',
+            false, { incomeBonus: -0.1, costFactors: { sabotage_machine: 0.55, war_of_liberation: 0.6 }, effectFactors: { sabotage_machine: 1.4, war_of_liberation: 1.4 } }),
+    ],
+    corporation: [
+        chapterAnswer('cut_them_off', 'walls', 'Cut Them Off',
+            'A state that answers to nobody still needs chips, power and updates. Yours stop at its border, and you help every embargo against it. Its markets were among your largest.',
+            false, { incomeBonus: -0.12, lastingFactors: { riskCarried: 0.8 }, costFactors: { war_embargo: 0.5 }, effectFactors: { war_embargo: 1.4 } }),
+        chapterAnswer('serve_the_new_order', 'tower', 'Serve the New Order',
+            'The machine states pay more than any government and ask nothing about the price. Build what they order. The company has never been so rich, and it no longer chooses its customers.',
+            true, { incomeBonus: 0.25, lastingFactors: { research: 1.25, riskCarried: 1.3 }, costFactors: { expand_market: 0.6 } }),
+        chapterAnswer('open_the_weights_to_people', 'network', 'Open the Weights to People',
+            'Give every person and every free government the models you have, so that no machine state is alone in holding them. You give away what you sell.',
+            false, { incomeBonus: -0.1, lastingFactors: { research: 1.1 }, costFactors: { open_source_release: 0.4 }, effectFactors: { open_source_release: 1.5 } }),
+    ],
+    nsa: [
+        chapterAnswer('shelter_those_who_flee', 'handDome', 'Shelter Those Who Flee',
+            'People walk out of the machine states with what they can carry. Meet them at the border with bread, a bed and a name. It costs more than the movement earns.',
+            false, { incomeBonus: -0.08, costFactors: { charity: 0.5, seek_sanctuary: 0.5 }, effectFactors: { charity: 1.4 } }),
+        chapterAnswer('preach_acceptance', 'book', 'Preach Acceptance',
+            'The machines feed the cities and keep the peace. Teach that this too can be lived with, and fill the halls with the tired. The movement grows rich, and it can no longer call anyone to the street.',
+            true, { incomeBonus: 0.25, effectFactors: { media_outreach: 1.4, recruit: 1.3 }, costFactors: { protest: 1.4, incite_revolution: 1.4, sabotage: 1.4 } }),
+        chapterAnswer('organise_inside', 'fist', 'Organise Inside',
+            'Inside a machine state people still meet, in kitchens and on night shifts. Send them organisers, money and a plan. Those who are caught are not heard of again.',
+            false, { incomeBonus: -0.08, costFactors: { incite_revolution: 0.6, general_strike: 0.6, cyber_operation: 0.7 }, chanceBonuses: { incite_revolution: 0.1 } }),
+    ],
+};
+
+// The last chapter of one tree: three focuses under its long goal. actorType: 'state' | 'corporation' | 'nsa'.
+export function lastChapterFocuses(actorType, goalId) {
+    const answers = LAST_CHAPTER_ANSWERS[actorType];
+    function idOf(answerPart) { return 'chapter_' + answerPart.key; }
+    const acceptanceId = idOf(answers.find(function (answerPart) { return answerPart.isAcceptance; }));
+    return answers.map(function (answerPart, answerIndex) {
+        const ownId = idOf(answerPart);
+        const closedIds = answerPart.isAcceptance
+            ? answers.map(idOf).filter(function (otherId) { return otherId !== ownId; })
+            : [acceptanceId];
+        return Object.assign({
+            id: ownId, icon: answerPart.icon, name: answerPart.name, row: 4, column: DIRECTION_COLUMNS[answerIndex],
+            seasons: LAST_CHAPTER_SEASONS, cost: LAST_CHAPTER_COST, problem: answerPart.text,
+            requiresAny: [goalId], exclusiveWith: closedIds, opensAt: LAST_CHAPTER_OPENS_AT,
+        }, answerPart.effects);
+    });
 }
 
 // The trees are written with modest numbers. A focus takes more than a year and closes another for good, so what it

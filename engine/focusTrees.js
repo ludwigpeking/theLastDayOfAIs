@@ -1,20 +1,28 @@
 // The focus trees: one per player who has one. Each is written for that country, company or movement as it
 // stands in 2027, and for what may reasonably lie ahead of it. They are a reading of the world, not a forecast.
 //
-// A tree has four rows:
+// A tree has five rows:
 //   0  the problems the player starts with
 //   1  two answers to each problem, which close each other
 //   2  the direction: three courses that close each other, each adopting a doctrine
-//   3  the long goal, open once a direction is taken
+//   3  the long goal, open once a direction is taken and the Upheaval has come (or 2036)
+//   4  the last chapter: the same three answers for every player of a kind, open with the Reckoning (or 2047);
+//      appended at the end of this file (see lastChapterFocuses in focusTreeParts.js)
+// A tree also carries rowLabels and columnCount for the STRATEGY screen.
 //
 // A focus: { id, name, row, column, seasons, cost, problem, requires, requiresAny, exclusiveWith, objectiveProgress,
-//            now, perSeason, growthPerYear, militaryGrowthPerYear, incomeBonus, costFactors, effectFactors,
-//            chanceBonuses, unlocks, doctrine }
+//            opensAt, now, perSeason, growthPerYear, militaryGrowthPerYear, incomeBonus, costFactors, effectFactors,
+//            chanceBonuses, unlocks, doctrine, lastingFactors }
+// opensAt: { moment: 'upheaval' | 'threshold' | 'reckoning' | 'afterReckoning', year }: the focus opens at the moment
+// or in that year, whichever comes first (conditionOf in focuses.js).
 // problem: the situation the focus answers, in the player's own terms. The effects are written modestly here and
 // enlarged once, at the end of this file (see strengthened in focusTreeParts.js); the player is shown, and
 // focuses.js applies, the enlarged numbers.
 
-import { PROBLEM_SEASONS, ANSWER_SEASONS, DIRECTION_SEASONS, DIRECTION_COST, longGoal as buildLongGoal, strengthened } from './focusTreeParts.js';
+import {
+    PROBLEM_SEASONS, ANSWER_SEASONS, DIRECTION_SEASONS, DIRECTION_COST, longGoal as buildLongGoal, strengthened,
+    lastChapterFocuses, COURSE_ROW_LABELS, COURSE_COLUMN_COUNT,
+} from './focusTreeParts.js';
 import { STATE_FOCUS_TREES } from './focusTreesStates.js';
 import { CORPORATION_FOCUS_TREES } from './focusTreesCorporations.js';
 import { MOVEMENT_FOCUS_TREES } from './focusTreesMovements.js';
@@ -57,7 +65,7 @@ export const FOCUS_TREES = {
             { id: 'usa_open_science', icon: 'flask', name: 'The Open Science Compact', row: 1, column: 3, seasons: ANSWER_SEASONS, cost: 15,
                 problem: 'Keep the lead by being the place the work is done, and bind every laboratory, yours and theirs, to the same safety rules. You give up the weapon of denial.',
                 requires: ['usa_compute_lead'], exclusiveWith: ['usa_chip_fortress'],
-                now: { aiRisk: -2, globalTension: -3 }, costFactors: { ai_safety_treaty: 0.7, fund_research: 0.8 }, effectFactors: { ai_safety_treaty: 1.25 } },
+                now: { globalTension: -3 }, lastingFactors: { riskCarried: 0.9 }, costFactors: { ai_safety_treaty: 0.7, fund_research: 0.8 }, effectFactors: { ai_safety_treaty: 1.25 } },
 
             { id: 'usa_hold_europe', icon: 'shield', name: 'Hold the Line in Europe', row: 1, column: 4, seasons: ANSWER_SEASONS, cost: 15,
                 problem: 'A Russia that wins in Ukraine tells every autocrat that borders can be moved. Stay until Kyiv can stand, whatever it costs at home.',
@@ -81,7 +89,7 @@ export const FOCUS_TREES = {
                 requiresAny: ['usa_new_deal', 'usa_open_science', 'usa_unleash_builders'], exclusiveWith: ['usa_arsenal', 'usa_beacon'],
                 doctrine: 'aligned_abundance', incomeBonus: 0.05 },
 
-            longGoal('usa_free_world', 'The Free World Holds', 'The cause is half won. Put the weight of the republic behind finishing it.', ['usa_arsenal', 'usa_beacon', 'usa_abundance']),
+            longGoal('usa_free_world', 'The Free World Holds', 'The hard years have come, and the course is set. Put the weight of the republic behind it: money at once, and more every season, for good.', ['usa_arsenal', 'usa_beacon', 'usa_abundance']),
         ],
     },
 
@@ -501,7 +509,7 @@ export const FOCUS_TREES = {
                 requiresAny: ['oai_friends_in_capitals', 'oai_consumer_giant', 'oai_rent_from_everyone'], exclusiveWith: ['oai_frontier_lab', 'oai_platform'],
                 doctrine: 'shadow_government', incomeBonus: 0.05 },
 
-            longGoal('oai_dominion', 'Dominion', 'Half the world\'s machine economy answers to you. Take the rest.', ['oai_frontier_lab', 'oai_platform', 'oai_shadow_government']),
+            longGoal('oai_dominion', 'The Long Game', 'The easy years are over, and the company has chosen its course. Put what it has earned behind that course: money at once, and more every season, for good.', ['oai_frontier_lab', 'oai_platform', 'oai_shadow_government']),
         ],
     },
 
@@ -561,10 +569,25 @@ export const FOCUS_TREES = {
                 requiresAny: ['cat_rerum_novarum', 'cat_church_of_poor', 'cat_creative_minority'], exclusiveWith: ['cat_multitude', 'cat_corridors'],
                 doctrine: 'direct_action', incomeBonus: 0.05 },
 
-            longGoal('cat_dignitas', 'Dignitas Humana', 'Half the work is done. Hold what has been gained, and finish it.', ['cat_multitude', 'cat_corridors', 'cat_direct_action']),
+            longGoal('cat_dignitas', 'Dignitas Humana', 'The world grows harder for the faithful, and the Church has chosen its path. Put the whole Church behind it: money at once, and more every season, for good.', ['cat_multitude', 'cat_corridors', 'cat_direct_action']),
         ],
     },
 };
 
 Object.assign(FOCUS_TREES, STATE_FOCUS_TREES, CORPORATION_FOCUS_TREES, MOVEMENT_FOCUS_TREES);
 for (const actorId of Object.keys(FOCUS_TREES)) FOCUS_TREES[actorId].focuses = FOCUS_TREES[actorId].focuses.map(strengthened);
+
+// Every tree gets the last chapter of its kind under its long goal (row 4; written at game strength, not enlarged).
+const FULL_TREE_KINDS = { openai: 'corporation', catholic: 'nsa' };
+function treeKindOf(actorId) {
+    if (CORPORATION_FOCUS_TREES[actorId]) return 'corporation';
+    if (MOVEMENT_FOCUS_TREES[actorId]) return 'nsa';
+    return FULL_TREE_KINDS[actorId] || 'state';
+}
+for (const actorId of Object.keys(FOCUS_TREES)) {
+    const tree = FOCUS_TREES[actorId];
+    const goalFocus = tree.focuses.find(function (focus) { return focus.row === 3; });
+    tree.focuses = tree.focuses.concat(lastChapterFocuses(treeKindOf(actorId), goalFocus.id));
+    tree.rowLabels = COURSE_ROW_LABELS;
+    tree.columnCount = COURSE_COLUMN_COUNT;
+}

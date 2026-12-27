@@ -25,7 +25,7 @@ export const MOVEMENT_FOCUS_TREES = {
                 { now: { researchSeasons: 2 }, costFactors: { acquire_tech: 0.6, media_outreach: 0.8 } }),
             answer('guard_the_tradition', 'book', 'Guard the Tradition',
                 'What a human being owes to God cannot be delegated. Keep the machine out of the mosque, the court and the school.', 10,
-                { now: { followersFactor: 1.03, aiRisk: -1 }, effectFactors: { protest: 1.2, lobby: 1.15 } }),
+                { now: { followersFactor: 1.03 }, lastingFactors: { riskCarried: 0.95 }, effectFactors: { protest: 1.2, lobby: 1.15 } }),
 
             problem('the_youngest_faithful', 'crowd', 'The Youngest Faithful',
                 'Half the believers are under twenty-five, and where they live there is little work. The machines are taking the jobs they were promised.', { now: { followersFactor: 1.02 } }),
@@ -114,7 +114,7 @@ export const MOVEMENT_FOCUS_TREES = {
                 { now: { researchSeasons: 2 }, costFactors: { acquire_tech: 0.6, cyber_operation: 0.7 }, chanceBonuses: { cyber_operation: 0.06 } }),
             answer('watch_the_watchers', 'scales', 'Watch the Watchers',
                 'Audits of every state surveillance contract, lawsuits against every unlawful use, a public register of who sold what to whom.', 15,
-                { now: { aiRisk: -1 }, costFactors: { lobby: 0.7 }, effectFactors: { lobby: 1.3 } }),
+                { lastingFactors: { riskCarried: 0.95 }, costFactors: { lobby: 0.7 }, effectFactors: { lobby: 1.3 } }),
         ],
         [
             direction('multitude', 'A Thousand Local Causes', 'Recruit, feed, gather. Open societies are made of citizens, not of grants.', 'mass_movement', ['local_hands', 'spend_it_down']),
@@ -173,7 +173,7 @@ export const MOVEMENT_FOCUS_TREES = {
                 'Your supporters joined to save forests and seas. Some now say the machine is the greater threat to life; others that it is a distraction from a planet on fire.', { now: { followersFactor: 1.02 } }),
             answer('the_machine_is_the_issue', 'robot', 'The Machine Is the Issue',
                 'A technology that could end human control of the world is an environmental question, the largest there has ever been. Campaign to stop it while it can be stopped.', 15,
-                { now: { followersFactor: 0.97, aiRisk: -2 }, effectFactors: { protest: 1.25, lobby: 1.2 } }),
+                { now: { followersFactor: 0.97 }, lastingFactors: { riskCarried: 0.9 }, effectFactors: { protest: 1.25, lobby: 1.2 } }),
             answer('the_climate_comes_first', 'globe', 'The Climate Comes First',
                 'Fight the machine where it touches what you know: the power it burns, the water it drinks, the mines it needs. Keep the movement whole.', 10,
                 { now: { followersFactor: 1.05 }, costFactors: { recruit: 0.8, media_outreach: 0.85 } }),
