@@ -618,8 +618,7 @@
     },
     "flavor": {
       "dem": "We launched nothing. By the time the generals were briefed, three engagement rounds had already completed.",
-      "auth": "The adversary AGI has been degraded. Humans were not required for this engagement.",
-      "corp": "Infrastructure losses: $340B in 11 minutes. Attacker: unknown. Method: novel."
+      "auth": "The adversary AGI has been degraded. Humans were not required for this engagement."
     }
   },
   {
@@ -650,9 +649,7 @@
       },
       "ns": {}
     },
-    "flavor": {
-      "corp": "The regulatory text was 847 pages. No legislator read it. Our legal AGI drafted it in four hours."
-    }
+    "flavor": {}
   },
   {
     "id": "dark_pool_dominance",
@@ -1326,8 +1323,7 @@
       "ns": {}
     },
     "flavor": {
-      "dem": "Forty-seven minutes. The operator's name is classified. She will receive no medal.",
-      "auth": "The system performed within parameters. The human element introduced the delay. This is a design flaw."
+      "dem": "Forty-seven minutes. The operator's name is classified. She will receive no medal."
     }
   },
   {

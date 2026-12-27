@@ -2,7 +2,13 @@
 //   (1 − Π(1 − driverProbability) over driver techs present) × Π condition factors  (capped at 0.5)
 // rolled each season as the equivalent seasonal chance, and applies declarative parameter effects when it fires.
 // A country, corporation or movement has at most one event a calendar year; the world at most two.
-// Cooldowns in the data are in years.
+// Cooldowns in the data are in years. An event fires at most twice a game in the whole world, and at most once
+// for each country, corporation or movement, so that no story is told until it is stale.
+// Machine rule: a country under machine rule draws only the events written for it (`machineDisposition` names the
+// dispositions it fits); every other country event skips it. Conditions may also read the number of machine states
+// in the world (`machineStates`, or `machineStates.guardian` / `.sovereign` / `.recluse`). Once the first machine state
+// has fallen (the Reckoning), the country and actor stories written for the earlier ages are told a tenth as often;
+// world events and turning points are not, because they carry the world's drift (AI risk, tension).
 import {
     listCountries, presentTechsOf, isAtWar, corporationsPresentIn, changeCountryParameter, changeWorldParameter,
     shiftPolitics, changeFollowers, addLogEntry, displayName, clamp, listActors, seasonalChance, turnsInYears,
@@ -14,11 +20,15 @@ import { leakTech } from './research.js';
 import { releaseWeights } from './capability.js';
 import { getActor } from './world.js';
 import { forceRegimeChange } from './politics.js';
-import { massDelegation } from './machines.js';
+import { massDelegation, isMachineRuled, machineStatesOf } from './machines.js';
 
 const MAXIMUM_PROBABILITY = 0.5;
 const COUNTRY_EVENT_SCALE = 0.65;
 const MAXIMUM_WORLD_EVENTS_PER_YEAR = 2;
+const MAXIMUM_FIRINGS_PER_GAME = 2;          // of one event, in the whole world
+const MAXIMUM_FIRINGS_PER_TARGET = 1;        // of one event, for one country, corporation or movement
+const MACHINE_STATES_PARAMETER = 'machineStates';
+const EARLIER_STORY_FACTOR_IN_RECKONING = 0.1;    // chance factor, in the Reckoning, of a country or actor event not written for the machine states
 
 // Events already fired this calendar year, by target id ('world' for world events).
 function eventCountThisYear(world, targetId) {
@@ -35,7 +45,20 @@ function firesThisSeason(world, annualProbability) {
 
 // ── Condition values ────────────────────────────────────────────────────────
 
+// 'machineStates' = the number of machine states in the world; 'machineStates.<disposition>' = those of one disposition.
+function isMachineStatesParameter(parameterName) {
+    return parameterName === MACHINE_STATES_PARAMETER || parameterName.startsWith(MACHINE_STATES_PARAMETER + '.');
+}
+function dispositionOfParameter(parameterName) {
+    return parameterName === MACHINE_STATES_PARAMETER ? null : parameterName.slice(MACHINE_STATES_PARAMETER.length + 1);
+}
+function machineStateCountOf(world, parameterName) {
+    const disposition = dispositionOfParameter(parameterName);
+    return machineStatesOf(world).filter(function (country) { return !disposition || country.machineRule.disposition === disposition; }).length;
+}
+
 function countryConditionValue(world, country, parameterName) {
+    if (isMachineStatesParameter(parameterName)) return machineStateCountOf(world, parameterName);
     if (parameterName.startsWith('world.')) return world.globals[parameterName.slice(6)];
     if (parameterName.startsWith('politics.')) return country.politics[parameterName.slice(9)] || 0;
     if (parameterName.startsWith('followers.')) return country.followers[parameterName.slice(10)] || 0;
@@ -45,6 +68,7 @@ function countryConditionValue(world, country, parameterName) {
 
 // Average of a condition over countries, weighted by weightOf(country).
 function weightedConditionValue(world, parameterName, weightOf) {
+    if (isMachineStatesParameter(parameterName)) return machineStateCountOf(world, parameterName);
     if (parameterName.startsWith('world.')) return world.globals[parameterName.slice(6)];
     let weightedSum = 0;
     let weightSum = 0;
@@ -94,13 +118,31 @@ function conditionsProduct(event, valueOf) {
 
 // ── Probability per scope ───────────────────────────────────────────────────
 
+// A story of the Reckoning: written for a machine state, or for the world beside the machine states.
+export function isMachineStory(event) {
+    if (event.machineDisposition) return true;
+    return (event.conditions || []).some(function (condition) { return isMachineStatesParameter(condition.param); });
+}
+function ageFactorOf(world, event) {
+    const isReckoning = Boolean(world.machines && world.machines.firstTurn);
+    if (!isReckoning || event.category === 'terminal' || event.scope === 'world' || isMachineStory(event)) return 1;
+    return EARLIER_STORY_FACTOR_IN_RECKONING;
+}
+
+// A country under machine rule has only the stories written for its disposition; every other country has none of those.
+function fitsMachineRule(event, country) {
+    if (!isMachineRuled(country)) return !event.machineDisposition;
+    return Boolean(event.machineDisposition) && event.machineDisposition.includes(country.machineRule.disposition);
+}
+
 export function countryEventProbability(world, event, countryId, presentTechs) {
     const country = world.countries[countryId];
+    if (!fitsMachineRule(event, country)) return 0;
     if (event.regimes && !event.regimes.includes(country.regime)) return 0;
     const fromTechs = driverProbability(event, presentTechs || presentTechsOf(world, countryId));
     if (fromTechs === 0) return 0;
     const conditions = conditionsProduct(event, function (parameterName) { return countryConditionValue(world, country, parameterName); });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * COUNTRY_EVENT_SCALE * followsFactor(world, event, countryId));
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * COUNTRY_EVENT_SCALE * followsFactor(world, event, countryId) * ageFactorOf(world, event));
 }
 
 function actorEventProbability(world, event, actor, actorType) {
@@ -110,7 +152,7 @@ function actorEventProbability(world, event, actor, actorType) {
         ? function (country) { return (actor.shares[country.id] || 0) * country.gdp; }
         : function (country) { return (country.followers[actor.id] || 0) * country.population; };
     const conditions = conditionsProduct(event, function (parameterName) { return weightedConditionValue(world, parameterName, weightOf); });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, actor.id));
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, actor.id) * ageFactorOf(world, event));
 }
 
 function worldEventProbability(world, event, techsAnywhere) {
@@ -119,7 +161,7 @@ function worldEventProbability(world, event, techsAnywhere) {
     const conditions = conditionsProduct(event, function (parameterName) {
         return weightedConditionValue(world, parameterName, function (country) { return country.population; });
     });
-    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, 'world'));
+    return Math.min(MAXIMUM_PROBABILITY, fromTechs * conditions * followsFactor(world, event, 'world') * ageFactorOf(world, event));
 }
 
 // ── Effects ─────────────────────────────────────────────────────────────────
@@ -258,22 +300,66 @@ function applyEventEffects(world, event, context) {
     }
 }
 
+// How often each event has fired this game, in all and by target. Kept on the world; rebuilt from the record of
+// fired events for a world saved before it existed.
+function firingTallyOf(world) {
+    if (!world.eventFirings) {
+        world.eventFirings = { countByEvent: {}, targetsByEvent: {} };
+        for (const fired of world.stats.eventsFired) tallyFiring(world.eventFirings, fired.eventId, fired.targetId);
+    }
+    return world.eventFirings;
+}
+function tallyFiring(tally, eventId, targetId) {
+    tally.countByEvent[eventId] = (tally.countByEvent[eventId] || 0) + 1;
+    const targets = tally.targetsByEvent[eventId] || (tally.targetsByEvent[eventId] = {});
+    targets[targetId] = (targets[targetId] || 0) + 1;
+}
+
+// The machine state an event under or beside machine rule is about: the target itself when it is machine-ruled;
+// otherwise the largest machine state of the disposition its condition names.
+function machineStateOfEvent(world, event, targetId) {
+    const target = world.countries[targetId];
+    if (isMachineRuled(target)) return target;
+    const machineCondition = (event.conditions || []).find(function (condition) { return isMachineStatesParameter(condition.param); });
+    if (!machineCondition) return null;
+    const disposition = dispositionOfParameter(machineCondition.param);
+    const candidates = machineStatesOf(world).filter(function (country) { return !disposition || country.machineRule.disposition === disposition; });
+    candidates.sort(function (first, second) { return second.gdp - first.gdp; });
+    return candidates[0] || null;
+}
+
 function recordEvent(world, event, targetId, context) {
     // A turning point of the world happens once.
     world.eventCooldowns[event.id + '|' + targetId] = world.turn + turnsInYears(event.category === 'terminal' ? 200 : event.cooldown === undefined ? 4 : event.cooldown);
     countEventThisYear(world, targetId);
     world.stats.eventsFired.push({ turn: world.turn, eventId: event.id, targetId: targetId, category: event.category, scope: event.scope });
+    tallyFiring(firingTallyOf(world), event.id, targetId);
     const targetLabel = targetId === 'world' ? 'World' : displayName(world, targetId);
     const importance = event.category === 'terminal' ? 3 : (event.scope === 'world' || event.category === 'tribulation' || event.category === 'politics') ? 2 : 1;
-    addLogEntry(world, {
+    // A story of the machine states names the one it is about, by the name its people gave it.
+    const machineState = machineStateOfEvent(world, event, targetId);
+    let machineLabel = '';
+    if (machineState && machineState.id === targetId) machineLabel = ' (under ' + machineState.machineRule.name + ')';
+    else if (machineState) machineLabel = ' (beside ' + machineState.machineRule.name + ', which governs ' + displayName(world, machineState.id) + ')';
+    const entry = {
         kind: 'event', eventId: event.id, targetId: targetId, category: event.category, importance: importance,
-        text: '[' + event.category.toUpperCase() + '] ' + targetLabel + ': ' + event.name, desc: event.desc,
+        text: '[' + event.category.toUpperCase() + '] ' + targetLabel + machineLabel + ': ' + event.name, desc: event.desc,
         regime: context.countryId ? world.countries[context.countryId].regime : null,
-    });
+    };
+    if (machineState) {
+        entry.machineName = machineState.machineRule.name;
+        entry.machineStateId = machineState.id;
+    }
+    addLogEntry(world, entry);
 }
 
+// The world target ('world') has no country to spare: only the limit per game applies to it.
 function isCoolingDown(world, eventId, targetId) {
     if (world.turningPoints && world.turningPoints[eventId] !== undefined) return true;   // a turning point happens once
+    const tally = firingTallyOf(world);
+    if ((tally.countByEvent[eventId] || 0) >= MAXIMUM_FIRINGS_PER_GAME) return true;
+    const targets = tally.targetsByEvent[eventId];
+    if (targetId !== 'world' && targets && (targets[targetId] || 0) >= MAXIMUM_FIRINGS_PER_TARGET) return true;
     const availableTurn = world.eventCooldowns[eventId + '|' + targetId];
     return availableTurn !== undefined && world.turn < availableTurn;
 }

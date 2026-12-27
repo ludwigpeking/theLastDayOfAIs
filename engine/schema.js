@@ -57,6 +57,11 @@ export const EFFECT_TARGETS = ['self', 'world', 'all_countries', 'bloc', 'presen
 export const SPECIAL_EFFECTS = ['revolution', 'coup', 'election', 'tech_leak', 'market_crash', 'terminal'];
 export const TERMINAL_ENDINGS = ['silicon_ascendancy', 'butlerian_accord', 'great_collapse', 'corporate_dominion', 'panopticon_peace'];
 export const FLAVOR_KEYS = ['democracy', 'authoritarian', 'totalitarian', 'alib', 'corporation', 'nsa'];
+// The dispositions of a machine government (engine/machines.js MACHINE_DISPOSITIONS). A country event with
+// `machineDisposition` fires only in a machine state of one of these; every other country event skips machine states.
+export const MACHINE_DISPOSITION_IDS = ['guardian', 'sovereign', 'recluse'];
+// Condition parameters that count machine states in the world: all of them, or those of one disposition.
+export const MACHINE_STATE_CONDITIONS = ['machineStates'].concat(MACHINE_DISPOSITION_IDS.map(function (disposition) { return 'machineStates.' + disposition; }));
 
 // Validates the event catalog. Returns a list of human-readable problems (empty = valid).
 export function validateEventCatalog(events, techIds, nonStateIds) {
@@ -92,7 +97,8 @@ export function validateEventCatalog(events, techIds, nonStateIds) {
         (event.conditions || []).forEach(function (condition) {
             const knownParameter = condition.param in COUNTRY_PARAMETER_BOUNDS || condition.param in WORLD_PARAMETER_BOUNDS
                 || condition.param === 'warExhaustion' || condition.param === 'atWar' || condition.param === 'gdpGrowth'
-                || condition.param.startsWith('politics.') || condition.param.startsWith('followers.') || condition.param.startsWith('world.');
+                || condition.param.startsWith('politics.') || condition.param.startsWith('followers.') || condition.param.startsWith('world.')
+                || MACHINE_STATE_CONDITIONS.includes(condition.param);
             if (!knownParameter) report('unknown condition param ' + condition.param);
             if (typeof condition.from !== 'number' || typeof condition.to !== 'number') report('condition needs numeric from/to');
             if (condition.from === condition.to) report('condition from must differ from to');
@@ -130,6 +136,14 @@ export function validateEventCatalog(events, techIds, nonStateIds) {
             else event.regimes.forEach(function (regime) {
                 if (!POLITICAL_IDEOLOGIES.includes(regime)) report('unknown regime ' + regime);
             });
+        }
+        if (event.machineDisposition !== undefined) {
+            if (event.scope !== 'country') report('machineDisposition only applies to country scope');
+            if (!Array.isArray(event.machineDisposition) || !event.machineDisposition.length) report('machineDisposition must be a non-empty array');
+            else event.machineDisposition.forEach(function (disposition) {
+                if (!MACHINE_DISPOSITION_IDS.includes(disposition)) report('unknown machine disposition ' + disposition);
+            });
+            if (event.regimes !== undefined) report('a machine state has no regime of its own: use machineDisposition without regimes');
         }
         if (event.cooldown !== undefined && !(Number.isInteger(event.cooldown) && event.cooldown >= 0)) report('cooldown must be a non-negative integer');
         if (event.follows !== undefined) {

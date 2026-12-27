@@ -1,10 +1,10 @@
-// Validates data/world_events.json against the event schema in engine/schema.js.
+// Validates data/world_events.json and data/future_history.json against the event schema in engine/schema.js.
 // Usage: node tools/validate-events.mjs [path/to/world_events.json]
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { TECHS } from '../engine/techData.js';
-import { validateEventCatalog } from '../engine/schema.js';
+import { validateEventCatalog, MACHINE_STATE_CONDITIONS } from '../engine/schema.js';
 
 const projectDirectory = join(dirname(fileURLToPath(import.meta.url)), '..');
 // With no argument, the whole catalog the game loads: world_events.json plus future_history.json.
@@ -32,3 +32,15 @@ for (const event of events) {
 console.log('OK — ' + events.length + ' events');
 console.log('by category:', countsByCategory);
 console.log('by scope:', countsByScope);
+
+// The stories of the Reckoning: under a machine government (by disposition), and in human states beside the machine
+// states (by the count their condition reads: machineStates or machineStates.<disposition>).
+const countsUnderMachine = {};
+const countsBesideMachine = {};
+for (const event of events) {
+    for (const disposition of event.machineDisposition || []) countsUnderMachine[disposition] = (countsUnderMachine[disposition] || 0) + 1;
+    const machineCondition = (event.conditions || []).find(function (condition) { return MACHINE_STATE_CONDITIONS.includes(condition.param); });
+    if (machineCondition && !event.machineDisposition) countsBesideMachine[machineCondition.param] = (countsBesideMachine[machineCondition.param] || 0) + 1;
+}
+console.log('under machine rule:', countsUnderMachine);
+console.log('beside machine states:', countsBesideMachine);
