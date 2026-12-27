@@ -16,7 +16,7 @@ import {
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
     WARNING_SEASONS, treatyBindingOf, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
-import { RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING, sizeFactorOf } from './engine/actions.js';
+import { RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING, organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
 import { lastingFactorOf } from './engine/world.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
@@ -228,6 +228,7 @@ for (const actionGroup of Object.values(ACTIONS)) for (const action of actionGro
 let pickedDoctrine = null;
 let briefWorld = null;
 let lastReportHtml = '';
+let isReportAfterDecisions = false;   // NEXT YEAR stopped for a decision: the season report waits until it is answered
 document.getElementById('title-art').innerHTML = titleArtSvg();
 
 function emblemKeyFor(actorType, actor) {
@@ -469,6 +470,7 @@ window.startGame = function () {
     shownCauseId = null;
     uiMessages.length = 0;
     lastReportHtml = '';
+    isReportAfterDecisions = false;
     selectedCountryId = null;
     // Nothing of an earlier game in the same page stays on screen: its headline box, its map layer.
     window.hideSpeechBox();
@@ -905,31 +907,17 @@ function lockedCountryActionsHtml(country, everyTargetOption) {
     }).map(function (action) { return lockedButtonHtml({ action: action, reason: requirementTextOf(action) }); }).join('');
 }
 
-// The resistance a movement has organised in a machine state, and the chance that the next success of Organise Inside
-// becomes a rising that frees the country. These mirror engine/actions.js (organisingStrengthOf, organisedResistanceOf,
-// liberationChanceOf), which keeps them to itself; if they change there, they must change here.
-const ORGANISE_INSIDE_RESISTANCE_GAIN = 0.12;
-const ORGANISED_RESISTANCE_KEPT_PER_SEASON = 0.93;
-const LIBERATION_CHANCE_PER_RESISTANCE = 0.4;
-const LIBERATION_CHANCE_MAXIMUM = 0.3;
-const LIBERATION_DISPOSITION_FACTOR = { guardian: 0.5, sovereign: 1, recluse: 0.75 };
-function organisedResistanceNowOf(country) {
-    const machineRule = country.machineRule;
-    if (!machineRule || !machineRule.organisedResistance) return 0;
-    const seasonsSince = Math.max(0, world.turn - (machineRule.organisedResistanceTurn || world.turn));
-    return machineRule.organisedResistance * Math.pow(ORGANISED_RESISTANCE_KEPT_PER_SEASON, seasonsSince);
-}
-function risingChanceAfterNextSuccessOf(country, movement) {
-    const organisingStrength = Math.min(2, Math.max(0.5, 0.5 + 10 * (country.followers[movement.id] || 0)));
-    const resistanceAfter = Math.min(1, organisedResistanceNowOf(country) + ORGANISE_INSIDE_RESISTANCE_GAIN * organisingStrength * sizeFactorOf(world, country));
-    return Math.min(LIBERATION_CHANCE_MAXIMUM, LIBERATION_CHANCE_PER_RESISTANCE * resistanceAfter * (LIBERATION_DISPOSITION_FACTOR[country.machineRule.disposition] || 1));
-}
+// The resistance a movement has organised in a machine state (as it stands now, after fading) and the chance of a rising
+// that the last success of Organise Inside left (engine/actions.js: organisedResistanceOf, liberationChanceOf).
 function machineStateResistanceHtml(country) {
     if (!isMachineRuled(country) || isGuideActive()) return '';
-    const resistance = organisedResistanceNowOf(country);
-    let html = resistance > 0 ? '<div class="obj-status">Resistance organised here: ' + percent(resistance) + ' (it fades unless renewed: ' + percent(ORGANISED_RESISTANCE_KEPT_PER_SEASON) + ' is kept each season)</div>' : '';
+    const resistance = organisedResistanceOf(world, country);
+    let html = resistance > 0 ? '<div class="obj-status">Resistance organised here: ' + percent(resistance) + ' (it fades a little every season unless it is renewed)</div>' : '';
     if (playerType() === 'nsa') {
-        html += '<div class="obj-status">If your next Organise Inside succeeds, the chance that the people rise and take ' + escapeHtml(nameInSentenceOf(country)) + ' back: about <b>' + percent(risingChanceAfterNextSuccessOf(country, player())) + '</b></div>';
+        const risingChance = liberationChanceOf(country);
+        html += '<div class="obj-status">' + (risingChance > 0
+            ? 'Chance that a success of Organise Inside becomes a rising that takes ' + escapeHtml(nameInSentenceOf(country)) + ' back: <b>' + percent(risingChance) + '</b> (as your last success left it; each success raises it)'
+            : 'No resistance organised here yet. Each success of Organise Inside builds it, and with it the chance of a rising.') + '</div>';
     }
     return html;
 }
@@ -1299,6 +1287,7 @@ window.postponeDecision = function (decisionId) {
     postponedDecisionIdsNow().add(decisionId);
     renderDecisionDialog();
     addMessage('The decision waits on the globe, under WORLD STAGE, until the season ends.', 'hi');
+    showReportAfterDecisions();
 };
 window.openDecisions = function () {
     postponedDecisionIdsNow().clear();
@@ -1313,6 +1302,7 @@ window.answerDecision = function (decisionId, optionId) {
     playSound('season');
     refreshAll();
     autosave();
+    showReportAfterDecisions();
 };
 
 function renderSelfPanel() {
@@ -2170,6 +2160,7 @@ function skipMomentPages() { momentPageQueue = []; if (isMomentPageShowing) show
 function advanceOneSeason() {
     const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
+    const decisionIdsBefore = new Set(pendingDecisions().map(function (decision) { return decision.id; }));
     // The season's news is what the log gains while the season is advanced (the log only ever grows), so that an entry
     // written after the season counter moved on is told in this report and not again in the next.
     const logLengthBefore = world.log.length;
@@ -2192,7 +2183,9 @@ function advanceOneSeason() {
     }
     const turnReport = world.turnReport || {};
     const completedFocusIds = turnReport.completedFocusIds || (turnReport.completedFocusId ? [turnReport.completedFocusId] : []);
+    const newDecisionCount = pendingDecisions().filter(function (decision) { return !decisionIdsBefore.has(decision.id); }).length;
     return {
+        newDecisionCount: newDecisionCount,
         resolvedSeason: resolvedSeason, seasonEntries: seasonEntries, playerWarPairKeys: playerWarPairKeys, dueMomentIds: dueMomentIds,
         isControlWarningDue: isControlWarningDue, finaleShiftText: finaleShiftText, newTechIds: newTechIds, news: news, completedFocusCount: completedFocusIds.length,
     };
@@ -2200,11 +2193,20 @@ function advanceOneSeason() {
 
 // The season that was advanced last is shown: its moments (each on a page), the warning on the player's own country,
 // then the ending or the season report. skippedSeasonLines: one line for each season NEXT YEAR passed over before it.
-function presentSeason(season, skippedSeasonLines) {
+function presentSeason(season, skippedSeasonLines, stopReason, isNextYear) {
     shownMomentEntries = momentEntriesOf(world, season.seasonEntries, season.dueMomentIds);
     syncWarArcs();
-    for (const techId of season.newTechIds) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
-    lastReportHtml = skippedSeasonsHtml(skippedSeasonLines) + buildReportHtml(season.seasonEntries, season.playerWarPairKeys, season.resolvedSeason, season.newTechIds, season.dueMomentIds, season.finaleShiftText);
+    // NEXT YEAR shows the box of a new technology only when the technology is why it stopped; otherwise the technology is
+    // a line of the report, like the rest of the year.
+    const isTechnologyBoxShown = !isNextYear || stopReason === STOP_REASON_TECHNOLOGY;
+    for (const techId of season.newTechIds) {
+        addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi');
+        if (isTechnologyBoxShown) tcCompleteResearch(techId);
+    }
+    if (!isTechnologyBoxShown) { tcDraw(); tcUpdateCard(); }
+    // When NEXT YEAR stopped for a decision, the decision comes first and the season report follows its answer.
+    isReportAfterDecisions = isNextYear && stopReason === STOP_REASON_DECISION;
+    lastReportHtml = skippedSeasonsHtml(skippedSeasonLines, stopReason || '') + buildReportHtml(season.seasonEntries, season.playerWarPairKeys, season.resolvedSeason, season.newTechIds, season.dueMomentIds, season.finaleShiftText);
     refreshAll();
     guideEvent('endTurn');
     autosave();
@@ -2223,7 +2225,14 @@ function presentSeason(season, skippedSeasonLines) {
     const pageIds = season.dueMomentIds.concat(season.isControlWarningDue ? [CONTROL_WARNING_PAGE_ID] : []);
     // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
     function showPagesThenReport() {
-        showMomentPages(pageIds, false, function () { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); });
+        showMomentPages(pageIds, false, function () {
+            if (isReportAfterDecisions) {
+                renderDecisionDialog();
+                if (!document.getElementById('decision-dialog').classList.contains('off')) return;
+                isReportAfterDecisions = false;
+            }
+            showSeasonReport();
+        });
     }
     if (season.newTechIds.length && isSpeechBoxOpen()) {
         afterSpeechBox = showPagesThenReport;
@@ -2232,6 +2241,14 @@ function presentSeason(season, skippedSeasonLines) {
     } else {
         showPagesThenReport();
     }
+}
+
+function showSeasonReport() { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); }
+// The season report held back behind a decision is shown once no decision waits on screen.
+function showReportAfterDecisions() {
+    if (!isReportAfterDecisions || !document.getElementById('decision-dialog').classList.contains('off')) return;
+    isReportAfterDecisions = false;
+    showSeasonReport();
 }
 
 // Whether the season may end now: nothing that must be seen first is on screen.
@@ -2248,27 +2265,46 @@ window.endTurn = function () {
     // While a report or a moment of the world is on screen, the season cannot end.
     if (!isSeasonReadyToEnd()) return;
     window.hidePreview();
-    presentSeason(advanceOneSeason(), []);
+    presentSeason(advanceOneSeason(), [], '', false);
 };
 
-// NEXT YEAR: up to four seasons in a row. It stops after any season that brings something the player must see or
-// answer: a moment, the warning on the player's own country, a decision, a line of the first importance, a finished
-// focus, or a technology. The report of that season is then shown, after one line for each season passed over.
+// NEXT YEAR: up to four seasons in a row. It stops after a season that brings what the player must see or answer: a
+// moment, the warning on the player's own country, a decision first put this season (not one set aside with DECIDE
+// LATER), news of the first importance about the player, the player's war, the machines or a moment, a focus finished
+// that leaves its tree idle, or a technology finished with nothing in research. Everything else becomes one line of the
+// skipped seasons, and the report of the season it stopped on says why it stopped. A decision is put first and the
+// report follows its answer, so that a stop for a decision costs one press more than the answer.
 const SEASONS_IN_NEXT_YEAR = 4;
-function isSeasonWorthStopping(season) {
-    if (world.status !== 'running') return true;
-    if (season.dueMomentIds.length || season.isControlWarningDue || season.newTechIds.length || season.completedFocusCount) return true;
-    if (pendingDecisions().length) return true;
-    return season.seasonEntries.some(function (entry) { return entry.importance >= 3; });
+const STOP_REASON_DECISION = 'a decision put to you this season';
+const STOP_REASON_TECHNOLOGY = 'a technology finished, and nothing is in research';
+// Whether a line of the first importance is the player's business: it names the player, tells of the player's war, of
+// the machines, or of a moment of the world.
+function isPlayersBusiness(entry, playerWarPairKeys) {
+    if (entry.importance < 3) return false;
+    if (touchesPlayer(entry) || entry.kind === 'machine' || momentIdOfEntry(entry)) return true;
+    return entry.kind === 'war' && Boolean(entry.actorId && entry.targetId) && playerWarPairKeys.includes(warPairKeyOf(entry.actorId, entry.targetId));
+}
+// Why NEXT YEAR stops after this season, in words, or '' when it goes on.
+function stopReasonOf(season) {
+    if (world.status !== 'running') return 'the world has ended';
+    if (season.dueMomentIds.length) return 'a moment of the world';
+    if (season.isControlWarningDue) return 'the warning on your own country';
+    if (season.newDecisionCount) return STOP_REASON_DECISION;
+    if (season.seasonEntries.some(function (entry) { return isPlayersBusiness(entry, season.playerWarPairKeys); })) return 'news that concerns you';
+    if (season.completedFocusCount && idleFocusTrackIds().length) return 'a focus finished, and its tree stands idle';
+    if (season.newTechIds.length && !player().research.techId && !world.player.autoResearch) return STOP_REASON_TECHNOLOGY;
+    return '';
 }
 function skippedSeasonLineOf(season) {
     const headline = seasonHeadlineOf(season.seasonEntries, season.playerWarPairKeys, []);
     const headlineText = !headline ? 'A quiet season.' : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? EVENT_BY_ID[headline.eventId].name : sentenceOf(headline.text);
-    return season.resolvedSeason + ': ' + headlineText;
+    const techText = season.newTechIds.length ? ' Technology acquired: ' + season.newTechIds.map(function (techId) { return TECH_BY_ID[techId].name; }).join(', ') + '.' : '';
+    return season.resolvedSeason + ': ' + headlineText + techText;
 }
-function skippedSeasonsHtml(skippedSeasonLines) {
-    if (!skippedSeasonLines.length) return '';
-    return '<div class="rp-section">The seasons before</div>' + skippedSeasonLines.map(function (line) { return reportLine(line); }).join('');
+function skippedSeasonsHtml(skippedSeasonLines, stopReason) {
+    if (!skippedSeasonLines.length && !stopReason) return '';
+    return '<div class="rp-section">The seasons before</div>' + skippedSeasonLines.map(function (line) { return reportLine(line); }).join('')
+        + (stopReason ? reportLine('NEXT YEAR stopped here for ' + stopReason + '.', 'gold') : '');
 }
 window.endYear = function () {
     if (!hasPlayer() || isGuideActive()) return;
@@ -2285,11 +2321,14 @@ window.endYear = function () {
     window.hidePreview();
     const skippedSeasonLines = [];
     let season = advanceOneSeason();
-    for (let seasonNumber = 1; seasonNumber < SEASONS_IN_NEXT_YEAR && !isSeasonWorthStopping(season); seasonNumber++) {
+    let stopReason = stopReasonOf(season);
+    for (let seasonNumber = 1; seasonNumber < SEASONS_IN_NEXT_YEAR && !stopReason; seasonNumber++) {
         skippedSeasonLines.push(skippedSeasonLineOf(season));
+        for (const techId of season.newTechIds) addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi');
         season = advanceOneSeason();
+        stopReason = stopReasonOf(season);
     }
-    presentSeason(season, skippedSeasonLines);
+    presentSeason(season, skippedSeasonLines, stopReason, true);
 };
 
 window.reopenReport = function () {
@@ -2649,6 +2688,7 @@ window.watchWorld = function (seed) {
     world.shownMoments = [];
     uiMessages.length = 0;
     lastReportHtml = '';
+    isReportAfterDecisions = false;
     runWatch(null, showEnding);
     return 'watching the world of seed ' + worldSeed;
 };
