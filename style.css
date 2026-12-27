@@ -1314,3 +1314,14 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 9; pointer-events
 .focus-tree.dense .focus-node-name { font-size: 0.68rem; line-height: 1.2; }
 .focus-tree.dense .focus-node-state { font-size: 0.64rem; }
 .focus-tree.dense .focus-row-label { top: 4px; font-size: 0.64rem; }
+
+/* ── The answer to the Threshold wears its moment; four or five answers stand in two columns (W3-A) ── */
+#decision-dialog.moment-threshold { border-color: rgba(255,255,255,0.8); border-top-color: #ffffff; box-shadow: 0 0 0 100vmax rgba(0,0,6,0.7), 0 0 60px rgba(255,255,255,0.25); }
+#decision-dialog.moment-threshold .decision-head, #decision-dialog.moment-threshold .decision-title { color: #ffffff; text-shadow: 0 0 30px rgba(255,255,255,0.6); }
+#decision-dialog.moment-threshold .decision-option { border-color: rgba(255,255,255,0.45); border-left-color: #ffffff; background: rgba(255,255,255,0.06); }
+#decision-dialog.many-answers { width: min(1200px, 96%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+#decision-dialog.many-answers.off { display: none; }
+#decision-dialog.many-answers > :not(.decision-option) { grid-column: 1 / -1; }
+@media (max-width: 720px) { #decision-dialog.many-answers { grid-template-columns: 1fr; } }
+/* The smaller changes of an action, folded behind a click */
+.toast details summary { cursor: pointer; }

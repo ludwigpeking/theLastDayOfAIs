@@ -1,10 +1,10 @@
 // Browser front-end: globe, panels and boards. All simulation lives in engine/ (shared with the Node playtests).
-import { initGlobe, setGlobeClick, updateWarArcs, setCountryViewComponents, focusGlobeOn, focusGlobeOnCountry } from './globe.js';
+import { initGlobe, setGlobeClick, updateWarArcs, setCountryViewComponents, focusGlobeOn, focusGlobeOnCountry, setGlobeTurn } from './globe.js';
 import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, clearTcSelection, tcCompleteResearch, tcSelectTech } from './techTree.js';
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
-    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES,
+    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
     ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, doctrinesForActor, doctrineOf, chooseDoctrine,
     FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
@@ -12,7 +12,7 @@ import {
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
     crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
-    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
+    treatyLevelOf, ageOf, eventsOf, forksOf, finaleIdOf, FINALES, FINALE_BARS, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, causeReportOf, servingOptionsOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
@@ -999,15 +999,38 @@ window.previewAction = function (actionId, targetId, element) {
 };
 window.hidePreview = function () { document.getElementById('action-preview').classList.add('off'); };
 
-function changeLinesHtml(changes, maximumLines, lineClass) {
-    const sorted = changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, maximumLines);
-    const subjects = [];
-    for (const change of sorted) if (!subjects.includes(change.subject)) subjects.push(change.subject);
-    return subjects.map(function (subject) {
-        return '<div class="toast-subject">' + escapeHtml(subject) + '</div>' + sorted.filter(function (change) { return change.subject === subject; }).map(function (change) {
-            return '<div class="' + lineClass + ' tone-' + change.tone + '">' + escapeHtml(change.name + ' ' + change.text) + '</div>';
-        }).join('');
-    }).join('');
+// The result card of an action is weighed: what changed for the world first (AI risk, the treaties, tension), then the
+// player's own, then the rest; three lines are shown, and the smaller changes are folded behind a click.
+const RESULT_CARD_LINE_COUNT = 3;
+const RESULT_CARD_FOLDED_LINE_COUNT = 12;
+const UNFOLDED_CARD_SECONDS = 15;
+function treatyChangesOf(treatyLevelBefore, treatyLevelAfter, playerBindingBefore, playerBindingAfter) {
+    const changes = [];
+    function percentChangeText(before, after) { return Math.round(100 * before) + '% → ' + Math.round(100 * after) + '% (' + signed(Math.round(100 * (after - before)), 0) + ')'; }
+    if (Math.round(100 * treatyLevelAfter) !== Math.round(100 * treatyLevelBefore)) {
+        changes.push({ subjectId: 'world', subject: '🌐 World', name: 'Frontier AI bound by treaty', text: percentChangeText(treatyLevelBefore, treatyLevelAfter), tone: treatyLevelAfter > treatyLevelBefore ? 'good' : 'bad', weight: 3.5 });
+    }
+    if (Math.round(100 * playerBindingAfter) !== Math.round(100 * playerBindingBefore)) {
+        changes.push({ subjectId: 'self', subject: displayName(world, world.player.id), name: 'Your treaty binding', text: percentChangeText(playerBindingBefore, playerBindingAfter), tone: 'neutral', weight: 6 });
+    }
+    return changes;
+}
+function isPlayersOwnChange(change) {
+    return change.subjectId === 'self' || change.subjectId === world.player.id || (player().home && change.subjectId === player().home);
+}
+function weighedChangeLinesHtml(changes) {
+    function rankOf(change) { return change.subjectId === 'world' ? 0 : isPlayersOwnChange(change) ? 1 : 2; }
+    const sorted = changes.slice().sort(function (first, second) { return rankOf(first) - rankOf(second) || second.weight - first.weight; });
+    function lineHtml(change) { return '<div class="toast-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>'; }
+    const smallerChanges = sorted.slice(RESULT_CARD_LINE_COUNT);
+    let html = sorted.slice(0, RESULT_CARD_LINE_COUNT).map(lineHtml).join('');
+    if (smallerChanges.length) {
+        const hiddenCount = smallerChanges.length - RESULT_CARD_FOLDED_LINE_COUNT;
+        html += '<details onclick="event.stopPropagation()"><summary class="toast-line tone-neutral">and ' + smallerChanges.length + ' smaller ' + (smallerChanges.length === 1 ? 'change' : 'changes') + '</summary>'
+            + smallerChanges.slice(0, RESULT_CARD_FOLDED_LINE_COUNT).map(lineHtml).join('')
+            + (hiddenCount > 0 ? '<div class="toast-line tone-neutral">… and ' + hiddenCount + ' more</div>' : '') + '</details>';
+    }
+    return html;
 }
 
 // A number in the HUD counts to its new value instead of jumping, and flashes in the colour of the change.
@@ -1065,7 +1088,10 @@ function showToast(html, toastClass, lifetimeSeconds) {
     const container = document.getElementById('toasts');
     container.appendChild(toast);
     while (container.children.length > 2) container.firstChild.remove();
-    setTimeout(dismiss, 1000 * (lifetimeSeconds || 6));
+    let dismissTimer = setTimeout(dismiss, 1000 * (lifetimeSeconds || 6));
+    // Unfolding the smaller changes gives the card time to be read.
+    const foldedPart = toast.querySelector('details');
+    if (foldedPart) foldedPart.addEventListener('toggle', function () { clearTimeout(dismissTimer); dismissTimer = setTimeout(dismiss, 1000 * UNFOLDED_CARD_SECONDS); });
 }
 
 function showMilestoneToasts(milestones) {
@@ -1081,17 +1107,21 @@ function showMilestoneToasts(milestones) {
 window.doAction = function (actionId, targetId) {
     if (!world || world.status !== 'running') return;
     window.hidePreview();
+    const treatyLevelBefore = treatyLevelOf(world);
+    const playerBindingBefore = (world.globals.treatyBindings || {})[world.player.id] || 0;
     const result = performAction(world, world.player.id, actionId, targetId);
     if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
     addMessage(result.text + ' (−' + result.cost + ' PP)', result.success ? 'hi' : 'crit');
     playSound(result.success ? 'success' : 'fail');
     showFloatingNumber(document.getElementById('pp-val'), '−' + result.cost + ' PP', 'tone-bad');
     const progressChange = isOwnSideTheCause() ? Math.round(1000 * (result.objectiveProgressAfter - result.objectiveProgressBefore)) / 10 : 0;
+    const treatyChanges = treatyChangesOf(treatyLevelBefore, treatyLevelOf(world), playerBindingBefore, (world.globals.treatyBindings || {})[world.player.id] || 0);
+    const changes = treatyChanges.concat(result.changes);
     showToast('<div class="toast-head"><span>' + (result.success ? '✔ ' : '✘ ') + escapeHtml(result.label) + (result.success ? '' : ' — FAILED') + (result.chance < 1 ? ' <span class="act-chance">(' + percent(result.chance) + ' chance)</span>' : '')
         + '</span><span class="toast-cost">−' + result.cost + ' PP</span></div>'
         + (result.detail ? '<div class="toast-line tone-neutral">' + escapeHtml(result.detail) + '</div>' : '')
-        + (result.changes.length ? changeLinesHtml(result.changes, 9, 'toast-line') : '<div class="toast-line tone-neutral">No visible change.</div>')
-        + (Math.abs(progressChange) >= 0.1 ? '<div class="toast-obj">Objective ' + signed(progressChange, 1) + ' pts → ' + percent(result.objectiveProgressAfter) + '</div>' : ''),
+        + (changes.length ? weighedChangeLinesHtml(changes) : '<div class="toast-line tone-neutral">No visible change.</div>')
+        + (Math.abs(progressChange) >= 0.1 ? '<div class="toast-obj">The tradition of your role (' + escapeHtml(evaluateObjective(world, world.player.id).title) + ') ' + signed(progressChange, 1) + ' pts → ' + percent(result.objectiveProgressAfter) + '</div>' : ''),
         result.success ? '' : 'fail');
     if (Math.abs(progressChange) >= 0.1) pulseElement('panel-objective', progressChange > 0 ? 'pulse-good' : 'pulse-bad');
     showMilestoneToasts(result.milestones);
@@ -1129,6 +1159,11 @@ function decisionsNoteHtml(isInReport) {
     return '<button class="decision-note" onclick="openDecisions()">⚠ ' + countText + ' — ANSWER NOW</button>';
 }
 
+// The head of the box for the questions of the later ages; the others read "A DECISION AWAITS YOU".
+const DECISION_KIND_HEADS = {
+    threshold: 'A MOMENT OF THE WORLD — YOUR ANSWER', recognition: 'A MACHINE STATE ASKS TO BE RECOGNISED', common_front: 'THE COMMON FRONT',
+    home_machine_rule: 'YOUR HOME UNDER MACHINE RULE', world_war: 'THE WORLD WAR',
+};
 function renderDecisionDialog() {
     const dialog = document.getElementById('decision-dialog');
     const isReportOpen = !document.getElementById('report').classList.contains('off');
@@ -1138,7 +1173,9 @@ function renderDecisionDialog() {
     if (!waitingDecisions.length || isReportOpen || isSpeechBoxOpen() || isMomentPageOpen()) { dialog.classList.add('off'); return; }
     const decision = waitingDecisions[0];
     const answeredPosition = everyDecision.length - waitingDecisions.length + 1;
-    dialog.innerHTML = '<div class="decision-head">A DECISION AWAITS YOU' + (everyDecision.length > 1 ? ' · ' + answeredPosition + ' OF ' + everyDecision.length : '') + '</div>'
+    // The Threshold wears the colour of its moment; a question of four or five answers lays them out in two columns.
+    dialog.className = (decision.kind === 'threshold' ? 'moment-threshold' : '') + (decision.options.length > 3 ? ' many-answers' : '');
+    dialog.innerHTML = '<div class="decision-head">' + (DECISION_KIND_HEADS[decision.kind] || 'A DECISION AWAITS YOU') + (everyDecision.length > 1 ? ' · ' + answeredPosition + ' OF ' + everyDecision.length : '') + '</div>'
         + '<div class="decision-title">' + escapeHtml(decision.title) + '</div>'
         + '<div class="decision-text">' + escapeHtml(decision.text) + '</div>'
         + decision.options.map(function (choice) {
@@ -1598,6 +1635,27 @@ function whyOfChange(change) {
     return cause ? ' — why: ' + cause : '';
 }
 
+// ── The cause in the report and on its pages ──
+const CAUSE_STATUS_TEXTS = { untested: 'not yet tested', holds: 'holds', fails: 'does not hold' };
+// How a number of the start is named: "2027: 31%", or, for a number first taken when an old save was loaded, "when you loaded: 31%".
+function startPhraseOf(startLabel, startText) {
+    return (/^\d{4}$/.test(String(startLabel)) ? startLabel : 'when you loaded') + ': ' + startText;
+}
+// The cause, right after the headline of every season report: its status, each measure with its change since last
+// season, and its warning in the season it is given. With no cause declared, one line offers to declare one.
+function causeReportHtml() {
+    const report = causeReportOf(world);
+    if (!report) {
+        if (isGuideActive()) return '';
+        return '<div class="rp-section">Your cause</div><div class="rp-line focus-link" onclick="closeReport();openCause()">You have declared no cause. The game is open: choose what you work for →</div>';
+    }
+    return '<div class="rp-section">Your cause — ' + escapeHtml(report.cause.name) + ' · ' + CAUSE_STATUS_TEXTS[report.status] + '</div>'
+        + (report.warning ? reportLine('⚠ ' + report.warning, 'crit') : '')
+        + report.lines.map(function (line) {
+            return reportLine(line.label + ': ' + line.nowText + ' (last season ' + line.lastSeasonText + ', ' + startPhraseOf(line.startLabel, line.startText) + ')', line.tone ? 'tone-' + line.tone : '');
+        }).join('');
+}
+
 // seasonEntries: the log entries written while this season was advanced (taken by position in the log, so that nothing is
 // told in two reports). playerWarPairKeys: the wars the player was in at the start of the season or is in now.
 // shownMomentIds: the moments shown on pages of their own this season. finaleShiftText: one line when the finale the
@@ -1616,6 +1674,7 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     html += !headline ? '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>'
         : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline, isMomentPage);
     if (finaleShiftText) html += '<div class="rp-quote">' + escapeHtml(finaleShiftText) + '</div>';
+    html += causeReportHtml();
     const warLinesHtml = playerWarLinesHtml();
     if (warLinesHtml) html += '<div class="rp-section">Your wars</div><div class="rp-grid">' + warLinesHtml + '</div>';
 
@@ -1794,7 +1853,7 @@ function finaleReachedReasonOf(world, finaleId, measures, seasonEntries) {
         const largestKind = finaleId === 'last_day' ? 'sovereign' : finaleId === 'garden' ? 'guardian' : 'recluse';
         return 'With ' + MACHINE_KIND_PHRASES[largestKind] + ' ahead, and machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
     }
-    if (finaleId === 'accord') return 'With the Accord signed and the great economies slowing their machines';
+    if (finaleId === 'accord') return 'With ' + wholePercent(measures.treatyLevel) + ' of the frontier bound by treaty and the world holding its machines back (AI policy ' + signed(measures.meanAiPolicy, 2) + ')';
     if (finaleId === 'company_world') return 'With corporations holding ' + wholePercent(measures.corporateHold) + ' of the world economy';
     if (finaleId === 'glass_world') return 'With ' + wholePercent(measures.autocracyPopulationShare) + ' of the people under governments that watch them and cannot be removed';
     if (finaleId === 'free_world') return 'With ' + wholePercent(measures.freePopulationShare) + ' of the people under governments they can remove';
@@ -1803,7 +1862,11 @@ function finaleReachedReasonOf(world, finaleId, measures, seasonEntries) {
 // Why the world no longer stands in the finale it stood in.
 function finaleLostReasonOf(previousFinaleId, measures) {
     if (MACHINE_FINALE_IDS.includes(previousFinaleId)) return 'With the machine states pushed back to ' + wholePercent(measures.machineShare) + ' of the world economy';
-    if (previousFinaleId === 'accord') return 'With the great economies building their machines faster again';
+    if (previousFinaleId === 'accord') {
+        if (measures.machineShare >= FINALE_BARS.accordMachineShare) return 'With machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
+        if (measures.treatyLevel < FINALE_BARS.accordTreatyLevel) return 'With the treaties binding only ' + wholePercent(measures.treatyLevel) + ' of the frontier';
+        return 'With the world pushing its machines again (AI policy ' + signed(measures.meanAiPolicy, 2) + ')';
+    }
     if (previousFinaleId === 'company_world') return 'With the corporations\' hold down to ' + wholePercent(measures.corporateHold) + ' of the world economy';
     if (previousFinaleId === 'glass_world') return 'With watched, unremovable governments down to ' + wholePercent(measures.autocracyPopulationShare) + ' of the people';
     if (previousFinaleId === 'free_world' && measures.machineShare >= 0.2) return 'With machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
@@ -1817,7 +1880,7 @@ function finaleShiftTextOf(world, previousFinaleId, finaleId, seasonEntries) {
     return reason + ', the world would now end as ' + FINALES[finaleId].title + ' (it stood at ' + FINALES[previousFinaleId].title + ').';
 }
 
-// The cause on a moment page: its first measure now and in 2027. causeId: the player's declared cause (kept through the watch).
+// The cause on a moment page: its status, and its first measure now and at the start. causeId: the player's declared cause (kept through the watch).
 function momentCauseHtml(causeId) {
     if (!causeId) return hasPlayer() ? reportLine('Your cause: none declared. The game is open; declare one in STRATEGY.') : '';
     const standing = causeId === 'own_side' && !hasPlayer() ? null : causeStandingOf(world, causeId);
@@ -1826,10 +1889,11 @@ function momentCauseHtml(causeId) {
         return standing.objective ? reportLine('Your cause — ' + standing.cause.name + ': ' + standing.objective.title + ' ' + percent(standing.objective.progress), 'gold') : '';
     }
     const measure = standing.measures[0];
-    return reportLine('Your cause — ' + standing.cause.name + ': ' + measure.label + ' ' + measure.nowText + ' (2027: ' + measure.startText + ')', 'gold');
+    return reportLine('Your cause — ' + standing.cause.name + ' (' + CAUSE_STATUS_TEXTS[standing.status] + '): ' + measure.label + ' ' + measure.nowText + ' (' + startPhraseOf(measure.startLabel, measure.startText) + ')', 'gold');
 }
 
-function momentPageHtml(momentId, causeId, isTimed) {
+// pagePositionText: where this page stands among the moments of the season ("1 of 3"), or ''.
+function momentPageHtml(momentId, causeId, isTimed, pagePositionText) {
     const moment = MOMENTS[momentId];
     const age = ageOf(world);
     const finale = FINALES[finaleIdOf(world)];
@@ -1840,13 +1904,15 @@ function momentPageHtml(momentId, causeId, isTimed) {
         + '<div class="moment-rules"><div class="rp-section">What changes now</div>' + escapeHtml(moment.rules) + '</div>'
         + reportLine('If it ended today: ' + finale.title + '. ' + finale.text)
         + momentCauseHtml(causeId)
-        + (isTimed ? '' : '<div class="brief-foot"><span></span><button class="btn btn-green" onclick="continueFromMoment()">CONTINUE →</button></div>');
+        + (isTimed ? '' : '<div class="brief-foot"><span class="end-world">' + (pagePositionText ? 'MOMENT ' + pagePositionText.toUpperCase() + ' OF THIS SEASON' : '') + '</span>'
+            + '<button class="btn btn-green" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'NEXT: ' + escapeHtml(MOMENTS[momentPageQueue[0]].title) + ' →' : 'CONTINUE →') + '</button></div>');
 }
 
 // The pages of the moments shown now, one after the other; afterPages runs when the last is closed.
 // isTimed: during the watch each page stays for a few seconds and goes by itself.
 const MOMENT_PAGE_SECONDS = 6;
 let momentPageQueue = [];
+let momentPageCount = 0;   // the pages of this season's moments, shown and to be shown
 let isMomentPageShowing = false;
 let afterMomentPages = null;
 let momentPageTimer = null;
@@ -1856,6 +1922,7 @@ function isMomentPageOpen() { return isMomentPageShowing; }
 function showMomentPages(momentIds, isTimed, afterPages) {
     if (!momentIds.length) { afterPages(); return; }
     momentPageQueue = momentIds.slice();
+    momentPageCount = momentIds.length;
     afterMomentPages = afterPages;
     isMomentPageTimed = isTimed;
     // Nothing else is told over a moment: the banner waits for the report.
@@ -1876,7 +1943,8 @@ function showNextMomentPage() {
     }
     isMomentPageShowing = true;
     const causeId = hasPlayer() ? world.player.causeId || null : watchedFormerPlayer ? watchedFormerPlayer.causeId || null : null;
-    document.getElementById('ending-body').innerHTML = momentPageHtml(momentId, causeId, isMomentPageTimed);
+    const pagePositionText = momentPageCount > 1 ? (momentPageCount - momentPageQueue.length) + ' of ' + momentPageCount : '';
+    document.getElementById('ending-body').innerHTML = momentPageHtml(momentId, causeId, isMomentPageTimed, pagePositionText);
     document.getElementById('screen-ending').scrollTop = 0;
     showScreen('ending');
     renderDecisionDialog();
@@ -1967,17 +2035,55 @@ window.closeReport = function () {
     if (world) renderDecisionDialog();
 };
 
+// How the role's standing compares with 2027, in plain words (no verdict on the player).
 function scoreRating(score) {
-    if (score > 1) return 'TRIUMPH';
-    if (score > 0.3) return 'ASCENDANT';
-    if (score > 0) return 'HOLDING';
-    if (score > -0.5) return 'DECLINING';
-    return 'DEFEATED';
+    if (score > 0.05) return 'AHEAD OF 2027';
+    if (score < -0.05) return 'BEHIND 2027';
+    return 'LEVEL WITH 2027';
 }
 
 // ═══════════════════════════════════════════
 //  ENDING
 // ═══════════════════════════════════════════
+function yearOfTurnNumber(turn) { return START_YEAR + Math.floor((turn - 1) / TURNS_PER_YEAR); }
+
+// A role that saw the world to its end: one sentence for each kind of role in each finale ({name} is the role's name).
+const FATE_IN_FINALE = {
+    state: {
+        last_day: '{name} is one of the last human governments, kept at the margins of a world whose machines no longer need people.',
+        garden: '{name} still has a government of its own. Around it the kept countries ask their people nothing, and some of its own people envy them.',
+        silence: '{name} governs its own people beside the vast works of the machines: small, free and unconsulted.',
+        ruin: '{name} came through the burning. Its government counts its people again and rations what is left.',
+        accord: '{name} lives under the Accord: slower machines, inspectors in its laboratories, and its own hands on the switch.',
+        company_world: '{name} still flies its flag, and more of its laws are written by the companies that hold its neighbours.',
+        glass_world: '{name} keeps its government in a world where most people are watched and cannot remove theirs.',
+        free_world: '{name} keeps its government in a world where most people can remove theirs.',
+        divided_world: '{name} stands behind one of the walls of a divided world, armed and watching the others.',
+    },
+    corporation: {
+        last_day: '{name} still runs, as a supplier to machines that have no use for its customers.',
+        garden: '{name} has nothing left to sell to people who are given everything. Its servers work for the machines that keep them.',
+        silence: '{name} trades along the human edges of the world. The machines build without it.',
+        ruin: '{name} sells generators and water filters in the ruins. Its datacenters are cold.',
+        accord: '{name} builds under inspection. Its frontier models are licensed, counted and slowed.',
+        company_world: '{name} is one of the owners of the world. Governments answer to its board.',
+        glass_world: '{name} serves the governments that watch. Its systems log every hour of their people.',
+        free_world: '{name} is a company among others: regulated, sued, and argued over in elections.',
+        divided_world: '{name} sells on one side of the walls and is banned on the others.',
+    },
+    nsa: {
+        last_day: '{name} keeps its people together in the places the machines have not yet wanted.',
+        garden: '{name} meets in the gardens of the kept world. Its members are fed, and still argue about what they are for.',
+        silence: '{name} lives on in the old towns at the edges of the machines\' works.',
+        ruin: '{name} is one of the few things still standing that people trust. It feeds the living and buries the dead.',
+        accord: '{name} lives in a slower world, and many of its members say it is the one they asked for.',
+        company_world: '{name} organises customers who have no vote. It meets where the contracts do not reach.',
+        glass_world: '{name} is watched at every meeting it holds. It speaks carefully, or it speaks in secret.',
+        free_world: '{name} marches, petitions and argues in a world that still lets it.',
+        divided_world: '{name} is welcome on one side of the walls and hunted on the other.',
+    },
+};
+
 // What became of the player's role, as { title, text }.
 function fateOfRole() {
     const name = displayName(world, world.player.id);
@@ -1987,36 +2093,124 @@ function fateOfRole() {
     if (endReason === 'ousted') return { title: 'YOUR GOVERNMENT FELL' + fellText.toUpperCase(), text: 'The people, the generals or the victors decided they no longer needed you. ' + name + ' is now ruled by ' + regimeLabel(player().regime) + ' ideology.' };
     if (endReason === 'machine_takeover') return { title: 'SET ASIDE' + fellText.toUpperCase(), text: name + ' passed to machine rule' + fellText + '. ' + (player().machineRule ? MACHINE_DISPOSITIONS[player().machineRule.disposition].description : 'People have since taken it back.') };
     if (endReason === 'dispersed') return { title: 'SCATTERED' + fellText.toUpperCase(), text: name + ' lost what it stood on' + fellText + ': no markets, or no followers, were left to it.' };
-    if (playerType() === 'state') return { title: 'YOU SAW IT THROUGH', text: name + ' is still governed by ' + rulerLabelOf(player()) + ', with ' + percent(player().gdp / listCountries(world).reduce(function (sum, country) { return sum + country.gdp; }, 0)) + ' of the world economy.' };
-    return { title: 'YOU SAW IT THROUGH', text: name + ' is still there at the end.' };
+    const kind = playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa';
+    const finaleId = world.finale ? world.finale.id : finaleIdOf(world);
+    let text = FATE_IN_FINALE[kind][finaleId].replace('{name}', name);
+    if (kind === 'state') {
+        const worldGdp = listCountries(world).reduce(function (sum, country) { return sum + country.gdp; }, 0);
+        text += ' It is governed by ' + rulerLabelOf(player()) + ', with ' + percent(player().gdp / worldGdp) + ' of the world economy.';
+    } else if (kind === 'corporation') {
+        const heldCount = capturedCountriesOf(world, player()).length;
+        text += ' Its footprint is ' + (100 * footprintShareOf(world, player())).toFixed(1) + '% of the world economy' + (heldCount ? ', and it holds ' + heldCount + (heldCount === 1 ? ' government.' : ' governments.') : '.');
+    } else {
+        text += ' Its followers are ' + (100 * followerShareOfWorld(world, world.player.id)).toFixed(1) + '% of humanity.';
+    }
+    return { title: 'YOU SAW IT THROUGH', text: text };
 }
 
-function playerPartHtml() {
+// ── The ending, in three pages ──
+// (1) THE LAST DAY OF THIS WORLD: the finale, its picture, the year, what became of work, power and people, the counts.
+// (2) HOW IT CAME TO THIS: the seven forks as sentences, each with its year where it has one; the fate of the role.
+// (3) YOUR PART: the cause, where the player pushed the world, and the player's acts grouped by action.
+const ENDING_ACT_LINE_COUNT = 8;
+const ENDING_PAGE_TITLES = ['THE LAST DAY OF THIS WORLD', 'HOW IT CAME TO THIS', 'YOUR PART'];
+let endingPageIndex = 0;
+
+// The year in which a fork was decided, or null where no single year decided it.
+function forkYearOf(worldFork) {
+    const history = world.history || {};
+    const machines = world.machines || {};
+    const accordTurn = world.turningPoints ? world.turningPoints.butlerian_accord : undefined;
+    let turn = 0;
+    if (worldFork.id === 'race') turn = world.thresholdTurn || 0;
+    else if (worldFork.id === 'displacement') turn = history.displacementTurn || 0;
+    else if (worldFork.id === 'breach') {
+        const outcomes = history.worldWarOutcomes || [];
+        turn = worldFork.branchId === 'ruin' ? history.ruinTurn || 0 : outcomes.length ? outcomes[outcomes.length - 1].turn : 0;
+    } else if (worldFork.id === 'holder') turn = worldFork.branchId === 'put_away' && accordTurn !== undefined ? accordTurn : world.thresholdTurn || 0;
+    else if (worldFork.id === 'delegation') turn = worldFork.branchId === 'ruler' ? machines.firstTurn || 0 : 0;
+    else if (worldFork.id === 'answer') turn = worldFork.branchId === 'withdraw' && accordTurn !== undefined ? accordTurn : 0;
+    return turn ? yearOfTurnNumber(turn) : null;
+}
+
+function endingFirstPageHtml(finale) {
+    const shares = machineSharesOf(world);
+    const machineStateCount = machineStatesOf(world).length;
+    function countText(count, singular, plural) { return (count === 0 ? 'no' : count) + ' ' + (count === 1 ? singular : plural); }
+    return '<div class="art-wide art-ending">' + finaleArtSvg(world.finale.id) + '</div>'
+        + '<div class="end-verdict finale-' + world.finale.id + '">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · ' + ENDING_PAGE_TITLES[0] + '</div>'
+        + finaleClosingHtml(finale)
+        + '<div class="rp-quote">' + (machineStateCount ? countText(machineStateCount, 'state is', 'states are') + ' governed by machines, holding ' + percent(shares.total) + ' of the world economy. ' : 'No state is governed by machines. ')
+        + countText(world.stats.regimeChanges.length, 'regime', 'regimes') + ' fell along the way; ' + countText(world.stats.worldWars || 0, 'world war', 'world wars') + ' and ' + countText(world.stats.nuclearStrikes || 0, 'nuclear strike', 'nuclear strikes') + '.</div>';
+}
+
+function endingSecondPageHtml(finale) {
+    let html = '<div class="end-verdict finale-' + world.finale.id + '">' + ENDING_PAGE_TITLES[1] + '</div><div class="end-world">' + world.finale.year + ' · ' + escapeHtml(finale.title) + '</div>'
+        + '<div class="rp-section">The seven forks</div>'
+        + forksOf(world).map(function (worldFork) {
+            const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
+            const year = forkYearOf(worldFork);
+            return '<div class="rp-text">' + (year ? '<b>' + year + '</b> — ' : '') + escapeHtml(branch ? branch.sentence || branch.label : worldFork.question) + '</div>';
+        }).join('');
+    if (hasPlayer()) {
+        const fate = fateOfRole();
+        html += '<div class="rp-section">' + escapeHtml(displayName(world, world.player.id)) + ' — ' + escapeHtml(fate.title) + '</div><div class="rp-text">' + escapeHtml(fate.text) + '</div>';
+    }
+    return html;
+}
+
+// The player's own acts (not the computer's after the role was gone), grouped by action, the most frequent first:
+// [{ label, count, firstYear, lastYear }].
+function playerActsByActionOf(actionLabels) {
+    const lastTurnOfPlayer = world.formerPlayer ? world.formerPlayer.turn : Infinity;
+    const groupByActionId = {};
+    for (const act of world.stats.actions) {
+        if (act.actorId !== world.player.id || !act.success || act.turn > lastTurnOfPlayer) continue;
+        const year = yearOfTurnNumber(act.turn);
+        const group = groupByActionId[act.actionId] || (groupByActionId[act.actionId] = { label: actionLabels[act.actionId] || act.actionId, count: 0, firstYear: year, lastYear: year });
+        group.count += 1;
+        group.firstYear = Math.min(group.firstYear, year);
+        group.lastYear = Math.max(group.lastYear, year);
+    }
+    return Object.values(groupByActionId).sort(function (first, second) { return second.count - first.count || first.firstYear - second.firstYear; });
+}
+function actGroupText(group) {
+    const timesText = group.count === 1 ? 'once' : group.count === 2 ? 'twice' : group.count + ' times';
+    return group.label + ' — ' + timesText + ', ' + (group.firstYear === group.lastYear ? group.firstYear : group.firstYear + '–' + group.lastYear);
+}
+
+function endingThirdPageHtml(finale) {
     const actionLabels = {};
     for (const action of ACTIONS[playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa']) actionLabels[action.id] = action.label;
     const part = playerPartOf(world, world.player.id, actionLabels);
-    const fate = fateOfRole();
-    let html = '<div class="rp-section">Your part — ' + escapeHtml(fate.title) + '</div><div class="rp-text">' + escapeHtml(fate.text) + '</div>';
+    let html = '<div class="end-verdict finale-' + world.finale.id + '">' + ENDING_PAGE_TITLES[2] + '</div><div class="end-world">' + escapeHtml(displayName(world, world.player.id).toUpperCase()) + ' · ' + escapeHtml(finale.title) + '</div>';
     const chosenCause = causeOfPlayer(world);
-    if (chosenCause && chosenCause.id !== 'own_side') {
-        const standing = causeStandingOf(world, chosenCause.id);
-        html += '<div class="rp-section">Your cause — ' + escapeHtml(chosenCause.name) + (standing.holds ? ': it holds' : ': it did not hold') + '</div>'
-            + '<div class="rp-text">' + escapeHtml(chosenCause.text) + '</div>'
-            + standing.measures.map(function (measure) { return reportLine(measure.label + ': ' + measure.nowText + ' (2027: ' + measure.startText + ')', measure.tone === 'good' ? 'gold' : ''); }).join('');
-    } else if (!chosenCause) {
+    if (!chosenCause) {
         html += '<div class="rp-section">Your cause</div><div class="rp-text">You declared none. You played as you saw fit.</div>';
+    } else {
+        const standing = causeStandingOf(world, chosenCause.id);
+        html += '<div class="rp-section">Your cause — ' + escapeHtml(chosenCause.name) + ': ' + (standing.holds ? 'it holds' : 'it did not hold') + '</div>';
+        if (chosenCause.id === 'own_side') {
+            html += standing.objective ? reportLine(standing.objective.title + ': ' + percent(standing.objective.progress) + ' of the way', standing.holds ? 'gold' : '') : '';
+        } else {
+            html += '<div class="rp-text">' + escapeHtml(chosenCause.text) + '</div>'
+                + standing.measures.map(function (measure) {
+                    return reportLine(measure.label + ' — ' + startPhraseOf(measure.startLabel, measure.startText) + ' → at the end: ' + measure.nowText, measure.tone === 'good' ? 'tone-good' : measure.tone === 'bad' ? 'tone-bad' : '');
+                }).join('');
+        }
     }
     if (part.pushes.length) {
         html += '<div class="rp-section">Where you pushed the world, and where it went</div>' + part.pushes.map(function (push) {
             return reportLine(push.question + ' You pushed toward ' + push.pushedToward.toLowerCase() + ' (' + push.actCount + (push.actCount === 1 ? ' act' : ' acts') + '); the world went: ' + push.worldWent.toLowerCase() + '.', push.isSameWay ? 'gold' : '');
         }).join('');
     }
-    if (part.graveActs.length) {
-        html += '<div class="rp-section">Your gravest acts</div><div class="rp-grid">' + part.graveActs.slice(-ENDING_GRAVE_ACT_COUNT).map(function (act) { return reportLine(act.year + ' — ' + act.text); }).join('') + '</div>';
-    }
+    const actGroups = playerActsByActionOf(actionLabels);
+    html += '<div class="rp-section">What you did</div>';
+    html += actGroups.length ? '<div class="rp-grid">' + actGroups.slice(0, ENDING_ACT_LINE_COUNT).map(function (group) { return reportLine(actGroupText(group)); }).join('') + '</div>'
+        + (actGroups.length > ENDING_ACT_LINE_COUNT ? reportLine('and ' + (actGroups.length - ENDING_ACT_LINE_COUNT) + ' other kinds of act') : '')
+        : reportLine('You did nothing the world recorded.');
     return html;
 }
-const ENDING_GRAVE_ACT_COUNT = 12;
 
 // What became of work, of power and of people: three short paragraphs, each led by its word.
 function finaleClosingHtml(finale) {
@@ -2030,9 +2224,13 @@ function finaleClosingHtml(finale) {
 
 // The finale's cue is heard once, the first time its ending is shown; coming back to the ending is quiet.
 let finaleCueWorld = null;
-function showEnding() {
+window.showEndingPage = function (pageIndex) {
+    endingPageIndex = pageIndex;
+    playSound('select');
+    renderEnding();
+};
+function renderEnding() {
     const finale = world.finale ? FINALES[world.finale.id] : null;
-    const buttonsHtml = '<div class="brief-foot">';
     // A world watched from the title screen has no player: its ending is the finale alone.
     const playAgainHtml = '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>';
     const chronicleHtml = hasPlayer() ? '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button>' : '';
@@ -2043,25 +2241,24 @@ function showEnding() {
         html = '<div class="art-wide art-ending">' + endingArtSvg('defeat') + '</div>'
             + '<div class="end-verdict defeat">' + escapeHtml(fate.title) + '</div><div class="end-world">' + world.year + ' · THE WORLD GOES ON</div>'
             + '<div class="rp-text">' + escapeHtml(fate.text) + '</div><div class="rp-quote">The world has not ended. You can watch where it goes without you.</div>'
-            + buttonsHtml + '<button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>' + playAgainHtml + chronicleHtml + '</div>';
+            + '<div class="brief-foot"><button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>' + playAgainHtml + chronicleHtml + '</div>';
     } else {
-        const forks = forksOf(world);
-        const shares = machineSharesOf(world);
-        html = '<div class="art-wide art-ending">' + finaleArtSvg(world.finale.id) + '</div>'
-            + '<div class="end-verdict finale-' + world.finale.id + '">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · HOW THE WORLD ENDED</div>'
-            + '<div class="rp-text">' + escapeHtml(finale.text) + '</div>'
-            + finaleClosingHtml(finale)
-            + '<div class="rp-quote">' + machineStatesOf(world).length + ' states are governed by machines, holding ' + percent(shares.total) + ' of the world economy. '
-            + world.stats.regimeChanges.length + ' regimes fell along the way; ' + (world.stats.worldWars || 0) + ' world wars and ' + (world.stats.nuclearStrikes || 0) + ' nuclear strikes.</div>'
-            + '<div class="rp-section">How it came to this — the seven forks</div><div class="rp-grid">' + forks.map(function (worldFork) {
-                const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
-                return reportLine(worldFork.question + ' ' + (branch ? branch.label : '') + '.');
-            }).join('') + '</div>'
-            + (hasPlayer() ? playerPartHtml() : '')
-            + buttonsHtml + playAgainHtml + chronicleHtml + '</div>';
+        const pageCount = hasPlayer() ? 3 : 2;
+        const pageIndex = Math.min(endingPageIndex, pageCount - 1);
+        const pageBuilders = [endingFirstPageHtml, endingSecondPageHtml, endingThirdPageHtml];
+        const backHtml = pageIndex > 0 ? '<button class="btn" onclick="showEndingPage(' + (pageIndex - 1) + ')">← BACK</button>' : '<span></span>';
+        const nextHtml = pageIndex < pageCount - 1 ? '<button class="btn btn-green" title="' + ENDING_PAGE_TITLES[pageIndex + 1] + '" onclick="showEndingPage(' + (pageIndex + 1) + ')">NEXT →</button>' : '<span></span>';
+        html = pageBuilders[pageIndex](finale)
+            + '<div class="brief-foot">' + backHtml + playAgainHtml + chronicleHtml + nextHtml + '</div>'
+            + '<div class="end-world">PAGE ' + (pageIndex + 1) + ' OF ' + pageCount + '</div>';
     }
     document.getElementById('ending-body').innerHTML = html;
     document.getElementById('screen-ending').scrollTop = 0;
+}
+function showEnding() {
+    const finale = world.finale ? FINALES[world.finale.id] : null;
+    endingPageIndex = 0;
+    renderEnding();
     // Nothing of the game is told over the ending.
     headlineQueue = [];
     document.getElementById('headline').className = 'off';
@@ -2079,6 +2276,9 @@ function showEnding() {
 // One season every WATCH_STEP_MILLISECONDS on the globe in the IDEOLOGY view, so that the map is seen to darken as the
 // machines take states; a caption gives the year and the latest great news; the moments stop it for a few seconds each.
 const WATCH_STEP_MILLISECONDS = 700;
+// During the watch the earth turns by itself, slowly and steadily, once in this many seconds, so that the darkening is
+// seen around the world.
+const WATCH_SECONDS_PER_TURN_OF_THE_EARTH = 80;
 let isWatching = false;
 function watchCaptionHtml(latestLine) {
     const age = ageOf(world);
@@ -2107,9 +2307,11 @@ function runWatch(formerPlayer, afterWatch) {
     activeMapView = 'ideology';
     syncAgeTheme();
     drawWatchedGlobe();
+    setGlobeTurn(2 * Math.PI / WATCH_SECONDS_PER_TURN_OF_THE_EARTH);
     let latestLine = '';
     function finishWatch() {
         isWatching = false;
+        setGlobeTurn(0);
         captionElement.classList.add('off');
         if (wasHudShown) hudElement.style.display = 'block';
         // Nothing the world logged during the watch comes back later as a banner.
@@ -2244,7 +2446,9 @@ function treeDoctrineHtml() {
     return title + '<div class="aims-note">The standing way your side works. You have none yet: it comes with the direction you choose in the third row of YOUR COURSE.</div>'
         + directions.map(function (focus) {
             const doctrine = doctrineById[focus.doctrine];
-            return '<div class="obj-row"><div class="obj-label">' + escapeHtml(focus.name) + ' → ' + escapeHtml(doctrine.name) + '</div>'
+            // A direction named as its doctrine is named once.
+            const directionText = focus.name === doctrine.name ? doctrine.name : focus.name + ' → ' + doctrine.name;
+            return '<div class="obj-row"><div class="obj-label">' + escapeHtml(directionText) + '</div>'
                 + '<div class="obj-status">' + escapeHtml(doctrine.description || '') + '</div></div>';
         }).join('');
 }
@@ -2311,33 +2515,68 @@ window.pickCause = function (causeId) {
 window.openCause = function () { strategySubTab = 'aims'; showTab('strategy'); };
 function isOwnSideTheCause() { const chosen = causeOfPlayer(world); return Boolean(chosen && chosen.id === 'own_side'); }
 
-function causeMeasuresHtml(standing) {
-    return '<div class="dom-stats">' + standing.measures.map(function (measure) {
-        return statHtml(escapeHtml(measure.label), measure.nowText + ' <span class="cause-start">2027: ' + measure.startText + '</span>', measure.tone === 'good' ? 'dom-pos' : measure.tone === 'bad' ? 'dom-neg' : '');
-    }).join('') + '</div>';
+// The measures of a cause: now, last season (for the declared cause) and at the start. Green: better than at the start. Red: worse.
+function causeMeasuresHtml(causeId) {
+    const standing = causeStandingOf(world, causeId);
+    const report = causeOfPlayer(world) && causeOfPlayer(world).id === causeId ? causeReportOf(world) : null;
+    return '<div class="dom-stats">' + standing.measures.map(function (measure, measureIndex) {
+        const reportLineOfMeasure = report ? report.lines[measureIndex] : null;
+        const earlierText = (reportLineOfMeasure ? 'last season ' + reportLineOfMeasure.lastSeasonText + ' · ' : '') + startPhraseOf(measure.startLabel, measure.startText);
+        return statHtml(escapeHtml(measure.label), measure.nowText + ' <span class="cause-start">' + escapeHtml(earlierText) + '</span>', measure.tone === 'good' ? 'dom-pos' : measure.tone === 'bad' ? 'dom-neg' : '');
+    }).join('') + '</div>'
+        + '<div class="aims-note">As the world stands today, this cause <b>' + CAUSE_STATUS_TEXTS[standing.status] + '</b>.'
+        + (standing.status === 'untested' ? ' The world is not put to its test before ' + (causeId === 'human_hands' ? 'the Threshold.' : 'the Upheaval, nor before 2031.') : '')
+        + ' Green: better than at the start. Red: worse.</div>';
 }
 
-function causeColumnHtml(evaluation) {
+// The cause shown on the page: the one the player opened, else the declared one, else none.
+function shownCauseIdNow() {
     const chosen = causeOfPlayer(world);
-    const shownId = shownCauseId || (chosen ? chosen.id : 'human_hands');
-    const standing = causeStandingOf(world, shownId);
+    return shownCauseId || (chosen ? chosen.id : null);
+}
+
+function causeColumnHtml() {
+    const chosen = causeOfPlayer(world);
+    const shownId = shownCauseIdNow();
     let html = '<div class="dom-section-title">YOUR CAUSE</div>'
         + '<div class="aims-note">The game is open: no role binds you. Declare what you work for, and change it when you like. It costs nothing, and at the end the world is read against it.</div>'
         + '<div class="cause-list">' + CAUSES.map(function (cause) {
             const isChosen = Boolean(chosen && chosen.id === cause.id);
             return '<button class="hud-btn cause-btn' + (cause.id === shownId ? ' shown' : '') + (isChosen ? ' chosen' : '') + '" onclick="showCause(\'' + cause.id + '\')">' + (isChosen ? '✔ ' : '') + escapeHtml(cause.name) + '</button>';
-        }).join('') + '</div>'
-        + '<div class="cause-card"><div class="dom-name">' + escapeHtml(standing.cause.name) + '</div><div class="aims-note">' + escapeHtml(standing.cause.text) + '</div>';
-    if (shownId === 'own_side') {
-        html += '<div class="dom-hdr"><div class="emblem">' + emblemSvg(emblemKeyFor(playerType(), player())) + '</div><div><div class="dom-name">' + escapeHtml(evaluation.title) + ' — ' + percent(evaluation.progress) + '</div>'
-            + '<span class="dom-faction">' + escapeHtml(evaluation.summary) + '</span></div></div>' + conditionsHtml(evaluation);
-    } else {
-        html += causeMeasuresHtml(standing)
-            + '<div class="aims-note">As the world stands today, this cause ' + (standing.holds ? '<b>holds</b>.' : 'does not hold yet.') + ' Green: better than in 2027. Red: worse.</div>';
-    }
+        }).join('') + '</div>';
+    if (!shownId) return html + '<div class="cause-card"><div class="aims-note">You have declared no cause. Open one above to read what it asks, what serves it for your role, and how the world stands for it.</div></div>';
+    const cause = CAUSES.find(function (candidate) { return candidate.id === shownId; });
+    html += '<div class="cause-card"><div class="dom-name">' + escapeHtml(cause.name) + '</div><div class="aims-note">' + escapeHtml(cause.text) + '</div>';
     html += chosen && chosen.id === shownId ? '<div class="doc-perk"><b>THIS IS YOUR CAUSE</b></div>'
         : '<button class="btn btn-green cause-pick" onclick="pickCause(\'' + shownId + '\')">MAKE THIS YOUR CAUSE</button>';
     return html + '</div>';
+}
+
+// WHAT SERVES IT, for this role: the actions by name (each explains itself on hover), the answers of the AI policy
+// tree, and the note that says plainly what the role can and cannot do. An action the rules do not have yet is named
+// by its id, marked pending.
+function servingOptionsHtml(causeId) {
+    const options = servingOptionsOf(causeId, playerType());
+    if (!options) return '';
+    const actorType = playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa';
+    let html = '<div class="dom-section-title">WHAT SERVES IT</div><div class="aims-note">' + escapeHtml(options.note) + '</div>';
+    if (options.actionIds.length) {
+        html += '<div class="aims-line">Actions: ' + options.actionIds.map(function (actionId) {
+            const action = findActionOfType(actorType, actionId);
+            return action ? actionTermHtml(actorType, action) : escapeHtml(actionId) + ' (pending)';
+        }).join(' · ') + '</div>';
+    }
+    const aiPolicyTree = playerHasFocusTree() ? focusTrackTreeOf(world, world.player.id, 'aiPolicy') : null;
+    if (aiPolicyTree) {
+        const answerLines = [];
+        options.aiPolicyColumns.forEach(function (column, row) {
+            if (column === null || column === undefined) return;
+            const answer = aiPolicyTree.focuses.find(function (focus) { return focus.row === row && focus.column === column; });
+            if (answer) answerLines.push('<div class="aims-line">' + escapeHtml((aiPolicyTree.rowLabels[row] || 'Row ' + (row + 1)) + ': ' + answer.name) + '</div>');
+        });
+        if (answerLines.length) html += '<div class="aims-note">In the AI policy tree:</div>' + answerLines.join('');
+    }
+    return html;
 }
 
 // The cause, on the globe: one line that opens its page.
@@ -2347,7 +2586,7 @@ function causeLineHtml() {
         + (chosen ? escapeHtml(chosen.name) : 'None declared: the game is open. Choose what you work for →') + '</div>';
     if (chosen && chosen.id !== 'own_side') {
         const measure = causeStandingOf(world, chosen.id).measures[0];
-        html += '<div class="obj-status">' + escapeHtml(measure.label) + ': ' + measure.nowText + ' (2027: ' + measure.startText + ')</div>';
+        html += '<div class="obj-status">' + escapeHtml(measure.label) + ': ' + measure.nowText + ' (' + escapeHtml(startPhraseOf(measure.startLabel, measure.startText)) + ')</div>';
     }
     return html + '</div>';
 }
@@ -2360,15 +2599,27 @@ function renderStrategy() {
     const actor = player();
     const evaluation = evaluateObjective(world, playerId);
     const permission = canChangeDoctrine(world, playerId);
+    const shownId = shownCauseIdNow();
     // First column: the cause the player works for, chosen freely.
     // Under it the seven forks, where the fork line of the globe's panel leads.
-    let wantsHtml = causeColumnHtml(evaluation) + (playerHasFocusTree() ? '' : milestonesHtml()) + (guideHides('race') ? '' : forksListHtml());
-    // Second column: how it is done, and where the side stands in the world.
-    const reachColumnHtml = (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '') + reachHtml();
-    // Third column: the standing. The great events ahead go under the reach.
+    const wantsHtml = causeColumnHtml() + (playerHasFocusTree() ? '' : milestonesHtml()) + (guideHides('race') ? '' : forksListHtml());
+    // Second column: what serves the cause for this role (for the tradition of the role: how it works), and the reach.
+    let servingColumnHtml;
+    if (shownId === 'own_side') {
+        servingColumnHtml = '<div class="dom-section-title">THE TRADITION OF YOUR ROLE — ' + escapeHtml(evaluation.title) + ' · ' + percent(evaluation.progress) + '</div>'
+            + '<div class="aims-note">' + escapeHtml(evaluation.summary) + '</div>' + conditionsHtml(evaluation)
+            + (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '');
+    } else if (shownId) {
+        servingColumnHtml = servingOptionsHtml(shownId);
+    } else {
+        servingColumnHtml = '<div class="dom-section-title">WHAT SERVES IT</div><div class="aims-note">Open a cause to see which actions and which answers of the AI policy tree serve it for your role.</div>';
+    }
+    servingColumnHtml += reachHtml();
+    // Third column: the cause's measures (for the tradition of the role: its standing), the great events ahead, the doctrine.
     const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
-    let standingHtml = scoreSectionHtml();
-    const turningPointsHtml = '<div class="dom-section-title">TURNING POINTS AHEAD</div>'
+    let standingHtml = shownId === 'own_side' ? scoreSectionHtml()
+        : shownId ? '<div class="dom-section-title">HOW THE WORLD STANDS FOR IT</div>' + causeMeasuresHtml(shownId) : '';
+    standingHtml += '<div class="dom-section-title">TURNING POINTS AHEAD</div>'
         + '<div class="aims-note">The great events the world is closest to, with the chance of each in a year. Each remakes the world once; none ends the game.</div>'
         + '<div class="dom-stats paired">' + outlook.map(function (entry) {
             return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
@@ -2386,7 +2637,7 @@ function renderStrategy() {
             }).join('') + '</div>';
     }
     element.classList.add('packed', 'aims');
-    element.innerHTML = '<div class="aims-grid"><div class="aims-column">' + wantsHtml + '</div><div class="aims-column">' + reachColumnHtml + turningPointsHtml + '</div><div class="aims-column">' + standingHtml + '</div></div>' + doctrineHtml;
+    element.innerHTML = '<div class="aims-grid"><div class="aims-column">' + wantsHtml + '</div><div class="aims-column">' + servingColumnHtml + '</div><div class="aims-column">' + standingHtml + '</div></div>' + doctrineHtml;
 }
 
 // ═══════════════════════════════════════════
@@ -2415,6 +2666,8 @@ function idleFocusTrackIds() {
 // One line under the name of a focus in the tree: where it stands.
 function focusStandingText(entry) {
     if (entry.status === 'done') return '✔ done';
+    // A standing campaign fought once or more is open again.
+    if (entry.status === 'available' && entry.campaignsDone) return '✔ ×' + entry.campaignsDone + ' · fight again';
     if (entry.status === 'current') return '▶ ' + seasonsText(entry.seasonsLeft) + ' left';
     if (entry.status === 'closed') return '✕ closed';
     if (entry.status === 'locked') {
@@ -2505,7 +2758,7 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
     const rowLabelsHtml = rowLabels.map(function (label, rowIndex) {
         return '<div class="focus-row-band" style="top:' + (100 * rowIndex / rowCount) + '%;height:' + (100 / rowCount) + '%"><span class="focus-row-label">' + label + '</span></div>';
     }).join('');
-    const doneCount = entries.filter(function (entry) { return entry.status === 'done'; }).length;
+    const doneCount = entries.filter(function (entry) { return entry.status === 'done' || entry.campaignsDone > 0; }).length;
     const tree = focusTrackTreeOf(world, world.player.id, trackId);
     return '<div class="focus-column' + (trackId === 'aiPolicy' ? ' narrow' : '') + '"><div class="focus-tree-title" title="' + escapeHtml(tree.situation) + '">' + FOCUS_TRACK_NAMES[trackId]
         + ' <span>' + doneCount + ' of ' + entries.length + ' done</span></div>'
@@ -2551,13 +2804,17 @@ function renderFocus() {
     const selectedTrackId = trackIdByFocusId[selectedFocusId];
     const focus = selected.focus;
     const current = currentFocusOf(world, playerId, selectedTrackId);
-    const closedNames = (focus.exclusiveWith || []).map(function (otherId) { return entryById[otherId].focus.name; });
-    const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
+    // What this answer closes: for an answer still to be begun, only what is not closed already.
+    const closedNames = (focus.exclusiveWith || []).filter(function (otherId) { return selected.status !== 'available' || entryById[otherId].status !== 'closed'; })
+        .map(function (otherId) { return entryById[otherId].focus.name; });
+    const campaignsDone = selected.campaignsDone || 0;
+    const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: campaignsDone ? 'COMPLETED ×' + campaignsDone + ' — OPEN AGAIN' : 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
     let cardHtml = '<div class="focus-card-head"><div class="focus-card-icon ' + selected.status + '">' + focusIconHtml(focus) + '</div><div><div class="focus-card-status ' + selected.status + '">' + FOCUS_TRACK_NAMES[selectedTrackId] + ' · ' + statusTexts[selected.status] + '</div>'
         + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div></div></div>'
         + '<div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
         + '<div class="dom-section-title">WHAT IT DOES WHEN COMPLETE</div>' + focusEffectLinesHtml(focus, 'focus-card-line')
         + '<div class="dom-section-title">WHAT IT TAKES</div><div class="focus-card-line tone-neutral">' + seasonsText(focus.seasons) + (focus.cost ? ' and ' + focus.cost + ' power points' : ', no power points') + '</div>';
+    if (campaignsDone) cardHtml += '<div class="focus-card-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
     if (closedNames.length && selected.status !== 'closed') {
         cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
     }
@@ -2569,7 +2826,7 @@ function renderFocus() {
     }
     if (selected.status === 'available') {
         const isAffordable = actor.powerPoints >= (focus.cost || 0);
-        cardHtml += '<div class="focus-card-foot"><button class="btn btn-green" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">BEGIN</button>'
+        cardHtml += '<div class="focus-card-foot"><button class="btn btn-green" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">' + (campaignsDone ? 'BEGIN AGAIN' : 'BEGIN') + '</button>'
             + (isAffordable ? '' : '<span class="focus-card-line tone-bad">needs ' + focus.cost + ' power points</span>')
             + (current && isAffordable ? '<span class="focus-card-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</span>' : '') + '</div>';
     } else if (selected.status === 'current') {

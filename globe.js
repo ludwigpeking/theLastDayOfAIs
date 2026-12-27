@@ -7,6 +7,10 @@ let scene, camera, renderer, controls;
 let earth, earthMat, earthShader, moon;
 let maskX, maskT, bordX, bordT;
 let spinning = true;
+// A steady turn of the earth set from outside (the watch of the world's end), in radians per second; 0: the ordinary spin.
+let steadyTurnRadiansPerSecond = 0;
+let lastFrameMilliseconds = 0;
+export function setGlobeTurn(radiansPerSecond) { steadyTurnRadiansPerSecond = radiansPerSecond || 0; }
 const countryMap = new Map();   // numeric id → rawName
 const idToCode   = new Map();   // numeric id → COUNTRIES code
 
@@ -915,7 +919,12 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
     const earthInverseRotation = new THREE.Quaternion();
     (function animate() {
         requestAnimationFrame(animate);
-        if (spinning) earth.rotation.y += 0.00003;
+        const frameMilliseconds = performance.now();
+        // A frame after a long pause (a hidden tab) does not jump the earth round.
+        const frameSeconds = lastFrameMilliseconds ? Math.min(0.1, (frameMilliseconds - lastFrameMilliseconds) / 1000) : 0;
+        lastFrameMilliseconds = frameMilliseconds;
+        if (steadyTurnRadiansPerSecond) earth.rotation.y += steadyTurnRadiansPerSecond * frameSeconds;
+        else if (spinning) earth.rotation.y += 0.00003;
         cloudTimeUniform.value = performance.now() * 0.001;
         // Sun direction in earth-local space, for cloud-shadow parallax on the ground
         sunDirectionEarthLocalUniform.value.copy(sunDirectionWorld).applyQuaternion(earthInverseRotation.copy(earth.quaternion).invert());
