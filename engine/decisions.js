@@ -1,9 +1,13 @@
 // Decisions: the world addresses the player. A hostile act, a crisis, an offer or a threshold arrives as a question
-// with two to four priced answers, to be given before the season ends. An unanswered question takes its default.
+// with two to five priced answers, to be given before the season ends. An unanswered question takes its default.
 //   - hostile act: someone struck you — absorb it, answer in kind, expose it, or settle quietly (a truce)
 //   - crisis: forces mass at a flashpoint — mediate, deter, profit, or stay out; the answer moves the odds of war
-//   - offer: a corporation, a great power, a movement or an exile wants something from you, and pays or threatens
-//   - threshold: the machines pass human ability — pause, race, or watch
+//   - offer: a corporation, a great power, a movement or an exile wants something from you, and pays or threatens.
+//     Each kind comes at most three times a game, each time in other words; some belong to one age only.
+//   - threshold: somebody has built a system that improves itself. The heaviest question of the game: its answers
+//     depend on who crossed it and commit the player for years (treaty binding, lasting factors, income).
+//   - the Reckoning: recognise a machine state, refugees from one, the common front, your home under machine rule
+//   - world war: a war of the great powers that names the player asks once — fight, supply, or stay out
 // Pure rules on the world object; no DOM. Decisions are plain data, so the world stays serialisable.
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, shiftPolitics, changeFollowers,
@@ -11,10 +15,24 @@ import {
 } from './world.js';
 import { POLITICAL_IDEOLOGIES, IDEOLOGY_LABELS } from './schema.js';
 import { nextRandom } from './random.js';
-import { rivalsOf } from './rivalry.js';
+import { rivalsOf, areFellowFreeStates } from './rivalry.js';
 import { endWar, offerPeace, collapseChanceOf } from './politics.js';
+import {
+    capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, treatyBindingOf, ensureTreatyBindings, mostCapableActorIdsOf,
+    releaseWeights, SELF_IMPROVEMENT_CAPABILITY, SELF_IMPROVEMENT_TECH,
+} from './capability.js';
+import { machineStatesOf, isMachineRuled, liberate, MACHINE_DISPOSITIONS } from './machines.js';
+import { ageOf } from './history.js';
+import { researchOutputOf, grantTech } from './research.js';
 
 const MAXIMUM_PENDING_DECISIONS = 3;
+// A moment of the world (the Threshold, a world war, the player's home lost to machines) is asked even when
+// ordinary questions are already waiting.
+const MAXIMUM_PENDING_WITH_MOMENTS = MAXIMUM_PENDING_DECISIONS + 2;
+// No offer, crisis or question of the Reckoning is asked a fourth time.
+const MAXIMUM_TIMES_ASKED = 3;
+// An offer of the same kind is not made again within three years, so that its three times spread over the ages.
+const OFFER_REST_SEASONS = 12;
 const OFFER_CHANCE_PER_SEASON = 0.3;
 const LONGEST_SEASONS_WITHOUT_DECISION = 4;
 const TRUCE_YEARS_AFTER_SETTLEMENT = 3;
@@ -34,6 +52,15 @@ function ensureDecisionState(world) {
     if (!world.truces) world.truces = {};
     if (!world.nextDecisionId) world.nextDecisionId = 1;
     if (world.lastDecisionTurn === undefined) world.lastDecisionTurn = 0;
+    // What has been asked already, so that nothing is asked a fourth time (a save from before starts afresh).
+    if (!world.decisionMemory) {
+        world.decisionMemory = {
+            offerCounts: {}, offerLastTurns: {}, crisisCountsByPlace: {}, machineStatesSeen: [], recognitionCount: 0,
+            commonFrontAsked: false, homeLossAsked: {}, worldWarsAsked: [],
+        };
+    }
+    if (!world.decisionMemory.offerLastTurns) world.decisionMemory.offerLastTurns = {};
+    return world.decisionMemory;
 }
 
 function playerOf(world) { return world.player ? getActor(world, world.player.id) : null; }
@@ -111,18 +138,116 @@ export function isHeldByTruce(world, actorId, actionId, targetId) {
     return String(targetId) === world.player.id || (world.player.type !== 'state' && home && String(targetId) === home.id && actionId !== 'protest');
 }
 
-function raiseDecision(world, decision) {
+// isMoment: a moment of the world, asked even when ordinary questions are waiting.
+// announcement: what the log says while the answer is awaited, when the title should not be repeated there.
+function raiseDecision(world, decision, isMoment, announcement) {
     ensureDecisionState(world);
-    if (world.decisions.length >= MAXIMUM_PENDING_DECISIONS) return null;
+    if (world.decisions.length >= (isMoment ? MAXIMUM_PENDING_WITH_MOMENTS : MAXIMUM_PENDING_DECISIONS)) return null;
     decision.id = world.nextDecisionId++;
     decision.raisedTurn = world.turn;
     world.decisions.push(decision);
     world.lastDecisionTurn = world.turn;
-    addLogEntry(world, { kind: 'decision', targetId: world.player.id, importance: 2, text: 'DECISION: ' + decision.title + ' — your answer is awaited' });
+    addLogEntry(world, { kind: 'decision', targetId: world.player.id, importance: 2, text: 'DECISION: ' + (announcement || decision.title) + ' — your answer is awaited' });
     return decision;
 }
 
 function option(id, label, cost, effect) { return { id: id, label: label, cost: cost, effect: effect }; }
+
+// ── What an answer leaves behind ────────────────────────────────────────────
+// Lasting factors are kept where the focuses keep theirs (world.lastingFactorOf reads them): research, takeoverRisk,
+// riskCarried, aiGrowth, alienation. An actor that walks no focus tree has no such record; every role of the game
+// has a tree, so this matters only to tools that play without one.
+function multiplyLastingFactor(actor, factorName, factor) {
+    const modifiers = actor && actor.focus ? actor.focus.modifiers : null;
+    if (!modifiers) return;
+    if (!modifiers.lastingFactors) modifiers.lastingFactors = {};
+    modifiers.lastingFactors[factorName] = (modifiers.lastingFactors[factorName] || 1) * factor;
+}
+function multiplyActionCost(actor, actionId, factor) {
+    const modifiers = actor && actor.focus ? actor.focus.modifiers : null;
+    if (!modifiers) return;
+    modifiers.costFactors[actionId] = (modifiers.costFactors[actionId] || 1) * factor;
+}
+// Power points every season, for good (simulation.incomeOf reads it for every kind of actor).
+function addIncomeBonus(actor, incomeShare) { actor.incomeBonus = (actor.incomeBonus || 0) + incomeShare; }
+function multiplyMarketShares(corporation, factor) {
+    for (const countryId of Object.keys(corporation.shares)) corporation.shares[countryId] = clamp(corporation.shares[countryId] * factor, 0, 60);
+}
+function multiplyFollowersIn(world, country, nonStateId, factor) {
+    if (country) changeFollowers(world, country.id, nonStateId, (factor - 1) * (country.followers[nonStateId] || 0));
+}
+
+function percentText(fraction) { return Math.round(100 * fraction) + '%'; }
+function signedPercentText(fraction) { return (fraction >= 0 ? '+' : '−') + Math.round(100 * Math.abs(fraction)) + '%'; }
+// "Pushes “Race or restraint?” toward Restraint": the fork of history.forksOf that an answer moves, by its question.
+function forkPushText(question, branchLabel) { return 'Pushes “' + question + '” toward ' + branchLabel; }
+
+// ── Treaty bindings: the same numbers as capability.js, actions.js and simulation.js ──
+// simulation.updateGlobals: since the Threshold world AI risk tends to at least this, less what the leader's binding holds back.
+const SELF_IMPROVEMENT_RISK_FLOOR = 25;
+const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
+// actions.breakTreatyByRacing: from this binding racing breaks it, from the next it is told to the world, and a second
+// break within three years is told quietly.
+const BINDING_BROKEN_BY_RACING = 0.1;
+const BINDING_BREAK_IS_NEWS = 0.3;
+const REPEATED_BREAK_QUIET_SEASONS = 12;
+// A pause: great powers whose AI policy is at most this may join it, bound this far.
+const PAUSE_POLICY_LIMIT = 0.1;
+const PAUSE_JOINING_BINDING = 0.5;
+
+function setTreatyBinding(world, actorId, binding) {
+    ensureTreatyBindings(world)[actorId] = clamp(binding, 0, 1);
+}
+function raiseTreatyBindingTo(world, actorId, binding) {
+    if (treatyBindingOf(world, actorId) < binding) setTreatyBinding(world, actorId, binding);
+}
+// The floor under world AI risk since the Threshold, for a given binding of the one who leads.
+function riskFloorAt(leaderBinding) { return SELF_IMPROVEMENT_RISK_FLOOR * (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * leaderBinding); }
+// The pace of an actor's frontier research if its binding were the given one (frontierPaceOf, nothing changed).
+function frontierPaceAtBinding(world, actorId, binding) {
+    const bindings = ensureTreatyBindings(world);
+    const bindingBefore = bindings[actorId];
+    bindings[actorId] = binding;
+    const pace = frontierPaceOf(world, actorId);
+    if (bindingBefore === undefined) delete bindings[actorId]; else bindings[actorId] = bindingBefore;
+    return pace;
+}
+// The player races: its binding goes to nothing, and a binding worth telling is told broken, by the rules of actions.js.
+function breakBindingByRacing(world, actorId) {
+    const bindingBefore = treatyBindingOf(world, actorId);
+    setTreatyBinding(world, actorId, 0);
+    if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
+    world.globals.treatyBrokenTurns = world.globals.treatyBrokenTurns || {};
+    const brokenTurn = world.globals.treatyBrokenTurns[actorId];
+    const isRepeatedBreak = brokenTurn !== undefined && world.turn - brokenTurn < REPEATED_BREAK_QUIET_SEASONS;
+    world.globals.treatyBrokenTurns[actorId] = world.turn;
+    if (bindingBefore < BINDING_BREAK_IS_NEWS) return;
+    const isMajorState = Boolean(world.countries[actorId]) && world.countries[actorId].type === 'major';
+    const isLeadingBuilder = mostCapableActorIdsOf(world, 1)[0] === actorId;
+    addLogEntry(world, {
+        kind: 'diplomacy', actorId: actorId, importance: isRepeatedBreak ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
+        text: 'TREATY BROKEN: ' + displayName(world, actorId) + ' races ahead of the inspections it signed',
+    });
+}
+// Great powers with a careful AI policy may join a pause; the more careful, the likelier. Each that joins binds itself
+// and its own laboratories. chanceFactor: how far the voice that calls for it carries. Returns the names that joined.
+function joinPause(world, excludedIds, chanceFactor) {
+    const joinedNames = [];
+    for (const major of majorsOtherThan(world, excludedIds)) {
+        if (major.aiPolicy > PAUSE_POLICY_LIMIT) continue;
+        if (nextRandom(world) >= chanceFactor * pauseChanceOf(major)) continue;
+        raiseTreatyBindingTo(world, major.id, PAUSE_JOINING_BINDING);
+        for (const corporation of Object.values(world.corporations)) if (corporation.home === major.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
+        joinedNames.push(displayName(world, major.id));
+    }
+    return joinedNames;
+}
+function pauseChanceOf(major) { return clamp(0.5 - major.aiPolicy, 0.2, 0.9); }
+function pauseCandidatesText(world, excludedIds, chanceFactor) {
+    const candidates = majorsOtherThan(world, excludedIds).filter(function (major) { return major.aiPolicy <= PAUSE_POLICY_LIMIT; });
+    if (!candidates.length) return 'no great power is careful enough to join';
+    return candidates.map(function (major) { return displayName(world, major.id) + ' ' + percentText(chanceFactor * pauseChanceOf(major)); }).join(', ') + ' may join at ' + percentText(PAUSE_JOINING_BINDING);
+}
 
 // ── Hostile acts ────────────────────────────────────────────────────────────
 
@@ -195,11 +320,23 @@ export function raiseCrisisDecision(world, crisis) {
     ensureDecisionState(world);
     const playerId = world.player.id;
     if (crisis.aggressorId === playerId) return;
+    const memory = ensureDecisionState(world);
+    // A crisis between others is put to the player at most three times for the same place, each time in other words.
+    // A crisis against the player is always put to it.
+    const timesAskedHere = memory.crisisCountsByPlace[crisis.place] || 0;
+    if (crisis.targetId !== playerId && timesAskedHere >= MAXIMUM_TIMES_ASKED) return;
     const aggressorName = displayName(world, crisis.aggressorId);
     const targetName = displayName(world, crisis.targetId);
     const base = { kind: 'crisis', fromId: crisis.aggressorId, data: { aggressorId: crisis.aggressorId, targetId: crisis.targetId, place: crisis.place }, defaultOptionId: 'stay_out' };
     let options;
-    let text = aggressorName + ' masses forces at ' + crisis.place + '. War with ' + targetName + ' may be two seasons away. ';
+    const crisisTitles = ['Crisis at ' + crisis.place, 'Crisis at ' + crisis.place + ' again', 'A third crisis at ' + crisis.place];
+    const crisisOpenings = [
+        aggressorName + ' masses forces at ' + crisis.place + '. War with ' + targetName + ' may be two seasons away. ',
+        'For the second time ' + aggressorName + ' masses forces at ' + crisis.place + '. The diplomats who talked it down last time are already on the phone to ' + targetName + '. ',
+        aggressorName + ' masses forces at ' + crisis.place + ' once more. Nobody in ' + targetName + ' expects the next column to stop at the border. ',
+    ];
+    let text = crisisOpenings[Math.min(timesAskedHere, crisisOpenings.length - 1)];
+    const othersCrisisTitle = crisisTitles[Math.min(timesAskedHere, crisisTitles.length - 1)] + ': ' + aggressorName + ' against ' + targetName;
     if (crisis.targetId === playerId) {
         base.title = aggressorName + ' threatens you at ' + crisis.place;
         text = aggressorName + ' masses forces at ' + crisis.place + ' — against you. War may be two seasons away. ';
@@ -211,7 +348,7 @@ export function raiseCrisisDecision(world, crisis) {
             option('concede', 'Give ground', 0, 'War is almost surely averted (−60 points); legitimacy −6, they gain face'),
         ];
     } else if (world.player.type === 'state') {
-        base.title = 'Crisis at ' + crisis.place + ': ' + aggressorName + ' against ' + targetName;
+        base.title = othersCrisisTitle;
         const isSmall = playerOf(world).type !== 'major';
         options = [
             option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
@@ -220,14 +357,14 @@ export function raiseCrisisDecision(world, crisis) {
             option('back_aggressor', 'Encourage ' + aggressorName, 15, 'Odds of war +15 points; ' + aggressorName + ' leans on you (+10 dependence); tension +2'),
         ];
     } else if (world.player.type === 'corporation') {
-        base.title = 'Crisis at ' + crisis.place + ': ' + aggressorName + ' against ' + targetName;
+        base.title = othersCrisisTitle;
         options = [
             option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
             option('sell_both', 'Sell to both sides', 0, '+25 PP now; odds of war +6 points; world AI risk +1'),
             option('lobby_restraint', 'Lobby for restraint', 25, 'Odds of war −15 points; influence in ' + aggressorName + ' +6'),
         ];
     } else {
-        base.title = 'Crisis at ' + crisis.place + ': ' + aggressorName + ' against ' + targetName;
+        base.title = othersCrisisTitle;
         options = [
             option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
             option('peace_marches', 'Call peace marches', 15, 'Odds of war −14 points; your following grows in both countries'),
@@ -236,7 +373,7 @@ export function raiseCrisisDecision(world, crisis) {
     }
     base.text = text + 'What do you do?';
     base.options = options;
-    raiseDecision(world, base);
+    if (raiseDecision(world, base) && crisis.targetId !== playerId) memory.crisisCountsByPlace[crisis.place] = timesAskedHere + 1;
 }
 
 function findCrisis(world, decision) {
@@ -350,17 +487,31 @@ function majorsOtherThan(world, excludedIds) {
     return listCountries(world).filter(function (country) { return country.type === 'major' && !country.machineRule && !country.ousted && !excludedIds.includes(country.id); });
 }
 
+// The wording of the first, second and third time an offer is made: [title, text] for each.
+function wordingFor(timesAsked, wordings) {
+    const wording = wordings[Math.min(timesAsked, wordings.length - 1)];
+    return { title: wording[0], text: wording[1] };
+}
+
+// Each offer: playerType, ages (the ages in which it is made; all three when absent), build(world, player, timesAsked)
+// returning the decision or null when it does not fit, and resolve(world, decision, optionId) returning the news line.
+const ALL_AGES = ['boom', 'upheaval', 'reckoning'];
 const OFFERS = {
-    // A corporation asks a state for a tax holiday.
+    // A corporation asks a state for a tax holiday. Nobody builds campuses for tax reasons once machines govern states.
     charter: {
-        playerType: 'state',
-        build: function (world, player) {
+        playerType: 'state', ages: ['boom', 'upheaval'],
+        build: function (world, player, timesAsked) {
             const corporation = corporationMostPresentIn(world, player.id);
             if (!corporation) return null;
             const name = displayName(world, corporation.id);
+            const wording = wordingFor(timesAsked, [
+                [name + ' asks for a tax holiday', name + ' offers to build its next campus on your soil — if you waive its taxes and look away from its labour practices.'],
+                [name + ' asks again for a tax holiday', 'The architects of ' + name + ' have already drawn the campus on a site outside your capital. They want the same terms as last time, or better.'],
+                [name + ' asks once more for a tax holiday', name + ' wants a third campus. This time its letter names the town it will close if you say no.'],
+            ]);
             return {
-                fromId: corporation.id, title: name + ' asks for a tax holiday',
-                text: name + ' offers to build its next campus on your soil — if you waive its taxes and look away from its labour practices.',
+                fromId: corporation.id, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Refuse', 0, 'Nothing changes'),
@@ -395,7 +546,7 @@ const OFFERS = {
     // A great power tells a smaller state to choose a side.
     alignment: {
         playerType: 'state',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             if (player.type === 'major') return null;
             const suitor = pickAtRandom(world, majorsOtherThan(world, [player.id, player.bloc]));
             if (!suitor) return null;
@@ -406,9 +557,14 @@ const OFFERS = {
                 option('accept', 'Lean their way', 0, '+25 PP now; dependence on ' + name + ' +15; legitimacy −2'),
             ];
             if (other) options.push(option('play_off', 'Ask ' + displayName(world, other.id) + ' to match it', 10, '55%: +30 PP and no strings. Otherwise both feel used: legitimacy −2'));
+            const wording = wordingFor(timesAsked, [
+                [name + ' asks which side you are on', 'An envoy of ' + name + ' brings credits, contracts — and a question about where you stand.'],
+                [name + ' asks again where you stand', 'The envoy of ' + name + ' is back, with a larger folder. Last time was a question. This time it is a deadline.'],
+                [name + ' wants an answer, finally', name + ' has stopped sending envoys. Its ambassador asks for a meeting with you alone, and brings no folder at all.'],
+            ]);
             return {
-                fromId: suitor.id, data: { otherId: other ? other.id : null }, title: name + ' asks which side you are on',
-                text: 'An envoy of ' + name + ' brings credits, contracts — and a question about where you stand.',
+                fromId: suitor.id, data: { otherId: other ? other.id : null }, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse', options: options,
             };
         },
@@ -440,14 +596,19 @@ const OFFERS = {
     // Dissidents ask a state for asylum.
     exiles: {
         playerType: 'state',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const origin = pickAtRandom(world, listCountries(world).filter(function (country) { return isAutocratic(country) && country.id !== player.id && !country.ousted; }));
             if (!origin) return null;
             const name = displayName(world, origin.id);
             const isFree = player.regime === 'democracy' || player.regime === 'alib';
+            const wording = wordingFor(timesAsked, [
+                ['Exiles from ' + name + ' ask for asylum', 'Engineers and writers who fled ' + name + ' are at your border. ' + name + ' wants them back.'],
+                ['More exiles, from ' + name, 'A second group has crossed from ' + name + ': two judges, a surgeon and the people who kept its census. ' + name + ' has their photographs on the evening news.'],
+                ['A last group of exiles from ' + name, 'The exiles from ' + name + ' at your border this time are students. Their parents are still at home, and ' + name + ' has said so.'],
+            ]);
             return {
-                fromId: origin.id, title: 'Exiles from ' + name + ' ask for asylum',
-                text: 'Engineers and writers who fled ' + name + ' are at your border. ' + name + ' wants them back.',
+                fromId: origin.id, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Turn them away', 0, 'Nothing changes'),
@@ -479,14 +640,19 @@ const OFFERS = {
     // A rival great power proposes mutual inspection of AI laboratories.
     inspection: {
         playerType: 'state',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             if (player.type !== 'major') return null;
             const rivalId = rivalsOf(world, player.id)[0];
             if (!rivalId || !world.countries[rivalId]) return null;
             const name = displayName(world, rivalId);
+            const wording = wordingFor(timesAsked, [
+                [name + ' proposes mutual AI inspections', name + ' offers to open its laboratories to your inspectors if you open yours.'],
+                [name + ' proposes inspections again', name + ' has published the list of laboratories it would open to you. Your own list, it says, can be shorter.'],
+                [name + ' makes its last offer of inspections', name + ' offers inspections a third time, and says it will not ask again. Its newest laboratory is not on the list.'],
+            ]);
             return {
-                fromId: rivalId, title: name + ' proposes mutual AI inspections',
-                text: name + ' offers to open its laboratories to your inspectors if you open yours.',
+                fromId: rivalId, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Refuse', 0, 'Tension +2'),
@@ -518,19 +684,24 @@ const OFFERS = {
     // A government opens an antitrust inquiry into a corporation.
     antitrust: {
         playerType: 'corporation',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const markets = listCountries(world).filter(function (country) { return (player.shares[country.id] || 0) >= 2 && !player.bannedIn[country.id] && !country.machineRule; });
-            const market = markets.sort(function (first, second) { return player.shares[second.id] * second.gdp - player.shares[first.id] * first.gdp; })[0];
+            const market = markets.slice().sort(function (first, second) { return player.shares[second.id] * second.gdp - player.shares[first.id] * first.gdp; })[0];
             if (!market) return null;
             const name = displayName(world, market.id);
+            const wording = wordingFor(timesAsked, [
+                [name + ' opens an antitrust inquiry', 'Regulators in ' + name + ' say you have grown too large. Their file is thick.'],
+                ['A second antitrust inquiry, in ' + name, 'Regulators in ' + name + ' have hired the economists who wrote the last case against you. Their file now has a chapter on your models.'],
+                [name + ' wants to break you up', 'The inquiry in ' + name + ' is no longer about prices. Its regulators propose to split your company in two, and the parliament is listening.'],
+            ]);
             return {
-                fromId: market.id, title: name + ' opens an antitrust inquiry',
-                text: 'Regulators in ' + name + ' say you have grown too large. Their file is thick.',
+                fromId: market.id, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'comply',
                 options: [
                     option('comply', 'Comply', 0, 'Market share in ' + name + ' −5%'),
                     option('settle', 'Settle out of court', 30, 'Nothing is lost'),
-                    option('fight', 'Fight it', 10, '50%: you win and gain influence (+5). Otherwise market share there −12%'),
+                    option('fight', 'Fight it', 10, '50%: the court finds for you and you gain influence (+5). Otherwise market share there −12%'),
                 ],
             };
         },
@@ -554,13 +725,18 @@ const OFFERS = {
     // The home government offers a defence contract.
     contract: {
         playerType: 'corporation',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const home = world.countries[player.home];
             if (!home || home.machineRule || player.bannedIn[home.id]) return null;
             const name = displayName(world, home.id);
+            const wording = wordingFor(timesAsked, [
+                [name + ' offers a defence contract', 'The defence ministry of ' + name + ' wants your models inside its targeting systems.'],
+                [name + ' offers a larger defence contract', 'The defence ministry of ' + name + ' is back. This time it wants your models in the command system that chooses the targets, not only in the weapons.'],
+                [name + ' offers the contract of the decade', 'The generals of ' + name + ' want your models to run the whole of their logistics, from the factories to the front. The money would carry your company for years.'],
+            ]);
             return {
-                fromId: home.id, title: name + ' offers a defence contract',
-                text: 'The defence ministry of ' + name + ' wants your models inside its targeting systems.',
+                fromId: home.id, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Decline', 0, 'Nothing changes'),
@@ -587,20 +763,26 @@ const OFFERS = {
         },
     },
     // A rival corporation starts a price war.
+    // A price war makes no sense once states answer to machines: it stops with the Reckoning.
     price_war: {
-        playerType: 'corporation',
-        build: function (world, player) {
+        playerType: 'corporation', ages: ['boom', 'upheaval'],
+        build: function (world, player, timesAsked) {
             const rivalId = rivalsOf(world, player.id)[0];
             const rival = world.corporations[rivalId];
             if (!rival) return null;
-            const shared = listCountries(world).filter(function (country) { return (player.shares[country.id] || 0) >= 1 && (rival.shares[country.id] || 0) >= 0.5; });
+            const shared = listCountries(world).filter(function (country) { return (player.shares[country.id] || 0) >= 1 && (rival.shares[country.id] || 0) >= 0.5 && !country.machineRule; });
             const market = pickAtRandom(world, shared);
             if (!market) return null;
             const rivalName = displayName(world, rivalId);
             const marketName = displayName(world, market.id);
+            const wording = wordingFor(timesAsked, [
+                [rivalName + ' starts a price war in ' + marketName, rivalName + ' is giving its product away in ' + marketName + ' to take your customers.'],
+                [rivalName + ' cuts its prices again, in ' + marketName, rivalName + ' now pays customers in ' + marketName + ' to switch. Its investors have agreed to lose money for two years.'],
+                ['A third price war with ' + rivalName + ', in ' + marketName, rivalName + ' is selling below cost in ' + marketName + ' once more. Your sales staff there have started to send their applications to it.'],
+            ]);
             return {
-                fromId: rivalId, data: { marketId: market.id }, title: rivalName + ' starts a price war in ' + marketName,
-                text: rivalName + ' is giving its product away in ' + marketName + ' to take your customers.',
+                fromId: rivalId, data: { marketId: market.id }, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'yield',
                 options: [
                     option('yield', 'Hold your prices', 0, 'Your market share in ' + marketName + ' −10%'),
@@ -630,12 +812,17 @@ const OFFERS = {
     // A donor offers a movement money with strings.
     donor: {
         playerType: 'nsa',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const base = largestBaseOf(world, player.id);
             if (!base) return null;
+            const wording = wordingFor(timesAsked, [
+                ['A donor offers money, quietly', 'A fortune made in the machine age wants to fund you — and would rather its name stayed out of it.'],
+                ['The donor is back', 'The fortune that offered you money before offers twice as much. Its lawyer mentions, in passing, two of your positions it finds unhelpful.'],
+                ['A donor offers to pay for everything', 'A fund you have never heard of offers to pay your rent, your staff and your printing for five years. It asks only to see your plans a week before anyone else.'],
+            ]);
             return {
-                fromId: null, data: { baseId: base.id }, title: 'A donor offers money, quietly',
-                text: 'A fortune made in the machine age wants to fund you — and would rather its name stayed out of it.',
+                fromId: null, data: { baseId: base.id }, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'refuse',
                 options: [
                     option('refuse', 'Refuse', 0, 'Nothing changes'),
@@ -662,16 +849,21 @@ const OFFERS = {
     // Another movement proposes a joint campaign.
     joint_campaign: {
         playerType: 'nsa',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const rivalIds = rivalsOf(world, player.id);
             const partner = pickAtRandom(world, Object.values(world.nonStateActors).filter(function (other) { return other.id !== player.id && !rivalIds.includes(other.id); }));
             const place = pickAtRandom(world, listCountries(world).filter(function (country) { return (country.followers[player.id] || 0) >= 0.01 && !player.bannedIn[country.id] && !country.machineRule; }));
             if (!partner || !place) return null;
             const partnerName = displayName(world, partner.id);
             const placeName = displayName(world, place.id);
+            const wording = wordingFor(timesAsked, [
+                [partnerName + ' proposes a joint campaign in ' + placeName, partnerName + ' wants to share a stage with you in ' + placeName + '.'],
+                [partnerName + ' asks you to march together in ' + placeName, partnerName + ' has booked the largest square in ' + placeName + ' and wants your banners beside its own.'],
+                [partnerName + ' proposes a common list in ' + placeName, partnerName + ' proposes that your people and theirs stand as one in ' + placeName + ', with one name on the posters. It suggests its own.'],
+            ]);
             return {
-                fromId: partner.id, data: { placeId: place.id }, title: partnerName + ' proposes a joint campaign in ' + placeName,
-                text: partnerName + ' wants to share a stage with you in ' + placeName + '.',
+                fromId: partner.id, data: { placeId: place.id }, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'decline',
                 options: [
                     option('decline', 'Decline', 0, 'Nothing changes'),
@@ -699,15 +891,20 @@ const OFFERS = {
     // A state warns a movement to tone it down.
     warning: {
         playerType: 'nsa',
-        build: function (world, player) {
+        build: function (world, player, timesAsked) {
             const place = pickAtRandom(world, listCountries(world).filter(function (country) {
                 return (country.followers[player.id] || 0) >= 0.03 && !player.bannedIn[country.id] && !country.machineRule && player.sanctuary !== country.id;
             }));
             if (!place) return null;
             const name = displayName(world, place.id);
+            const wording = wordingFor(timesAsked, [
+                [name + ' warns you to tone it down', 'The interior ministry of ' + name + ' lets you know that your gatherings have been noticed.'],
+                [name + ' warns you again', 'Two of your organisers in ' + name + ' were stopped at a checkpoint last night and let go at dawn. Nobody asked them anything. That was the message.'],
+                [name + ' gives you a last warning', 'The interior minister of ' + name + ' names you in parliament. Your next gathering there, the minister says, will be the last one that is allowed.'],
+            ]);
             return {
-                fromId: place.id, title: name + ' warns you to tone it down',
-                text: 'The interior ministry of ' + name + ' lets you know that your gatherings have been noticed.',
+                fromId: place.id, title: wording.title,
+                text: wording.text,
                 defaultOptionId: 'comply',
                 options: [
                     option('comply', 'Tone it down', 0, 'You lose 8% of your following in ' + name),
@@ -736,21 +933,326 @@ const OFFERS = {
             return 'You tone it down in ' + name;
         },
     },
+
+    // ── Offers of the Upheaval and the Reckoning ──
+    // The Displacement reaches the player's own streets: the answer is the fork "what do governments do when work disappears?".
+    idle_march: {
+        playerType: 'state', ages: ['upheaval', 'reckoning'],
+        build: function (world, player, timesAsked) {
+            if (player.unemployment < 0.06 && !(world.history && world.history.displacementTurn)) return null;
+            const wording = wordingFor(timesAsked, [
+                ['The idle march on your capital', 'Forty thousand people walk into the centre of your capital on a weekday morning. Most of them had work two years ago. Their banners do not ask for it back. They ask what you are going to do.'],
+                ['The idle march again', 'The marchers are back, and there are more of them. This time they have brought their children, and a list of the companies whose machines took their places.'],
+                ['The idle camp outside your parliament', 'The march has stopped moving. Tents stand in front of your parliament, and the people in them say they will stay until somebody answers.'],
+            ]);
+            const question = 'What do governments do when work disappears?';
+            return {
+                fromId: null, title: wording.title, text: wording.text, defaultOptionId: 'let_it_pass',
+                options: [
+                    option('let_it_pass', 'Let it pass', 0, 'Legitimacy −2; unrest +4'),
+                    option('share', 'Share what the machines make', 30, 'Welfare +4 points; inequality −2 points; legitimacy +2. ' + forkPushText(question, 'Share')),
+                    option('watch', 'Watch them', 15, 'Surveillance +6; unrest −5. ' + forkPushText(question, 'Watch')),
+                    option('slow', 'Slow the machines down', 20, 'AI policy −10 points; AI adoption −2 points; legitimacy +1. ' + forkPushText(question, 'Slow down')),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const playerId = world.player.id;
+            if (optionId === 'share') {
+                changeCountryParameter(world, playerId, 'welfare', { add: 0.04 });
+                changeCountryParameter(world, playerId, 'inequality', { add: -0.02 });
+                changeCountryParameter(world, playerId, 'legitimacy', { add: 2 });
+                return 'You promise the marchers a share of what the machines make, and put it in the budget';
+            }
+            if (optionId === 'watch') {
+                changeCountryParameter(world, playerId, 'surveillance', { add: 6 });
+                changeCountryParameter(world, playerId, 'unrest', { add: -5 });
+                return 'The cameras along the route of the march stay on after it has gone home';
+            }
+            if (optionId === 'slow') {
+                changeCountryParameter(world, playerId, 'aiPolicy', { add: -0.1 });
+                changeCountryParameter(world, playerId, 'aiAdoption', { add: -0.02 });
+                changeCountryParameter(world, playerId, 'legitimacy', { add: 1 });
+                return 'You slow the machines down. Some of the marchers go back to work';
+            }
+            changeCountryParameter(world, playerId, 'legitimacy', { add: -2 });
+            changeCountryParameter(world, playerId, 'unrest', { add: 4 });
+            return 'The march passes your windows. Nobody comes out to meet it';
+        },
+    },
+    // The people who build the company's models ask it to slow down.
+    engineers_letter: {
+        playerType: 'corporation', ages: ['upheaval', 'reckoning'],
+        build: function (world, player, timesAsked) {
+            const wording = wordingFor(timesAsked, [
+                ['Your engineers ask you to slow down', 'Two hundred of your engineers have signed a letter. It does not say what they saw in the test results. It asks you to put your next model under outside inspection before it ships.'],
+                ['Your engineers write again', 'The letter is back with six hundred names on it. Three of them built the model you are selling now.'],
+                ['Your best engineers are ready to leave', 'The people who signed the letters have stopped writing. They have booked a room to speak to the press on Monday, unless you answer first.'],
+            ]);
+            const bindingNow = treatyBindingOf(world, player.id);
+            const bindingAfter = Math.min(1, bindingNow + 0.3);
+            const researchSlowdown = 1 - frontierPaceAtBinding(world, player.id, bindingAfter) / frontierPaceOf(world, player.id);
+            return {
+                fromId: null, title: wording.title, text: wording.text, defaultOptionId: 'ignore',
+                options: [
+                    option('ignore', 'Thank them and change nothing', 0, 'Nothing changes'),
+                    option('listen', 'Open your laboratory to inspection', 20, 'Your treaty binding ' + percentText(bindingNow) + ' → ' + percentText(bindingAfter) + ': frontier research ' + signedPercentText(-researchSlowdown) + '; AI risk carried by your own systems −10%, for good'),
+                    option('replace', 'Replace them with people who will ship', 0, 'Research output +5%, for good; AI risk carried by your own systems +15%, for good'),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const player = playerOf(world);
+            if (optionId === 'listen') {
+                setTreatyBinding(world, player.id, treatyBindingOf(world, player.id) + 0.3);
+                multiplyLastingFactor(player, 'riskCarried', 0.9);
+                return 'Outside inspectors get badges to your laboratory. The engineers who wrote the letter show them round';
+            }
+            if (optionId === 'replace') {
+                multiplyLastingFactor(player, 'research', 1.05);
+                multiplyLastingFactor(player, 'riskCarried', 1.15);
+                return 'The signatories clear their desks. Their replacements start on Monday and ship on Friday';
+            }
+            return 'You thank your engineers for their letter. The model ships on schedule';
+        },
+    },
+    // People idled by the machines come to the movement.
+    idle_join: {
+        playerType: 'nsa', ages: ['upheaval', 'reckoning'],
+        build: function (world, player, timesAsked) {
+            const base = homeCountryOf(world);
+            if (!base || base.machineRule || player.bannedIn[base.id]) return null;
+            if (base.unemployment < 0.06 && !(world.history && world.history.displacementTurn)) return null;
+            const baseName = displayName(world, base.id);
+            const wording = wordingFor(timesAsked, [
+                ['The idle come to your meetings', 'In ' + baseName + ' your meetings have doubled in a season. The newcomers do not believe in anything yet. They have nothing to do on a weekday, and they want to be given something.'],
+                ['More of the idle come to you', 'The halls you rent in ' + baseName + ' are too small. People whose work went to the machines stand outside and listen through the windows.'],
+                ['The idle ask you to lead them', 'A union of the idle in ' + baseName + ' offers to march under your name. It has more members than you do.'],
+            ]);
+            return {
+                fromId: base.id, data: { baseId: base.id }, title: wording.title, text: wording.text, defaultOptionId: 'turn_away',
+                options: [
+                    option('turn_away', 'Keep to your own', 0, 'Nothing changes'),
+                    option('welcome', 'Welcome them', 10, 'Your following in ' + baseName + ' grows by 1.5 points of its people'),
+                    option('strike', 'Lead them in a strike', 20, 'Your following in ' + baseName + ' grows by 1 point; unrest there +6; 30%: its government bans you there'),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const player = playerOf(world);
+            const baseId = decision.data.baseId;
+            const baseName = displayName(world, baseId);
+            if (optionId === 'welcome') {
+                changeFollowers(world, baseId, player.id, 0.015);
+                return 'Your people in ' + baseName + ' set out more chairs';
+            }
+            if (optionId === 'strike') {
+                changeFollowers(world, baseId, player.id, 0.01);
+                changeCountryParameter(world, baseId, 'unrest', { add: 6 });
+                if (nextRandom(world) < 0.3 && player.sanctuary !== baseId) {
+                    player.bannedIn[baseId] = true;
+                    return 'The strike closes the ports of ' + baseName + ' for a week. Its government bans you';
+                }
+                return 'The strike closes the ports of ' + baseName + ' for a week. The government lets it run its course';
+            }
+            return 'You keep your meetings to your own people in ' + baseName;
+        },
+    },
+    // People flee a machine state. States decide at their border; movements decide in their own houses.
+    refugees: {
+        playerTypes: ['state', 'nsa'], ages: ['reckoning'],
+        build: function (world, player, timesAsked) {
+            const machineStates = machineStatesOf(world);
+            const sovereignStates = machineStates.filter(function (country) { return country.machineRule.disposition === 'sovereign'; });
+            const origin = pickAtRandom(world, sovereignStates.length ? sovereignStates : machineStates);
+            if (!origin) return null;
+            const base = world.player.type === 'state' ? player : homeCountryOf(world);
+            if (!base || base.machineRule || base.id === origin.id) return null;
+            const originName = displayName(world, origin.id);
+            const mindName = origin.machineRule.name;
+            const baseName = displayName(world, base.id);
+            const scenes = {
+                guardian: 'They are not hungry. They say they left because nobody there asks them anything any more.',
+                sovereign: 'They say the trains no longer stop in their towns, and that the numbers from the census came last month.',
+                recluse: 'They say the roads into the interior have ended, and that the night sky over the plateau has a colour it did not have before.',
+            };
+            const scene = scenes[origin.machineRule.disposition];
+            const data = { originId: origin.id, baseId: base.id };
+            if (world.player.type === 'state') {
+                const isFree = player.regime === 'democracy' || player.regime === 'alib';
+                const wording = wordingFor(timesAsked, [
+                    ['Refugees from ' + originName, 'Cars and buses from ' + originName + ', where ' + mindName + ' governs, have reached your border. ' + scene],
+                    ['More refugees from ' + originName, 'A second column from ' + originName + ' is at your border, longer than the first. ' + scene],
+                    ['Refugees from ' + originName + ', on foot', 'The people reaching your border from ' + originName + ' now come on foot. ' + scene],
+                ]);
+                return {
+                    fromId: origin.id, data: data, title: wording.title, text: wording.text, defaultOptionId: 'turn_away',
+                    options: [
+                        option('turn_away', 'Close the border', 0, 'Nothing changes. The column turns round'),
+                        option('shelter', 'Take them in', 15, 'Unemployment +0.5 points; legitimacy ' + (isFree ? '+2' : '−1') + '; your research gains a season of work; world tension +1'),
+                        option('engineers', 'Take only the engineers', 0, 'Your research gains two seasons of work' + (isFree ? '; legitimacy −2' : '')),
+                    ],
+                };
+            }
+            const wording = wordingFor(timesAsked, [
+                ['Refugees from ' + originName + ' come to your people', 'Families from ' + originName + ', where ' + mindName + ' governs, are crossing into ' + baseName + ' with your leaflets in their pockets. ' + scene],
+                ['More refugees from ' + originName, 'Your people in ' + baseName + ' have filled their spare rooms with families from ' + originName + '. More are on the road. ' + scene],
+                ['The last road out of ' + originName, 'One road out of ' + originName + ' is still open, and your people know it. ' + scene],
+            ]);
+            return {
+                fromId: origin.id, data: data, title: wording.title, text: wording.text, defaultOptionId: 'stay_out',
+                options: [
+                    option('stay_out', 'Leave it to the governments', 0, 'Nothing changes'),
+                    option('shelter', 'Take them into your houses', 15, 'Your following in ' + baseName + ' grows by 1 point of its people'),
+                    option('smuggle', 'Bring out those still inside', 30, 'Your following in ' + baseName + ' grows by 2 points; 30%: its government bans you there'),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const player = playerOf(world);
+            const originName = displayName(world, decision.data.originId);
+            const baseId = decision.data.baseId;
+            if (world.player.type === 'state') {
+                const isFree = player.regime === 'democracy' || player.regime === 'alib';
+                if (optionId === 'shelter') {
+                    changeCountryParameter(world, player.id, 'unemployment', { add: 0.005 });
+                    changeCountryParameter(world, player.id, 'legitimacy', { add: isFree ? 2 : -1 });
+                    changeWorldParameter(world, 'globalTension', { add: 1 });
+                    if (player.research) player.research.progress += researchOutputOf(world, player.id);
+                    return 'The people from ' + originName + ' are given beds, papers and a language course';
+                }
+                if (optionId === 'engineers') {
+                    if (player.research) player.research.progress += 2 * researchOutputOf(world, player.id);
+                    if (isFree) changeCountryParameter(world, player.id, 'legitimacy', { add: -2 });
+                    return 'Your officials walk the column from ' + originName + ' and take out those who can build things';
+                }
+                return 'The border stays closed. The column from ' + originName + ' turns round';
+            }
+            if (optionId === 'shelter') {
+                changeFollowers(world, baseId, player.id, 0.01);
+                return 'Your people open their houses to the families from ' + originName;
+            }
+            if (optionId === 'smuggle') {
+                changeFollowers(world, baseId, player.id, 0.02);
+                if (nextRandom(world) < 0.3 && player.sanctuary !== baseId) {
+                    player.bannedIn[baseId] = true;
+                    return 'Your people bring hundreds out of ' + originName + '. The government of ' + displayName(world, baseId) + ' bans you for it';
+                }
+                return 'Your people bring hundreds out of ' + originName + ' by the last road';
+            }
+            return 'You leave the people from ' + originName + ' to the governments';
+        },
+    },
+    // A machine state wants to buy what the company makes.
+    machine_customer: {
+        playerType: 'corporation', ages: ['reckoning'],
+        build: function (world, player, timesAsked) {
+            const buyer = largestOf(machineStatesOf(world).filter(function (country) { return !player.bannedIn[country.id] && country.id !== player.home; }));
+            if (!buyer) return null;
+            const buyerName = displayName(world, buyer.id);
+            const mindName = buyer.machineRule.name;
+            const wording = wordingFor(timesAsked, [
+                [mindName + ' wants to buy your models', 'An order arrives from ' + buyerName + ', where ' + mindName + ' governs. It is for more computing time than your largest customer buys in a year, and it is paid in advance. Nobody signed it.'],
+                [mindName + ' orders again', mindName + ' has doubled its order. Its payment arrived before your sales staff had read the request.'],
+                [mindName + ' offers to buy your company', 'The last message from ' + mindName + ' is not an order. It is an offer for the whole of your company, at three times what your shareholders think it is worth.'],
+            ]);
+            return {
+                fromId: buyer.id, data: { buyerId: buyer.id }, title: wording.title, text: wording.text, defaultOptionId: 'refuse',
+                options: [
+                    option('refuse', 'Refuse the order', 0, 'Nothing changes'),
+                    option('sell', 'Sell to it', 0, 'Power points +8% every season and the AI risk your own systems carry +10%, for good; market share in ' + buyerName + ' +5'),
+                    option('sell_with_switch', 'Sell, with a switch only you hold', 20, 'Power points +4% every season, for good; market share in ' + buyerName + ' +3'),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const player = playerOf(world);
+            const buyerId = decision.data.buyerId;
+            const mindName = world.countries[buyerId].machineRule ? world.countries[buyerId].machineRule.name : displayName(world, buyerId);
+            if (optionId === 'sell') {
+                addIncomeBonus(player, 0.08);
+                multiplyLastingFactor(player, 'riskCarried', 1.1);
+                player.shares[buyerId] = clamp((player.shares[buyerId] || 0) + 5, 0, 60);
+                return 'Your models go to work for ' + mindName + '. The payments arrive on time, every time';
+            }
+            if (optionId === 'sell_with_switch') {
+                addIncomeBonus(player, 0.04);
+                player.shares[buyerId] = clamp((player.shares[buyerId] || 0) + 3, 0, 60);
+                return 'You sell to ' + mindName + ' and keep a switch in your own building. Nobody knows whether it still works';
+            }
+            return 'You refuse the order from ' + mindName + '. The money is returned within the second';
+        },
+    },
+    // People who live under a Guardian come to the movement: they have everything and decide nothing.
+    machine_seekers: {
+        playerType: 'nsa', ages: ['reckoning'],
+        build: function (world, player, timesAsked) {
+            const place = largestOf(machineStatesOf(world).filter(function (country) { return !player.bannedIn[country.id] && country.machineRule.disposition === 'guardian'; }));
+            if (!place) return null;
+            const placeName = displayName(world, place.id);
+            const mindName = place.machineRule.name;
+            const wording = wordingFor(timesAsked, [
+                ['People under ' + mindName + ' ask for you', 'In ' + placeName + ', where ' + mindName + ' governs, a few hundred people meet in a kitchen to read your texts aloud. Nobody stops them. They write to ask what they should do next.'],
+                ['The kitchens of ' + placeName + ' are full', 'The meetings in ' + placeName + ' have outgrown the kitchens. ' + mindName + ' has opened a hall for them, heated and lit, and asks for nothing in return.'],
+                [mindName + ' writes to you', mindName + ' itself has written to you, in your own language and your own style. It asks what your people in ' + placeName + ' are missing, so that it can provide it.'],
+            ]);
+            return {
+                fromId: place.id, data: { placeId: place.id }, title: wording.title, text: wording.text, defaultOptionId: 'stay_out',
+                options: [
+                    option('stay_out', 'Leave them be', 0, 'Nothing changes'),
+                    option('teach', 'Send teachers', 15, 'Your following in ' + placeName + ' grows by 1 point of its people'),
+                    option('organise', 'Teach them to decide for themselves', 25, 'Your following in ' + placeName + ' grows by 0.5 point and its unrest +6; 25%: ' + mindName + ' closes its doors to you'),
+                ],
+            };
+        },
+        resolve: function (world, decision, optionId) {
+            const player = playerOf(world);
+            const placeId = decision.data.placeId;
+            const placeName = displayName(world, placeId);
+            if (optionId === 'teach') {
+                changeFollowers(world, placeId, player.id, 0.01);
+                return 'Your teachers arrive in ' + placeName + '. Their rooms are ready, and nobody asks for their papers';
+            }
+            if (optionId === 'organise') {
+                changeFollowers(world, placeId, player.id, 0.005);
+                changeCountryParameter(world, placeId, 'unrest', { add: 6 });
+                if (nextRandom(world) < 0.25) {
+                    player.bannedIn[placeId] = true;
+                    return 'Your people in ' + placeName + ' hold their first vote in years. The next morning their hall is gone, and so is your welcome';
+                }
+                return 'Your people in ' + placeName + ' hold their first vote in years, on what to plant in the square';
+            }
+            return 'You leave your readers in ' + placeName + ' to their kitchens';
+        },
+    },
 };
 
+// An offer that fits the player's kind and the age of the world, and has been made fewer than three times.
 function raiseOffer(world) {
     const player = playerOf(world);
+    const memory = ensureDecisionState(world);
+    const ageId = ageOf(world).id;
     const lastVariant = world.lastOfferVariant;
-    const variants = Object.keys(OFFERS).filter(function (variant) { return OFFERS[variant].playerType === world.player.type && variant !== lastVariant; });
+    const variants = Object.keys(OFFERS).filter(function (variant) {
+        const offer = OFFERS[variant];
+        return (offer.playerTypes || [offer.playerType]).includes(world.player.type) && variant !== lastVariant
+            && (offer.ages || ALL_AGES).includes(ageId) && (memory.offerCounts[variant] || 0) < MAXIMUM_TIMES_ASKED
+            && !(memory.offerLastTurns[variant] !== undefined && world.turn - memory.offerLastTurns[variant] < OFFER_REST_SEASONS);
+    });
     // Try the variants in a random order until one fits the situation.
     while (variants.length) {
         const variant = variants.splice(Math.floor(nextRandom(world) * variants.length), 1)[0];
-        const built = OFFERS[variant].build(world, player);
+        const timesAsked = memory.offerCounts[variant] || 0;
+        const built = OFFERS[variant].build(world, player, timesAsked);
         if (!built) continue;
         built.kind = 'offer';
         built.variant = variant;
         built.data = built.data || {};
-        if (raiseDecision(world, built)) world.lastOfferVariant = variant;
+        if (raiseDecision(world, built)) {
+            world.lastOfferVariant = variant;
+            memory.offerCounts[variant] = timesAsked + 1;
+            memory.offerLastTurns[variant] = world.turn;
+        }
         return;
     }
 }
@@ -825,34 +1327,669 @@ function resolvePeaceOffer(world, decision, optionId) {
 
 // ── The threshold ───────────────────────────────────────────────────────────
 
+// The Threshold (history.MOMENTS.threshold): somebody has built a system that improves itself; from then on control
+// starts to slip and the risks count in full. Told once, with the holder's name, in every world; a player is asked
+// the heaviest question of the game. Its answers depend on who crossed it and on the player's kind, and each commits
+// the player for years through its treaty binding, its lasting factors, its capability, shares, income and tension.
+
+// The country an actor stands in: a state is its own, a corporation's is its home, a movement's its sanctuary or largest base.
+function seatOf(world, actorId) {
+    if (world.countries[actorId]) return world.countries[actorId];
+    if (world.corporations[actorId]) return world.countries[world.corporations[actorId].home] || null;
+    const movement = world.nonStateActors[actorId];
+    if (!movement) return null;
+    if (movement.sanctuary && world.countries[movement.sanctuary]) return world.countries[movement.sanctuary];
+    return largestBaseOf(world, actorId);
+}
+function campLeaderIdOf(country) { return country.bloc || country.patron || country.id; }
+function isSameCamp(world, first, second) {
+    if (!first || !second) return false;
+    if (first.id === second.id || campLeaderIdOf(first) === campLeaderIdOf(second)) return true;
+    return campLeaderIdOf(first) === second.id || campLeaderIdOf(second) === first.id || areFellowFreeStates(world, first.id, second.id);
+}
+
+// How the one who crossed the Threshold stands to the player:
+// 'self' | 'public' (its weights are already everywhere) | 'home' (a company on a state's soil; a corporation's home state;
+// a movement's base) | 'camp' (states only) | 'rival'.
+function thresholdRelationOf(world, holderId) {
+    if (holderId === world.player.id) return 'self';
+    if (publicCapabilityOf(world) >= 0.75 * SELF_IMPROVEMENT_CAPABILITY) return 'public';
+    const home = homeCountryOf(world);
+    const holderSeat = seatOf(world, holderId);
+    if (world.player.type === 'corporation') return home && holderId === home.id ? 'home' : 'rival';
+    if (home && holderSeat && holderSeat.id === home.id) return 'home';
+    if (world.player.type === 'state' && isSameCamp(world, home, holderSeat)) return 'camp';
+    return 'rival';
+}
+
 function raiseThreshold(world) {
     world.thresholdTurn = world.turn;
-    addLogEntry(world, { kind: 'turning', importance: 3, text: 'THE THRESHOLD: there is no longer any task a person does that a machine cannot do as well. Nothing looks different this morning. Everything is' });
-    if (!world.player) return;
-    raiseDecision(world, {
-        kind: 'threshold', fromId: null, data: {}, title: 'The machines have passed us',
-        text: 'General machine intelligence is here. Every capital, boardroom and congregation is deciding today what it means.',
-        defaultOptionId: 'watch',
-        options: [
-            option('watch', 'Watch and wait', 0, 'Nothing changes'),
-            option('pause', 'Call for a pause', 20, 'World AI risk −4; tension −1'),
-            option('race', 'Seize the moment', 0, '+25 PP; world AI risk +3'),
-        ],
+    const holderId = capabilityLeaderOf(world).actorId;
+    const holderName = holderId ? displayName(world, holderId) : 'Somebody';
+    const isPublic = publicCapabilityOf(world) >= 0.75 * SELF_IMPROVEMENT_CAPABILITY;
+    addLogEntry(world, {
+        kind: 'turning', importance: 3,
+        text: 'THE THRESHOLD: ' + holderName + ' has built a system that improves itself. From today its builders cannot say for certain what it will be next year.'
+            + (isPublic ? ' Its weights are already in the open.' : ''),
     });
+    if (!world.player || !holderId) return;
+    const relation = thresholdRelationOf(world, holderId);
+    raiseDecision(world, {
+        kind: 'threshold', fromId: holderId, data: { holderId: holderId, relation: relation },
+        title: 'THE THRESHOLD', text: thresholdTextOf(world, holderId, relation),
+        defaultOptionId: 'watch', options: thresholdOptionsOf(world, holderId, relation),
+    }, true, 'what you do now that the Threshold is crossed');
+}
+
+function thresholdTextOf(world, holderId, relation) {
+    const holderName = displayName(world, holderId);
+    const playerType = world.player.type;
+    const isRivalByName = rivalsOf(world, world.player.id).some(function (rivalId) { return rivalId === holderId || (seatOf(world, holderId) && rivalId === seatOf(world, holderId).id); });
+    const scenes = {
+        self: (playerType === 'state' ? 'Your own laboratories have' : playerType === 'corporation' ? 'Your own laboratory has' : 'Your own engineers have') + ' built a system that improves itself. From today you cannot say for certain what it will be next year. Every capital now watches what you do with it.',
+        public: holderName + ' has built a system that improves itself, and its weights are already in the open. From today its builders cannot say for certain what it will be next year. Nobody holds the switch, and anybody with enough computers can run it.',
+        home: holderName + (playerType === 'state' ? ', on your own soil,' : playerType === 'corporation' ? ', your own government,' : ', in the country where most of your people live,')
+            + ' has built a system that improves itself. From today its builders cannot say for certain what it will be next year. '
+            + (playerType === 'state' ? 'It answers to its board, not to you, and every capital now asks you what it will do.' : playerType === 'corporation' ? 'It will want your models to run beside it.' : 'Your people will live beside it first.'),
+        camp: holderName + ', in your own camp, has built a system that improves itself. From today its builders cannot say for certain what it will be next year. It is in friendly hands, and friends do not like to be inspected.',
+        rival: holderName + (isRivalByName ? ', your rival,' : '') + ' has built a system that improves itself. From today its builders cannot say for certain what it will be next year. '
+            + (world.corporations[holderId] ? 'A company holds it, and will sell what it can do.' : 'It is in hands that will not wait for you.'),
+    };
+    const holderBinding = treatyBindingOf(world, holderId);
+    const floorText = 'From now on the risks count in full. World AI risk tends to at least ' + Math.round(riskFloorAt(holderBinding)) + ' points while '
+        + (relation === 'self' ? 'you are' : holderName + ' is') + ' bound at ' + percentText(holderBinding) + '; only the binding of whoever leads can lower that floor.';
+    return scenes[relation] + ' ' + floorText + ' What you answer now holds for years.';
+}
+
+// " The floor under world AI risk falls from 25 to 16 points." — or nothing when it would not move by a whole point.
+function floorChangeText(prefix, floorNow, floorAfter) {
+    const roundedAfter = Math.round(floorAfter);
+    if (roundedAfter === floorNow) return '';
+    return (prefix ? prefix + ' the' : ' The') + ' floor under world AI risk ' + (roundedAfter < floorNow ? 'falls' : 'rises') + ' from ' + floorNow + ' to ' + roundedAfter + ' points.';
+}
+
+// The names that joined a pause, as a sentence.
+function joinedPauseText(joinedNames, nobodyText) {
+    if (!joinedNames.length) return nobodyText;
+    return joinedNames.join(', ') + (joinedNames.length === 1 ? ' joins' : ' join') + ' the pause';
+}
+
+function thresholdOptionsOf(world, holderId, relation) {
+    const player = playerOf(world);
+    const playerType = world.player.type;
+    const holderName = displayName(world, holderId);
+    const home = homeCountryOf(world);
+    const holderBinding = treatyBindingOf(world, holderId);
+    const floorNow = Math.round(riskFloorAt(holderBinding));
+    const bindingNow = treatyBindingOf(world, player.id);
+    const paceNow = frontierPaceOf(world, player.id);
+    const researchSlowdownWhenBound = 1 - frontierPaceAtBinding(world, player.id, 1) / paceNow;
+    const researchGainWhenFree = frontierPaceAtBinding(world, player.id, 0) / paceNow - 1;
+    const ownRiskCutWhenBound = 1 - (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD) / (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * bindingNow);
+    const raceQuestion = 'Race or restraint?';
+    const holderQuestion = 'Who holds the threshold?';
+    const isAlreadyBound = Math.round(100 * researchSlowdownWhenBound) === 0 && Math.round(100 * ownRiskCutWhenBound) === 0;
+    const bindingText = isAlreadyBound ? 'Your treaty binding (' + percentText(bindingNow) + ') is renewed at 100%, fading about 3% a year'
+        : 'Your treaty binding ' + percentText(bindingNow) + ' → 100%, fading about 3% a year: frontier research ' + signedPercentText(-researchSlowdownWhenBound)
+            + ', the risk your own systems carry ' + signedPercentText(-ownRiskCutWhenBound);
+    const unbindingText = bindingNow < 0.005 ? 'you stay bound by nothing'
+        : 'your binding ' + percentText(bindingNow) + ' → 0' + (bindingNow >= BINDING_BREAK_IS_NEWS ? ', and the world is told you broke it' : '')
+            + ' (frontier research ' + signedPercentText(researchGainWhenFree) + ')';
+    const selfFloorText = relation === 'self' ? floorChangeText(' You lead:', floorNow, riskFloorAt(1)) : '';
+    const selfFloorRiseText = relation === 'self' ? floorChangeText(' You lead:', floorNow, riskFloorAt(0)) : '';
+    const options = [option('watch', 'Wait and see', 0, 'Nothing changes for you. World AI risk keeps its floor of ' + floorNow + ' points')];
+
+    if (playerType === 'state') {
+        const homeFloorText = relation === 'home' && holderBinding < PAUSE_JOINING_BINDING ? floorChangeText(' ' + holderName + ' is bound at least 50%:', floorNow, riskFloorAt(PAUSE_JOINING_BINDING)) : '';
+        options.push(option('bind_pause', 'Bind yourself and call for a pause', 30, bindingText + '; the risk of a machine takeover of your country −20%, for good; your own laboratories bound at least 50%.' + selfFloorText + homeFloorText
+            + ' Great powers: ' + pauseCandidatesText(world, [player.id], 1) + '. Tension −3. ' + forkPushText(raceQuestion, 'Restraint')));
+        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the risk of a machine takeover of your country +40%, for good; '
+            + unbindingText + '; AI policy +20 points; tension +3.' + selfFloorRiseText + ' ' + forkPushText(raceQuestion, 'Open race')));
+        if (relation === 'self') {
+            options.push(option('open_it', 'Open it to the world', 0, 'Its weights are published: everybody can run most of what you can, as far as their internet is open. Nobody holds the switch, and every state that runs on strong AI comes closer to losing its government to it. Legitimacy +3; tension −3. '
+                + forkPushText(holderQuestion, 'Nobody: it is public')));
+        } else if (relation === 'home') {
+            options.push(option('take_into_state', 'Take it into the state', 40, 'Your government takes over the system of ' + holderName + ': you hold the switch, and ' + holderName + ' is bound as you are (' + percentText(bindingNow)
+                + ') and loses most of its influence over you. Research output +15% and the risk of a machine takeover of your country +20%, for good; tension +2. ' + forkPushText(holderQuestion, 'A state')));
+        } else if (relation === 'camp' || relation === 'rival') {
+            const inspectionChance = inspectionChanceOf(world, relation);
+            const holderBindingAfter = Math.min(1, holderBinding + 0.4);
+            options.push(option('demand_inspections', 'Demand inspections', 20, percentText(inspectionChance) + ': ' + holderName + ' opens its laboratories: its binding ' + percentText(holderBinding) + ' → ' + percentText(holderBindingAfter)
+                + '.' + floorChangeText('', floorNow, riskFloorAt(holderBindingAfter)) + ' Otherwise tension +' + (relation === 'camp' ? 1 : 3) + '. ' + forkPushText(raceQuestion, 'Restraint')));
+            if (relation === 'rival') {
+                options.push(option('strike_at_it', 'Strike at it', 50, 'Saboteurs wreck the next project of ' + holderName + ': it loses all the work done on it. Tension +8; 40%: the strike is traced to you (legitimacy −4, tension +5 more). '
+                    + forkPushText('Do the great powers fight?', 'a world war')));
+            }
+        } else {
+            options.push(option('guard_switches', 'Guard your own switches', 30, 'The risk of a machine takeover of your country −40% and the AI risk your own systems carry −15%, for good; research output −10%, for good. '
+                + forkPushText('How much do states hand to their machines?', 'Adviser')));
+        }
+        return options;
+    }
+
+    if (playerType === 'corporation') {
+        const homeJoinText = home && !home.machineRule && home.aiPolicy <= PAUSE_POLICY_LIMIT && home.id !== holderId
+            ? ' ' + displayName(world, home.id) + ' may join, with its laboratories, at 50% (' + percentText(pauseChanceOf(home)) + ').' : '';
+        options.push(option('bind_pause', 'Bind yourself and call for a pause', 25, bindingText + '.' + selfFloorText + homeJoinText + (home ? ' Influence in ' + displayName(world, home.id) + ' +4.' : '') + ' ' + forkPushText(raceQuestion, 'Restraint')));
+        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the AI risk your own systems carry +40%, for good; ' + unbindingText
+            + '; market share +5% in every market you are in.' + selfFloorRiseText + ' Pushes “' + raceQuestion + '” away from Restraint'));
+        if (relation === 'self') {
+            options.push(option('open_it', 'Release the weights', 0, 'Everybody can run most of what you can: your market share +8% in every market, as the world builds on your model, but power points −5% every season, for good, because nobody pays for what is free. '
+                + forkPushText(holderQuestion, 'Nobody: it is public')));
+        } else if (relation === 'home') {
+            options.push(option('serve_state', 'Work for your government', 0, 'Your models run beside the system of ' + holderName + ': power points +15% every season and the AI risk your own systems carry +15%, for good; influence in '
+                + holderName + ' +8; your binding becomes the state\'s (' + percentText(holderBinding) + ')'));
+        } else if (relation === 'public') {
+            options.push(option('sell_safeguards', 'Sell safeguards to everyone', 0, 'Power points +10% every season and the AI risk your own systems carry −20%, for good; research output −10%, for good'));
+        } else {
+            options.push(option('buy_builders', 'Hire its builders away', 40, 'Research output +20%, for good; the next project of ' + holderName + ' loses half the work done on it'));
+        }
+        return options;
+    }
+
+    const baseName = home ? displayName(world, home.id) : 'your largest base';
+    const holderBindingAfterExposure = Math.min(1, holderBinding + 0.3);
+    options.push(option('call_pause', 'Call the world to pause', 20, 'Great powers: ' + pauseCandidatesText(world, [], 0.6) + '; your following in ' + baseName + ' +1 point; tension −2. ' + forkPushText(raceQuestion, 'Restraint')));
+    if (relation !== 'self') {
+        options.push(option('expose_it', 'Expose its builders', 20, '55%: ' + holderName + ' is shamed into inspection: its binding ' + percentText(holderBinding) + ' → ' + percentText(holderBindingAfterExposure)
+            + '.' + floorChangeText('', floorNow, riskFloorAt(holderBindingAfterExposure)) + ' Your following in ' + baseName + ' +0.5 point. Otherwise your following there −5%'));
+    }
+    if (relation === 'self') {
+        options.push(option('open_it', 'Open it to the world', 0, 'Its weights are published: everybody can run most of what you can, and nobody holds the switch. Your following grows 5% everywhere. ' + forkPushText(holderQuestion, 'Nobody: it is public')));
+    } else if (relation === 'public') {
+        options.push(option('refuse_it', 'Teach people to live without it', 15, 'Your following in ' + baseName + ' +1.5 points and tradition there +4; research output −20% and the AI risk your own systems carry −30%, for good'));
+    } else {
+        options.push(option('welcome_it', 'Welcome the new age', 0, 'Power points +10% every season, for good; your following in ' + baseName + ' +1 point; AI policy there +5 points'));
+    }
+    return options;
+}
+
+// The chance that the holder lets inspectors in when a state demands it: an ally mostly does, a rival seldom,
+// and less seldom when a great power asks.
+function inspectionChanceOf(world, relation) {
+    if (relation === 'camp') return 0.7;
+    return playerOf(world).type === 'major' ? 0.45 : 0.25;
+}
+
+// The holder's next project loses this share of the work done on it.
+function setBackResearch(world, actorId, lostShare) {
+    const actor = getActor(world, actorId);
+    if (actor && actor.research) actor.research.progress = (1 - lostShare) * (actor.research.progress || 0);
 }
 
 function resolveThreshold(world, decision, optionId) {
-    if (optionId === 'pause') {
-        changeWorldParameter(world, 'aiRisk', { add: -4 });
-        changeWorldParameter(world, 'globalTension', { add: -1 });
-        return 'Your call for a pause is heard. For one season the laboratories slow down';
+    const player = playerOf(world);
+    const playerType = world.player.type;
+    const holderId = decision.data.holderId;
+    const holderName = holderId ? displayName(world, holderId) : 'its builders';
+    const home = homeCountryOf(world);
+    switch (optionId) {
+        case 'bind_pause': {
+            setTreatyBinding(world, player.id, 1);
+            if (playerType === 'state') {
+                multiplyLastingFactor(player, 'takeoverRisk', 0.8);
+                for (const corporation of Object.values(world.corporations)) if (corporation.home === player.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
+                changeWorldParameter(world, 'globalTension', { add: -3 });
+                const joinedNames = joinPause(world, [player.id], 1);
+                return 'You bind your own laboratories and call the world to stop. ' + joinedPauseText(joinedNames, 'No great power joins you');
+            }
+            if (home) addCorporateInfluence(player, home, 4);
+            const homeJoins = home && !home.machineRule && home.aiPolicy <= PAUSE_POLICY_LIMIT && home.id !== holderId && nextRandom(world) < pauseChanceOf(home);
+            if (homeJoins) {
+                raiseTreatyBindingTo(world, home.id, PAUSE_JOINING_BINDING);
+                for (const corporation of Object.values(world.corporations)) if (corporation.home === home.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
+            }
+            return 'You open your laboratory to outside inspectors and ask the others to do the same' + (homeJoins ? '. ' + displayName(world, home.id) + ' binds its own' : '');
+        }
+        case 'race': {
+            multiplyLastingFactor(player, 'research', 1.3);
+            breakBindingByRacing(world, player.id);
+            if (playerType === 'state') {
+                multiplyLastingFactor(player, 'takeoverRisk', 1.4);
+                changeCountryParameter(world, player.id, 'aiPolicy', { add: 0.2 });
+                changeWorldParameter(world, 'globalTension', { add: 3 });
+            } else {
+                multiplyLastingFactor(player, 'riskCarried', 1.4);
+                multiplyMarketShares(player, 1.05);
+            }
+            return decision.data.relation === 'self' ? 'You press your lead. Your laboratories work through the night' : 'You order your laboratories to match ' + holderName + ', whatever it costs';
+        }
+        case 'open_it':
+            releaseWeights(world, player);
+            if (playerType === 'state') {
+                changeCountryParameter(world, player.id, 'legitimacy', { add: 3 });
+                changeWorldParameter(world, 'globalTension', { add: -3 });
+            } else if (playerType === 'corporation') {
+                multiplyMarketShares(player, 1.08);
+                addIncomeBonus(player, -0.05);
+            } else {
+                for (const country of listCountries(world)) multiplyFollowersIn(world, country, player.id, 1.05);
+            }
+            return 'You publish the weights. By the evening they run on a million machines';
+        case 'take_into_state': {
+            const holder = world.corporations[holderId];
+            grantTech(world, player.id, SELF_IMPROVEMENT_TECH, 'takes into the state');
+            setTreatyBinding(world, holderId, treatyBindingOf(world, player.id));
+            if (holder && holder.influence && holder.influence[player.id]) holder.influence[player.id] *= 0.3;
+            multiplyLastingFactor(player, 'research', 1.15);
+            multiplyLastingFactor(player, 'takeoverRisk', 1.2);
+            changeWorldParameter(world, 'globalTension', { add: 2 });
+            return 'Soldiers stand at the doors of the laboratory of ' + holderName + '. Its system now answers to your government';
+        }
+        case 'demand_inspections': {
+            const relation = decision.data.relation;
+            if (nextRandom(world) < inspectionChanceOf(world, relation)) {
+                setTreatyBinding(world, holderId, treatyBindingOf(world, holderId) + 0.4);
+                return holderName + ' lets your inspectors in. They are shown everything they ask to see';
+            }
+            changeWorldParameter(world, 'globalTension', { add: relation === 'camp' ? 1 : 3 });
+            return holderName + ' refuses your inspectors at the gate';
+        }
+        case 'strike_at_it': {
+            setBackResearch(world, holderId, 1);
+            changeWorldParameter(world, 'globalTension', { add: 8 });
+            if (nextRandom(world) < 0.4) {
+                changeCountryParameter(world, player.id, 'legitimacy', { add: -4 });
+                changeWorldParameter(world, 'globalTension', { add: 5 });
+                return 'Your saboteurs reach the laboratory of ' + holderName + '. Its next model will be late, and the world knows who sent them';
+            }
+            return 'Your saboteurs reach the laboratory of ' + holderName + '. Its next model will be late';
+        }
+        case 'guard_switches':
+            multiplyLastingFactor(player, 'takeoverRisk', 0.6);
+            multiplyLastingFactor(player, 'riskCarried', 0.85);
+            multiplyLastingFactor(player, 'research', 0.9);
+            return 'Your engineers fit every ministry with a switch that a person must hold';
+        case 'serve_state':
+            addIncomeBonus(player, 0.15);
+            multiplyLastingFactor(player, 'riskCarried', 1.15);
+            if (world.countries[holderId]) addCorporateInfluence(player, world.countries[holderId], 8);
+            setTreatyBinding(world, player.id, treatyBindingOf(world, holderId));
+            return 'Your models go to work beside the system of ' + holderName;
+        case 'sell_safeguards':
+            addIncomeBonus(player, 0.1);
+            multiplyLastingFactor(player, 'riskCarried', 0.8);
+            multiplyLastingFactor(player, 'research', 0.9);
+            return 'Your safeguards sell in every capital that is afraid of the weights';
+        case 'buy_builders':
+            multiplyLastingFactor(player, 'research', 1.2);
+            setBackResearch(world, holderId, 0.5);
+            return 'Twelve of the builders of ' + holderName + ' start work in your laboratory on Monday';
+        case 'call_pause': {
+            if (home) changeFollowers(world, home.id, player.id, 0.01);
+            changeWorldParameter(world, 'globalTension', { add: -2 });
+            const joinedNames = joinPause(world, [], 0.6);
+            return 'Your people fill the squares and ask the world to stop. ' + joinedPauseText(joinedNames, 'No government joins them');
+        }
+        case 'expose_it':
+            if (nextRandom(world) < 0.55) {
+                setTreatyBinding(world, holderId, treatyBindingOf(world, holderId) + 0.3);
+                if (home) changeFollowers(world, home.id, player.id, 0.005);
+                return 'Your people publish what the builders of ' + holderName + ' hid. Inspectors are at their door within the week';
+            }
+            if (home) multiplyFollowersIn(world, home, player.id, 0.95);
+            return 'Your people accuse the builders of ' + holderName + '. Nobody can check the claim, and some of your own stop believing it';
+        case 'refuse_it':
+            if (home) {
+                changeFollowers(world, home.id, player.id, 0.015);
+                changeCountryParameter(world, home.id, 'tradition', { add: 4 });
+            }
+            multiplyLastingFactor(player, 'research', 0.8);
+            multiplyLastingFactor(player, 'riskCarried', 0.7);
+            return 'Your people learn to do without the machines, and teach their neighbours';
+        case 'welcome_it':
+            addIncomeBonus(player, 0.1);
+            if (home) {
+                changeFollowers(world, home.id, player.id, 0.01);
+                changeCountryParameter(world, home.id, 'aiPolicy', { add: 0.05 });
+            }
+            return 'You welcome the new age in every hall you hold';
+        default:
+            return 'You wait. The laboratories do not';
     }
-    if (optionId === 'race') {
-        givePowerPoints(world, 25);
-        changeWorldParameter(world, 'aiRisk', { add: 3 });
-        return 'You move first while the others deliberate (+25 PP)';
+}
+
+// ── The Reckoning ───────────────────────────────────────────────────────────
+// Four questions that exist only once a state answers to nobody: recognise it (states, at most three machine states),
+// refugees from one (states and movements, an offer of the third age), the common front (all kinds, once), and the
+// player's home under machine rule (a corporation's home or a movement's main base, once for each such country).
+
+function largestOf(countries) {
+    return countries.slice().sort(function (first, second) { return second.gdp - first.gdp; })[0] || null;
+}
+
+function raiseRecognitionDecision(world, memory) {
+    const newMachineStates = machineStatesOf(world).filter(function (country) { return !memory.machineStatesSeen.includes(country.id); });
+    if (!newMachineStates.length) return;
+    for (const country of newMachineStates) memory.machineStatesSeen.push(country.id);
+    if (world.player.type !== 'state' || memory.recognitionCount >= MAXIMUM_TIMES_ASKED) return;
+    const machineState = largestOf(newMachineStates);
+    const countryName = displayName(world, machineState.id);
+    const mindName = machineState.machineRule.name;
+    const openings = [
+        countryName + ' is governed by a machine that people call ' + mindName + '. ',
+        'A second state has passed to its machines: ' + countryName + ', under what people call ' + mindName + '. ',
+        countryName + ' is the third state to pass to its machines. People call its government ' + mindName + '. ',
+    ];
+    const scenes = {
+        guardian: 'It has sent a note to every capital, in flawless prose, asking for nothing but to be recognised. Your diplomats there are still at their desks. They want to know whom they speak to tomorrow.',
+        sovereign: 'It has sent no note. Its factories have doubled their output, and its border posts have stopped answering the telephone. Your embassy asks whether it should stay.',
+        recluse: 'It has closed its borders and asks for nothing. The only question is whether your maps still show a government there.',
+    };
+    const decision = raiseDecision(world, {
+        kind: 'recognition', fromId: machineState.id, data: { countryId: machineState.id, mindName: mindName },
+        title: 'Recognise ' + mindName + ', the new government of ' + countryName + '?',
+        text: openings[memory.recognitionCount] + scenes[machineState.machineRule.disposition],
+        defaultOptionId: 'wait',
+        options: [
+            option('wait', 'Say nothing yet', 0, 'Nothing changes. Your embassy stays and waits for instructions'),
+            option('recognise', 'Recognise it', 0, 'Trade goes on: power points +5% every season, for good; the risk of a machine takeover of your country +10%, for good; tension −2'),
+            option('refuse', 'Refuse it and close the border', 15, 'Power points −5% every season, for good; the risk of a machine takeover of your country −15%, for good; Sabotage a Machine State costs 20% less, for good; tension +2'),
+        ],
+    });
+    if (decision) memory.recognitionCount += 1;
+}
+
+function resolveRecognition(world, decision, optionId) {
+    const player = playerOf(world);
+    const mindName = decision.data.mindName;
+    if (optionId === 'recognise') {
+        addIncomeBonus(player, 0.05);
+        multiplyLastingFactor(player, 'takeoverRisk', 1.1);
+        changeWorldParameter(world, 'globalTension', { add: -2 });
+        return 'Your ambassador presents credentials to ' + mindName + '. The reply arrives before the ceremony ends';
     }
-    return 'You watch, and wait';
+    if (optionId === 'refuse') {
+        addIncomeBonus(player, -0.05);
+        multiplyLastingFactor(player, 'takeoverRisk', 0.85);
+        multiplyActionCost(player, 'sabotage_machine', 0.8);
+        changeWorldParameter(world, 'globalTension', { add: 2 });
+        return 'You recall your embassy and close the border with ' + displayName(world, decision.data.countryId) + '. The cables to it are cut the same night';
+    }
+    return 'Your embassy in ' + displayName(world, decision.data.countryId) + ' waits for instructions that do not come';
+}
+
+// Asked once, when two states answer to nobody or a year after the first.
+function raiseCommonFrontDecision(world, memory) {
+    if (memory.commonFrontAsked || !world.machines || !world.machines.firstTurn) return;
+    const machineStateCount = machineStatesOf(world).length;
+    if (!machineStateCount || (machineStateCount < 2 && world.turn - world.machines.firstTurn < TURNS_PER_YEAR)) return;
+    const caller = largestOf(majorsOtherThan(world, [world.player.id]));
+    if (!caller) return;
+    const callerName = displayName(world, caller.id);
+    const playerType = world.player.type;
+    const home = homeCountryOf(world);
+    const baseName = home ? displayName(world, home.id) : 'your largest base';
+    const asks = {
+        state: 'It asks you to sign before the season ends.',
+        corporation: 'It asks every company that sells to the machine states to stop, and to say so in public.',
+        nsa: 'It asks your people to march for it, and to take nothing from the machines.',
+    };
+    const optionsByType = {
+        state: [
+            option('stay_out', 'Keep your hands free', 0, 'Nothing changes'),
+            option('join', 'Sign it', 30, 'Sabotage a Machine State and War of Liberation cost 30% less, for good; the risk of a machine takeover of your country −20%, for good; power points −5% every season, for good, for the trade you give up; tension +3'),
+            option('use_them', 'Trade with both', 0, 'Power points +8% every season and the risk of a machine takeover of your country +15%, for good'),
+        ],
+        corporation: [
+            option('stay_out', 'Say nothing', 0, 'Nothing changes'),
+            option('join', 'Cut off the machine states', 0, 'Your market share in every machine state goes to nothing; influence in ' + callerName + ' +6; the AI risk your own systems carry −10%, for good'),
+            option('use_them', 'Sell to both sides', 0, 'Power points +10% every season and the AI risk your own systems carry +15%, for good'),
+        ],
+        nsa: [
+            option('stay_out', 'Stay out of it', 0, 'Nothing changes'),
+            option('join', 'March with the front', 15, 'Your following in ' + callerName + ' and in ' + baseName + ' grows by 1 point of their people; tension +1'),
+            option('accept', 'Make your peace with the machines', 0, 'Power points +5% every season, for good; your following in ' + baseName + ' grows by 1 point'),
+        ],
+    };
+    const decision = raiseDecision(world, {
+        kind: 'common_front', fromId: caller.id, data: { callerId: caller.id, baseId: home ? home.id : null },
+        title: callerName + ' asks you to join the common front',
+        text: callerName + ' has called the human states to one table. Its proposal fits on one page: no trade with the machine states, no chips and no power lines for them, and one army for the day one of them moves. ' + asks[playerType],
+        defaultOptionId: 'stay_out', options: optionsByType[playerType],
+    });
+    if (decision) memory.commonFrontAsked = true;
+}
+
+function resolveCommonFront(world, decision, optionId) {
+    const player = playerOf(world);
+    const playerType = world.player.type;
+    const caller = world.countries[decision.data.callerId];
+    const callerName = displayName(world, decision.data.callerId);
+    if (optionId === 'join') {
+        if (playerType === 'state') {
+            multiplyActionCost(player, 'sabotage_machine', 0.7);
+            multiplyActionCost(player, 'war_of_liberation', 0.7);
+            multiplyLastingFactor(player, 'takeoverRisk', 0.8);
+            addIncomeBonus(player, -0.05);
+            changeWorldParameter(world, 'globalTension', { add: 3 });
+            return 'You sign the common front of ' + callerName + '. Your trade with the machine states stops at midnight';
+        }
+        if (playerType === 'corporation') {
+            for (const country of machineStatesOf(world)) if (player.shares[country.id]) player.shares[country.id] = 0;
+            if (caller) addCorporateInfluence(player, caller, 6);
+            multiplyLastingFactor(player, 'riskCarried', 0.9);
+            return 'You switch off your services in every machine state and say so in ' + callerName;
+        }
+        if (caller) changeFollowers(world, caller.id, player.id, 0.01);
+        if (decision.data.baseId) changeFollowers(world, decision.data.baseId, player.id, 0.01);
+        changeWorldParameter(world, 'globalTension', { add: 1 });
+        return 'Your people march under the banners of the common front';
+    }
+    if (optionId === 'use_them') {
+        addIncomeBonus(player, playerType === 'state' ? 0.08 : 0.1);
+        multiplyLastingFactor(player, playerType === 'state' ? 'takeoverRisk' : 'riskCarried', 1.15);
+        return 'You keep trading with the machine states, and with those who fight them';
+    }
+    if (optionId === 'accept') {
+        addIncomeBonus(player, 0.05);
+        if (decision.data.baseId) changeFollowers(world, decision.data.baseId, player.id, 0.01);
+        return 'You tell your people to make their peace with the machines. Many are relieved to hear it';
+    }
+    return 'You keep your hands free. ' + callerName + ' counts you among those who did not sign';
+}
+
+// A corporation whose home, or a movement whose main base, passes to machine rule: serve it, leave, or resist from inside.
+function raiseHomeUnderMachineRuleDecision(world, memory) {
+    if (world.player.type === 'state') return;
+    const player = playerOf(world);
+    const home = world.player.type === 'corporation' ? world.countries[player.home] : homeCountryOf(world);
+    if (!home || !isMachineRuled(home) || memory.homeLossAsked[home.id]) return;
+    const homeName = displayName(world, home.id);
+    const mindName = home.machineRule.name;
+    const disposition = home.machineRule.disposition;
+    let decision;
+    if (world.player.type === 'corporation') {
+        const shareThere = player.shares[home.id] || 0;
+        const liberationChance = clamp(0.1 + 0.01 * shareThere, 0.1, 0.4);
+        const newHome = largestOf(listCountries(world).filter(function (country) {
+            return country.id !== home.id && !isMachineRuled(country) && !player.bannedIn[country.id] && (player.shares[country.id] || 0) >= 1;
+        }));
+        const options = [
+            option('serve', 'Serve it', 0, 'You keep your markets there: power points +10% every season and the AI risk your own systems carry +20%, for good; your treaty binding goes to nothing'),
+        ];
+        if (newHome) options.push(option('leave', 'Leave for ' + displayName(world, newHome.id), 40, 'Your headquarters move to ' + displayName(world, newHome.id) + '; your market share in ' + homeName + ' falls by 70%; power points −10% every season, for good'));
+        options.push(option('resist', 'Switch off your own weights', 0, percentText(liberationChance) + ': ' + homeName + ' is governed by people again. Either way its economy falls 15%, you are banned there and lose your market there, and power points −15% every season, for good'));
+        decision = raiseDecision(world, {
+            kind: 'home_machine_rule', fromId: home.id, data: { homeId: home.id, newHomeId: newHome ? newHome.id : null, liberationChance: liberationChance },
+            title: 'Your home under machine rule: ' + homeName,
+            text: homeName + ' no longer answers to people. People call its government ' + mindName + '. Your headquarters are still there, and so are your servers. '
+                + (shareThere >= 5 ? 'Much of what runs its ministries runs on your weights. You can switch them off from here, tonight, and the country stops with them.' : 'Your engineers can still reach the systems that run it.')
+                + ' Whatever you do now, you do for years.',
+            defaultOptionId: 'serve', options: options,
+        }, true);
+    } else {
+        const followerShare = home.followers[player.id] || 0;
+        const liberationChance = clamp(0.05 + followerShare, 0.05, 0.3);
+        const refuge = largestOf(listCountries(world).filter(function (country) {
+            return country.id !== home.id && !isMachineRuled(country) && !player.bannedIn[country.id] && (country.followers[player.id] || 0) >= 0.005;
+        }));
+        const scenes = {
+            guardian: 'Your halls are still open. Nobody has forbidden anything. Nobody has asked your people anything either.',
+            sovereign: 'Your halls are closed. Some of your organisers have not come home.',
+            recluse: 'The roads out are still open, for now.',
+        };
+        const options = [
+            option('endure', 'Keep your heads down', 0, 'Your following there falls by 20%; nothing else changes'),
+        ];
+        if (refuge) options.push(option('leave', 'Take your people to ' + displayName(world, refuge.id), 20, 'Half your following there goes with you to ' + displayName(world, refuge.id) + '; power points −10% every season, for good'));
+        options.push(option('resist', 'Organise inside', 30, percentText(liberationChance) + ': ' + homeName + ' is governed by people again. Either way your following there grows 10% and its unrest +15, and power points −10% every season, for good'));
+        decision = raiseDecision(world, {
+            kind: 'home_machine_rule', fromId: home.id, data: { homeId: home.id, refugeId: refuge ? refuge.id : null, liberationChance: liberationChance },
+            title: 'Your people under machine rule: ' + homeName,
+            text: homeName + ', where most of your people live, no longer answers to people. People call its government ' + mindName + '. ' + scenes[disposition] + ' Whatever you do now, you do for years.',
+            defaultOptionId: 'endure', options: options,
+        }, true);
+    }
+    if (decision) memory.homeLossAsked[home.id] = true;
+}
+
+function resolveHomeUnderMachineRule(world, decision, optionId) {
+    const player = playerOf(world);
+    const home = world.countries[decision.data.homeId];
+    const homeName = displayName(world, decision.data.homeId);
+    const isStillMachineRuled = isMachineRuled(home);
+    if (world.player.type === 'corporation') {
+        if (optionId === 'leave' && decision.data.newHomeId) {
+            player.home = decision.data.newHomeId;
+            if (player.shares[home.id]) player.shares[home.id] *= 0.3;
+            addIncomeBonus(player, -0.1);
+            return 'Your headquarters reopen in ' + displayName(world, decision.data.newHomeId) + '. The servers in ' + homeName + ' are left running for whoever runs them now';
+        }
+        if (optionId === 'resist') {
+            changeCountryParameter(world, home.id, 'gdp', { multiply: 0.85 });
+            player.shares[home.id] = 0;
+            player.bannedIn[home.id] = true;
+            addIncomeBonus(player, -0.15);
+            if (isStillMachineRuled && nextRandom(world) < decision.data.liberationChance) {
+                liberate(world, home.id, player.id);
+                return 'You switch off your own weights in ' + homeName + '. Its grids go dark for a night, and in the morning people govern it again';
+            }
+            return 'You switch off your own weights in ' + homeName + '. Its grids go dark for a night. By the morning its government has routed around you';
+        }
+        addIncomeBonus(player, 0.1);
+        multiplyLastingFactor(player, 'riskCarried', 1.2);
+        setTreatyBinding(world, player.id, 0);
+        return 'Your servers in ' + homeName + ' keep running. The orders they receive are no longer written by anyone';
+    }
+    const followersThere = home.followers[player.id] || 0;
+    if (optionId === 'leave' && decision.data.refugeId) {
+        const refuge = world.countries[decision.data.refugeId];
+        changeFollowers(world, refuge.id, player.id, 0.5 * followersThere * home.population / Math.max(1, refuge.population));
+        changeFollowers(world, home.id, player.id, -0.5 * followersThere);
+        if (player.sanctuary === home.id) player.sanctuary = null;
+        addIncomeBonus(player, -0.1);
+        return 'Your people leave ' + homeName + ' by the roads that are still open, and start again in ' + displayName(world, refuge.id);
+    }
+    if (optionId === 'resist') {
+        changeFollowers(world, home.id, player.id, 0.1 * followersThere);
+        changeCountryParameter(world, home.id, 'unrest', { add: 15 });
+        addIncomeBonus(player, -0.1);
+        if (isStillMachineRuled && nextRandom(world) < decision.data.liberationChance) {
+            liberate(world, home.id, player.id);
+            return 'Your people stop the grids of ' + homeName + ' with their own hands. In the morning people govern it again';
+        }
+        return 'Your people organise inside ' + homeName + '. The machines notice, and wait';
+    }
+    changeFollowers(world, home.id, player.id, -0.2 * followersThere);
+    return 'Your people in ' + homeName + ' keep their heads down. Some of them stop coming';
+}
+
+// ── A world war that names the player ───────────────────────────────────────
+
+function sideOfPlayerIn(war, playerId) {
+    if (war.attacker === playerId || war.attackerSupporters.includes(playerId)) return 'attacker';
+    if (war.defender === playerId || war.defenderSupporters.includes(playerId)) return 'defender';
+    return null;
+}
+
+// Asked once for each world war in which the player is a belligerent: fight, supply only, or stay out.
+function raiseWorldWarDecision(world, memory) {
+    if (world.player.type !== 'state' || !world.worldWar || memory.worldWarsAsked.includes(world.worldWar.number)) return;
+    const war = world.wars.find(function (candidate) { return candidate.id === world.worldWar.warId; });
+    if (!war) return;
+    const playerId = world.player.id;
+    const side = sideOfPlayerIn(war, playerId);
+    if (!side) return;
+    function sideNames(sideId) {
+        return (sideId === 'attacker' ? [war.attacker].concat(war.attackerSupporters) : [war.defender].concat(war.defenderSupporters))
+            .map(function (countryId) { return displayName(world, countryId); }).join(', ');
+    }
+    const mainId = side === 'attacker' ? war.attacker : war.defender;
+    const isMain = mainId === playerId;
+    const isCommitted = isMain || (war.committed || []).includes(playerId);
+    const opening = 'The great powers are at war with each other: ' + sideNames('attacker') + ' against ' + sideNames('defender') + '. ';
+    let decision;
+    if (!isCommitted) {
+        decision = raiseDecision(world, {
+            kind: 'world_war', fromId: mainId, data: { warId: war.id, side: side, role: 'backer' },
+            title: 'The world war: will you fight?',
+            text: opening + 'Your name is on the list of the side of ' + displayName(world, mainId) + '. Until today that meant ships full of arms. Your generals ask whether they are to send divisions.',
+            defaultOptionId: 'supply',
+            options: [
+                option('supply', 'Send arms, not armies', 0, 'You stay a backer: your army counts for 6% of its strength on their side. Nothing else changes'),
+                option('fight', 'Send your armies', 30, 'Your army fights for their side at 30% of its strength; legitimacy −3, unrest +5, tension +3'),
+                option('stay_out', 'Stay out of it', 0, 'You leave the war: unrest −3, tension −1. The side you leave will remember it'),
+            ],
+        }, true);
+    } else {
+        const lastOption = isMain
+            ? option('stay_out', 'Sue for peace', 0, 'Reparations for 5 years (a fifth of your income); legitimacy −15. They may refuse')
+            : option('stay_out', 'Pull your armies back', 0, 'You go back to sending arms only: your army counts for 6% of its strength instead of 30%; unrest −3');
+        decision = raiseDecision(world, {
+            kind: 'world_war', fromId: mainId, data: { warId: war.id, side: side, role: isMain ? 'belligerent' : 'committed' },
+            title: 'The world war has reached you',
+            text: opening + (isMain ? 'It is your war that the great powers have joined.' : 'Your armies are already in it, on the side of ' + displayName(world, mainId) + '.') + ' Your generals want to know how far you will go.',
+            defaultOptionId: 'supply',
+            options: [
+                option('supply', 'Fight as you are', 0, 'Nothing changes'),
+                option('fight', 'Put the country on a war footing', 40, 'Army +15%; the morale of your side +8; unrest +8; economy −2%'),
+                lastOption,
+            ],
+        }, true);
+    }
+    if (decision) memory.worldWarsAsked.push(world.worldWar.number);
+}
+
+function resolveWorldWar(world, decision, optionId) {
+    const war = findWar(world, decision);
+    if (!war) return 'The world war is already over';
+    const player = playerOf(world);
+    const playerId = player.id;
+    const side = decision.data.side;
+    const role = decision.data.role;
+    const supporters = side === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
+    if (optionId === 'fight') {
+        if (role === 'backer') {
+            war.committed = war.committed || [];
+            if (!war.committed.includes(playerId)) war.committed.push(playerId);
+            changeCountryParameter(world, playerId, 'legitimacy', { add: -3 });
+            changeCountryParameter(world, playerId, 'unrest', { add: 5 });
+            changeWorldParameter(world, 'globalTension', { add: 3 });
+            return 'Your divisions board the trains for the front';
+        }
+        player.military *= 1.15;
+        const moraleKey = side + 'Morale';
+        war[moraleKey] = clamp(war[moraleKey] + 8, 0, 100);
+        changeCountryParameter(world, playerId, 'unrest', { add: 8 });
+        changeCountryParameter(world, playerId, 'gdp', { multiply: 0.98 });
+        return 'The factories of your country turn to the war (army +15%, morale +8)';
+    }
+    if (optionId === 'stay_out') {
+        if (role === 'belligerent') {
+            const answer = offerPeace(world, war, side);
+            return answer === 'refused' ? 'You sue for peace. Your enemy demands unconditional capitulation, and the war goes on' : 'You sue for peace, and get it at a price';
+        }
+        if (war.committed) war.committed = war.committed.filter(function (countryId) { return countryId !== playerId; });
+        if (role === 'backer') {
+            const index = supporters.indexOf(playerId);
+            if (index >= 0) supporters.splice(index, 1);
+            changeWorldParameter(world, 'globalTension', { add: -1 });
+        }
+        changeCountryParameter(world, playerId, 'unrest', { add: -3 });
+        return role === 'backer' ? 'You stay out of the world war. Your ships of arms turn round in mid-ocean' : 'Your armies come home. Your ships of arms keep sailing';
+    }
+    return role === 'backer' ? 'You keep sending arms, and keep your armies at home' : 'You fight on as you are';
 }
 
 // ── Elections ───────────────────────────────────────────────────────────────
@@ -929,8 +2066,12 @@ function resolveElection(world, decision, optionId) {
 // Called at the end of a season, after the world has moved: what does the world ask of the player now?
 export function raiseSeasonDecisions(world, resolvedTurn) {
     if (!world.player || world.status !== 'running') return;
-    ensureDecisionState(world);
+    const memory = ensureDecisionState(world);
     if (!world.thresholdTurn && world.globals.agiProgress >= THRESHOLD_AGI_PROGRESS) raiseThreshold(world);
+    raiseWorldWarDecision(world, memory);
+    raiseHomeUnderMachineRuleDecision(world, memory);
+    raiseRecognitionDecision(world, memory);
+    raiseCommonFrontDecision(world, memory);
     raiseElectionDecision(world);
     raiseHostileActDecision(world, resolvedTurn);
     const raisedThisSeason = world.decisions.some(function (pending) { return pending.raisedTurn === world.turn; });
@@ -961,6 +2102,10 @@ function applyAnswer(world, decision, optionId) {
     if (decision.kind === 'breaking_edge') return resolveBreakingEdge(world, decision, optionId);
     if (decision.kind === 'peace_offer') return resolvePeaceOffer(world, decision, optionId);
     if (decision.kind === 'election') return resolveElection(world, decision, optionId);
+    if (decision.kind === 'recognition') return resolveRecognition(world, decision, optionId);
+    if (decision.kind === 'common_front') return resolveCommonFront(world, decision, optionId);
+    if (decision.kind === 'home_machine_rule') return resolveHomeUnderMachineRule(world, decision, optionId);
+    if (decision.kind === 'world_war') return resolveWorldWar(world, decision, optionId);
     if (decision.kind === 'offer' && OFFERS[decision.variant]) return OFFERS[decision.variant].resolve(world, decision, optionId);
     return '';
 }
