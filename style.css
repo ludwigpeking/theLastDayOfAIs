@@ -1300,3 +1300,17 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 9; pointer-events
 .moment-rules .rp-section { margin: 0 0 6px; color: #ffffff; border-bottom-color: rgba(255,255,255,0.2); }
 .moment-rules ul { margin: 0 0 0 18px; }
 .moment-rules li { margin-bottom: 3px; }
+
+/* The watch: the world goes on to its end on the globe; the year and the latest great news stand low over it */
+#watch-caption { position: fixed; left: 0; right: 0; bottom: 5vh; z-index: 30; pointer-events: none; text-align: center; padding: 22px 8vw 18px; background: linear-gradient(180deg, rgba(0,0,8,0) 0%, rgba(0,0,8,0.82) 30%, rgba(0,0,8,0.82) 100%); }
+#watch-caption.off { display: none; }
+#watch-caption .end-verdict { color: var(--age-accent); }
+#watch-caption .rp-text { max-width: 900px; margin: 6px auto 0; color: #d8e4f0; }
+
+/* A focus tree of more than four rows (the course has five, AI policy six): smaller boxes, so that each row keeps its label */
+.focus-tree.dense .focus-node { flex-direction: row; justify-content: flex-start; text-align: left; min-height: 0; padding: 3px 6px 3px 4px; gap: 6px; }
+.focus-tree.dense .focus-node-icon { width: 24px; height: 24px; }
+.focus-tree.dense .focus-node-text { align-items: flex-start; }
+.focus-tree.dense .focus-node-name { font-size: 0.68rem; line-height: 1.2; }
+.focus-tree.dense .focus-node-state { font-size: 0.64rem; }
+.focus-tree.dense .focus-row-label { top: 4px; font-size: 0.64rem; }

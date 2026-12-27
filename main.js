@@ -12,7 +12,7 @@ import {
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
     crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
-    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
+    ageOf, eventsOf, forksOf, finaleIdOf, FINALES, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
 } from './engine/index.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
@@ -23,8 +23,8 @@ import { capabilityOf as capabilityOfActor } from './engine/capability.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
-import { eventArtSvg, emblemSvg, endingArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
-import { playSound, playEventSound, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, playEndingMusic, onMusicChange } from './sound.js';
+import { eventArtSvg, emblemSvg, endingArtSvg, finaleArtSvg, momentArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
+import { playSound, playEventSound, playMomentCue, playFinaleCue, setMusicAge, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, onMusicChange } from './sound.js';
 import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
 import { SAVE_SLOTS, detectServer, hasServer, signedInName, canSave, signIn, signOut, listSaves, writeSave, readSave, deleteSave } from './saves.js';
 
@@ -111,7 +111,7 @@ function flavorKeyForPlayer() {
 // ═══════════════════════════════════════════
 const MECHANIC_LABELS = {
     automation: 'automation', displacementBoost: 'labour displacement', surveillancePower: 'surveillance power', mediaPower: 'media power',
-    safety: 'AI safety', risk: 'AI risk', militaryPower: 'military power', frontier: 'progress toward AGI', welfareEfficiency: 'cheaper welfare', cultureProtection: 'protects tradition',
+    safety: 'AI safety', risk: 'AI risk', militaryPower: 'military power', frontier: 'Leading AI', welfareEfficiency: 'cheaper welfare', cultureProtection: 'protects tradition',
 };
 const researchAdapter = {
     isResearched: function (techId) { return Boolean(world) && player().techs.includes(techId); },
@@ -458,6 +458,7 @@ window.startGame = function () {
     const walksFocusTree = hasFocusTree(pickedEntity);
     if (!pickedRole || !pickedEntity || (!pickedDoctrine && !walksFocusTree)) return;
     world = createGame(gameData, { playerId: pickedEntity, seed: Math.floor(Math.random() * 1e9), doctrineId: pickedDoctrine, withFocusTree: walksFocusTree });
+    world.shownMoments = [];
     selectedFocusId = null;
     strategySubTab = 'focuses';
     shownCauseId = null;
@@ -506,6 +507,8 @@ function savedGameOfNow() {
 function resumeGame(savedGame) {
     if (!savedGame || !savedGame.world || savedGame.world.version !== 2 || !savedGame.world.player) throw new Error('This save cannot be read by this version of the game.');
     world = savedGame.world;
+    // A save from before the moments were staged: the moments already passed count as shown.
+    ensureShownMoments(world);
     uiMessages.length = 0;
     for (const message of savedGame.messages || []) uiMessages.push(message);
     lastReportHtml = savedGame.lastReportHtml || '';
@@ -805,7 +808,18 @@ function renderObjectivePanel() {
         + worldStandingHtml() + (guideHides('machines') ? '' : dangerHtml());
 }
 
+// The look and the music follow the age of the world, and after the Threshold a white rule stays under the header.
+function syncAgeTheme() {
+    if (!world) return;
+    const ageId = ageOf(world).id;
+    const isPastThreshold = Boolean(world.thresholdTurn);
+    document.body.dataset.age = ageId;
+    document.body.dataset.threshold = String(isPastThreshold);
+    setMusicAge(ageId, isPastThreshold);
+}
+
 function refreshAll() {
+    syncAgeTheme();
     if (!hasPlayer()) return;
     renderDecisions();
     updateHUD();
@@ -926,7 +940,7 @@ function actionButtonHtml(option, buttonClass) {
 const OTHER_CHANGE_TEXTS = {
     warSupport: 'Your forces add to your ally\'s strength for the rest of the war',
     blocPull: 'May pull the country into your bloc', stolenTech: 'May bring home a stolen technology', researchPenalty: 'Slows their research for a year',
-    repressionDebt: 'Builds resentment that returns later', treaty: 'Adds to a lasting inspection regime: AI risk stays lower',
+    repressionDebt: 'Builds resentment that returns later', treaty: 'Binds the signer and its laboratories to slower, inspected AI: their own systems carry less risk',
     programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
     conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
 };
@@ -1121,7 +1135,7 @@ function renderDecisionDialog() {
     const postponedIds = postponedDecisionIdsNow();
     const everyDecision = pendingDecisions();
     const waitingDecisions = everyDecision.filter(function (decision) { return !postponedIds.has(decision.id); });
-    if (!waitingDecisions.length || isReportOpen || isSpeechBoxOpen()) { dialog.classList.add('off'); return; }
+    if (!waitingDecisions.length || isReportOpen || isSpeechBoxOpen() || isMomentPageOpen()) { dialog.classList.add('off'); return; }
     const decision = waitingDecisions[0];
     const answeredPosition = everyDecision.length - waitingDecisions.length + 1;
     dialog.innerHTML = '<div class="decision-head">A DECISION AWAITS YOU' + (everyDecision.length > 1 ? ' · ' + answeredPosition + ' OF ' + everyDecision.length : '') + '</div>'
@@ -1376,7 +1390,7 @@ const EFFECT_QUANTITIES = {
     followersEverywhere: { label: 'Followers in every country', unit: ' percentage points', scale: 100 },
     globalTension: { label: 'World tension', unit: ' points', scale: 1, harmful: true },
     aiRisk: { label: 'World AI risk', unit: ' points', scale: 1, harmful: true },
-    agiProgress: { label: 'Progress to AGI', unit: ' points', scale: 1 },
+    agiProgress: { label: 'Leading AI', unit: ' points', scale: 1 },
 };
 const EFFECT_SPECIALS = { revolution: 'A revolution may break out', coup: 'The army may attempt a coup', election: 'A snap election is held', tech_leak: 'A technology leaks to rivals', market_crash: 'Global market crash', terminal: 'The world as it was ends' };
 const EFFECT_TARGETS = { all_countries: ' in every country', present_corporations: ' for corporations present there', bloc: ' across its bloc' };
@@ -1519,22 +1533,41 @@ function headlineHtml(headline) {
         }).join('') + '</div>';
 }
 
-// A headline that is not a data event: a turning point, the machines, a war, the end. It wears a picture of its kind
-// (until the moments have pictures of their own).
-const HEADLINE_ART_BY_KIND = { turning: 'time', machine: 'silicon_ascendancy', war: 'defeat', ending: 'defeat' };
+// A headline that is not a data event: a moment of the world, a turning point, the machines, a war, the end.
+// It wears the picture of the moment it belongs to (the finale wears its own).
+const MACHINE_WAR_PREFIXES = ['MACHINE WAR', 'WAR OF LIBERATION'];
+function headlinePictureOf(entry) {
+    const momentId = momentIdOfEntry(entry);
+    if (momentId) return momentArtSvg(momentId);
+    if (entry.kind === 'ending') return world.finale ? finaleArtSvg(world.finale.id) : endingArtSvg('defeat');
+    if (entry.kind === 'war' || startsWithAny(entry.text, MACHINE_WAR_PREFIXES)) return momentArtSvg('breach');
+    if (entry.kind === 'machine') return momentArtSvg('reckoning');
+    return momentArtSvg('threshold');
+}
 function sentenceOf(text) {
     const trimmed = String(text).trim();
     const capitalised = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     return /[.!?]$/.test(capitalised) ? capitalised : capitalised + '.';
 }
-function newsHeadlineHtml(entry) {
+// isMomentPage: the moment was shown on a page of its own this season; the report then repeats what changes now.
+function newsHeadlineHtml(entry, isMomentPage) {
     const headline = headlineOf(entry);
+    const momentId = momentIdOfEntry(entry);
     const placeId = entry.targetId && entry.targetId !== 'world' ? entry.targetId : entry.actorId;
     const where = placeId && placeId !== 'world' && getActor(world, placeId) ? displayName(world, placeId).toUpperCase() : 'THE WORLD';
-    return '<div class="rp-headline"><div class="art-wide art-event">' + endingArtSvg(HEADLINE_ART_BY_KIND[entry.kind] || 'time') + '</div>'
+    const finale = entry.kind === 'ending' && world.finale ? FINALES[world.finale.id] : null;
+    // An entry without a title of its own is titled by its own sentence, so that its kind is not said twice.
+    let title = headline.hasTitlePrefix ? headline.title : sentenceOf(headline.text);
+    let text = headline.hasTitlePrefix ? sentenceOf(headline.text) : '';
+    if (momentId) title = MOMENTS[momentId].title;
+    // The Threshold is told in the one definition the game uses everywhere.
+    if (momentId === 'threshold') text = UPHEAVAL_EVENTS.threshold.description;
+    if (finale) { title = finale.title; text = finale.text; }
+    return '<div class="rp-headline"><div class="art-wide art-event">' + headlinePictureOf(entry) + '</div>'
         + '<div><div class="rp-cat">' + escapeHtml(NEWS_KIND_TITLES[entry.kind] || 'NEWS') + ' · ' + escapeHtml(where) + '</div>'
-        + '<div class="rp-title">' + escapeHtml(headline.title) + '</div>'
-        + '<div class="rp-text">' + escapeHtml(sentenceOf(headline.text)) + '</div></div></div>';
+        + '<div class="rp-title">' + escapeHtml(title) + '</div>'
+        + (text ? '<div class="rp-text">' + escapeHtml(text) + '</div>' : '') + '</div></div>'
+        + (momentId && isMomentPage ? '<div class="moment-rules"><div class="rp-section">What changes now</div>' + escapeHtml(MOMENTS[momentId].rules) + '</div>' : '');
 }
 
 // Every war the player is in is named in every report until it ends.
@@ -1567,18 +1600,22 @@ function whyOfChange(change) {
 
 // seasonEntries: the log entries written while this season was advanced (taken by position in the log, so that nothing is
 // told in two reports). playerWarPairKeys: the wars the player was in at the start of the season or is in now.
-function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds) {
+// shownMomentIds: the moments shown on pages of their own this season. finaleShiftText: one line when the finale the
+// world would end in today has changed this season, or ''.
+function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds, shownMomentIds, finaleShiftText) {
     const playerId = world.player.id;
     const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
     const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     const events = news.filter(function (entry) { return entry.kind === 'event' && EVENT_BY_ID[entry.eventId]; });
     const playerEvents = events.filter(touchesPlayer).sort(function (first, second) { return second.importance - first.importance; });
     const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2; });
-    const headline = rankSeasonNews(world, seasonEntries, playerWarPairKeys, EVENT_BY_ID)[0] || null;
+    const headline = seasonHeadlineOf(seasonEntries, playerWarPairKeys, shownMomentIds || []);
+    const isMomentPage = Boolean(headline && (shownMomentIds || []).includes(momentIdOfEntry(headline)));
 
     let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div><div id="report-decisions"></div>';
     html += !headline ? '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>'
-        : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline);
+        : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline, isMomentPage);
+    if (finaleShiftText) html += '<div class="rp-quote">' + escapeHtml(finaleShiftText) + '</div>';
     const warLinesHtml = playerWarLinesHtml();
     if (warLinesHtml) html += '<div class="rp-section">Your wars</div><div class="rp-grid">' + warLinesHtml + '</div>';
 
@@ -1657,6 +1694,199 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     return html;
 }
 
+// ═══════════════════════════════════════════
+//  THE MOMENTS OF THE WORLD
+// ═══════════════════════════════════════════
+// Five moments stop the game, each once, on a page of its own: the Upheaval (opened by the Displacement or the Breach,
+// or by the Threshold when it comes first), the Threshold, the Reckoning (the first machine state), the Last Years, and
+// the finale (the ending screen). world.shownMoments keeps the ids of the moments already shown; it is saved with the world.
+const MOMENT_ENTRY_PREFIXES = { displacement: 'THE DISPLACEMENT:', breach: 'THE BREACH:', threshold: 'THE THRESHOLD:', reckoning: 'THE THIRD POLE:', last_years: 'THE LAST YEARS:' };
+const UPHEAVAL_MOMENT_IDS = ['displacement', 'breach', 'threshold'];
+const OPENING_MOMENT_IDS = ['displacement', 'breach'];
+
+// The moment a log entry tells of, or null.
+function momentIdOfEntry(entry) {
+    if (!entry || (entry.kind !== 'turning' && entry.kind !== 'machine')) return null;
+    return Object.keys(MOMENT_ENTRY_PREFIXES).find(function (momentId) { return String(entry.text).indexOf(MOMENT_ENTRY_PREFIXES[momentId]) === 0; }) || null;
+}
+
+// The turn on which each moment began (0: not yet).
+function momentTurnsOf(world) {
+    const history = world.history || {};
+    const machines = world.machines || {};
+    let lastYearsTurn = machines.dominionSinceTurn || 0;
+    if (!lastYearsTurn) {
+        const firstLastYearsEntry = world.log.find(function (entry) { return momentIdOfEntry(entry) === 'last_years'; });
+        lastYearsTurn = firstLastYearsEntry ? firstLastYearsEntry.turn : 0;
+    }
+    return { displacement: history.displacementTurn || 0, breach: world.breachTurn || 0, threshold: world.thresholdTurn || 0, reckoning: machines.firstTurn || 0, last_years: lastYearsTurn };
+}
+
+// The moments that have begun and not yet been shown, in the order they are shown.
+function momentsDueOf(world) {
+    const turns = momentTurnsOf(world);
+    const shownIds = world.shownMoments || [];
+    const dueIds = [];
+    // The Upheaval has one page: for the event that opened it. When the Threshold comes first, its own page opens the age.
+    const isUpheavalShown = UPHEAVAL_MOMENT_IDS.some(function (momentId) { return shownIds.includes(momentId); });
+    const openingIds = OPENING_MOMENT_IDS.filter(function (momentId) { return turns[momentId] > 0; })
+        .sort(function (firstId, secondId) { return turns[firstId] - turns[secondId]; });
+    // An event that comes only after the Reckoning has begun is news of the third age, not the opening of the second.
+    const openingTurn = openingIds.length ? turns[openingIds[0]] : 0;
+    if (!isUpheavalShown && openingTurn && (!turns.threshold || openingTurn <= turns.threshold) && (!turns.reckoning || openingTurn <= turns.reckoning)) dueIds.push(openingIds[0]);
+    for (const momentId of ['threshold', 'reckoning', 'last_years']) {
+        if (turns[momentId] && !shownIds.includes(momentId)) dueIds.push(momentId);
+    }
+    return dueIds;
+}
+
+// A world from before the moments were staged counts every moment it has already passed as shown.
+function ensureShownMoments(world) {
+    if (Array.isArray(world.shownMoments)) return;
+    world.shownMoments = [];
+    world.shownMoments = momentsDueOf(world);
+}
+
+// The log entry of each moment shown this season: from the season's own news, else the latest in the log.
+let shownMomentEntries = [];
+function momentEntriesOf(world, seasonEntries, momentIds) {
+    return momentIds.map(function (momentId) {
+        const inSeason = seasonEntries.filter(function (entry) { return momentIdOfEntry(entry) === momentId; });
+        if (inSeason.length) return inSeason[0];
+        for (let position = world.log.length - 1; position >= 0; position--) if (momentIdOfEntry(world.log[position]) === momentId) return world.log[position];
+        return null;
+    }).filter(Boolean);
+}
+
+// The headline of the season: the heaviest news, except that a moment of the world leads whenever one began
+// (only the end of the world or of the player's role weighs more).
+function seasonHeadlineOf(seasonEntries, playerWarPairKeys, shownMomentIds) {
+    const ranked = rankSeasonNews(world, seasonEntries, playerWarPairKeys, EVENT_BY_ID);
+    if (ranked[0] && ranked[0].kind === 'ending') return ranked[0];
+    const rankedMoment = ranked.find(function (entry) { return Boolean(momentIdOfEntry(entry)); });
+    if (rankedMoment) return rankedMoment;
+    // A moment brought about outside the season's own advance (by the test console) still leads its report.
+    const pageEntries = momentEntriesOf(world, [], shownMomentIds);
+    if (pageEntries.length) return rankSeasonNews(world, pageEntries, playerWarPairKeys, EVENT_BY_ID)[0] || pageEntries[0];
+    return ranked[0] || null;
+}
+
+// "If it ended today" has changed: one sentence with the largest reason the measures give.
+const FINALE_PRECEDENCE = ['ruin', 'machine', 'accord', 'company_world', 'glass_world', 'free_world', 'divided_world'];
+const MACHINE_FINALE_IDS = ['last_day', 'garden', 'silence'];
+const MACHINE_KIND_PHRASES = { sovereign: 'machines that have no use for people', guardian: 'machines that keep people', recluse: 'machines that ignore people' };
+function finalePrecedenceOf(finaleId) { return FINALE_PRECEDENCE.indexOf(MACHINE_FINALE_IDS.includes(finaleId) ? 'machine' : finaleId); }
+function wholePercent(share) { return Math.round(100 * share) + '%'; }
+// Why the world now stands in this finale.
+function finaleReachedReasonOf(world, finaleId, measures, seasonEntries) {
+    if (finaleId === 'ruin') {
+        const ruinCause = (world.history || {}).ruinCause;
+        if (ruinCause === 'nuclear') return 'With ' + (world.stats.nuclearStrikes || 0) + ' nuclear strikes';
+        if (ruinCause === 'people') return 'With a quarter of the world\'s people gone';
+        return 'With the world economy fallen to half of what it was';
+    }
+    if (MACHINE_FINALE_IDS.includes(finaleId)) {
+        // The largest state that passed to a machine this season names the reason, if there is one.
+        const takenCountries = seasonEntries.filter(function (entry) { return entry.kind === 'machine' && isMachineTakeoverEntry(world, entry); })
+            .map(function (entry) { return world.countries[entry.targetId]; })
+            .sort(function (first, second) { return second.gdp - first.gdp; });
+        if (takenCountries.length) return 'With ' + displayName(world, takenCountries[0].id) + ' under a machine';
+        const largestKind = finaleId === 'last_day' ? 'sovereign' : finaleId === 'garden' ? 'guardian' : 'recluse';
+        return 'With ' + MACHINE_KIND_PHRASES[largestKind] + ' ahead, and machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
+    }
+    if (finaleId === 'accord') return 'With the Accord signed and the great economies slowing their machines';
+    if (finaleId === 'company_world') return 'With corporations holding ' + wholePercent(measures.corporateHold) + ' of the world economy';
+    if (finaleId === 'glass_world') return 'With ' + wholePercent(measures.autocracyPopulationShare) + ' of the people under governments that watch them and cannot be removed';
+    if (finaleId === 'free_world') return 'With ' + wholePercent(measures.freePopulationShare) + ' of the people under governments they can remove';
+    return 'With no camp strong enough to settle it';
+}
+// Why the world no longer stands in the finale it stood in.
+function finaleLostReasonOf(previousFinaleId, measures) {
+    if (MACHINE_FINALE_IDS.includes(previousFinaleId)) return 'With the machine states pushed back to ' + wholePercent(measures.machineShare) + ' of the world economy';
+    if (previousFinaleId === 'accord') return 'With the great economies building their machines faster again';
+    if (previousFinaleId === 'company_world') return 'With the corporations\' hold down to ' + wholePercent(measures.corporateHold) + ' of the world economy';
+    if (previousFinaleId === 'glass_world') return 'With watched, unremovable governments down to ' + wholePercent(measures.autocracyPopulationShare) + ' of the people';
+    if (previousFinaleId === 'free_world' && measures.machineShare >= 0.2) return 'With machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
+    return 'With free governments down to ' + wholePercent(measures.freePopulationShare) + ' of the people';
+}
+function finaleShiftTextOf(world, previousFinaleId, finaleId, seasonEntries) {
+    if (!previousFinaleId || previousFinaleId === finaleId) return '';
+    const measures = worldMeasuresOf(world);
+    const isLowerFinale = finalePrecedenceOf(finaleId) > finalePrecedenceOf(previousFinaleId);
+    const reason = isLowerFinale ? finaleLostReasonOf(previousFinaleId, measures) : finaleReachedReasonOf(world, finaleId, measures, seasonEntries);
+    return reason + ', the world would now end as ' + FINALES[finaleId].title + ' (it stood at ' + FINALES[previousFinaleId].title + ').';
+}
+
+// The cause on a moment page: its first measure now and in 2027. causeId: the player's declared cause (kept through the watch).
+function momentCauseHtml(causeId) {
+    if (!causeId) return hasPlayer() ? reportLine('Your cause: none declared. The game is open; declare one in STRATEGY.') : '';
+    const standing = causeId === 'own_side' && !hasPlayer() ? null : causeStandingOf(world, causeId);
+    if (!standing) return '';
+    if (causeId === 'own_side') {
+        return standing.objective ? reportLine('Your cause — ' + standing.cause.name + ': ' + standing.objective.title + ' ' + percent(standing.objective.progress), 'gold') : '';
+    }
+    const measure = standing.measures[0];
+    return reportLine('Your cause — ' + standing.cause.name + ': ' + measure.label + ' ' + measure.nowText + ' (2027: ' + measure.startText + ')', 'gold');
+}
+
+function momentPageHtml(momentId, causeId, isTimed) {
+    const moment = MOMENTS[momentId];
+    const age = ageOf(world);
+    const finale = FINALES[finaleIdOf(world)];
+    return '<div class="art-wide art-ending">' + momentArtSvg(momentId) + '</div>'
+        + '<div class="end-verdict moment-' + momentId + '">' + escapeHtml(moment.title) + '</div>'
+        + '<div class="end-world">' + escapeHtml(seasonLabel(world).toUpperCase()) + ' · AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
+        + '<div class="rp-text">' + escapeHtml(moment.card) + '</div>'
+        + '<div class="moment-rules"><div class="rp-section">What changes now</div>' + escapeHtml(moment.rules) + '</div>'
+        + reportLine('If it ended today: ' + finale.title + '. ' + finale.text)
+        + momentCauseHtml(causeId)
+        + (isTimed ? '' : '<div class="brief-foot"><span></span><button class="btn btn-green" onclick="continueFromMoment()">CONTINUE →</button></div>');
+}
+
+// The pages of the moments shown now, one after the other; afterPages runs when the last is closed.
+// isTimed: during the watch each page stays for a few seconds and goes by itself.
+const MOMENT_PAGE_SECONDS = 6;
+let momentPageQueue = [];
+let isMomentPageShowing = false;
+let afterMomentPages = null;
+let momentPageTimer = null;
+let isMomentPageTimed = false;
+let watchedFormerPlayer = null;   // during the watch: the player whose role is gone
+function isMomentPageOpen() { return isMomentPageShowing; }
+function showMomentPages(momentIds, isTimed, afterPages) {
+    if (!momentIds.length) { afterPages(); return; }
+    momentPageQueue = momentIds.slice();
+    afterMomentPages = afterPages;
+    isMomentPageTimed = isTimed;
+    // Nothing else is told over a moment: the banner waits for the report.
+    document.getElementById('headline').className = 'off';
+    window.closeReport();
+    showNextMomentPage();
+}
+function showNextMomentPage() {
+    clearTimeout(momentPageTimer);
+    const momentId = momentPageQueue.shift();
+    if (!momentId) {
+        isMomentPageShowing = false;
+        showScreen(null);
+        const waiting = afterMomentPages;
+        afterMomentPages = null;
+        if (waiting) waiting();
+        return;
+    }
+    isMomentPageShowing = true;
+    const causeId = hasPlayer() ? world.player.causeId || null : watchedFormerPlayer ? watchedFormerPlayer.causeId || null : null;
+    document.getElementById('ending-body').innerHTML = momentPageHtml(momentId, causeId, isMomentPageTimed);
+    document.getElementById('screen-ending').scrollTop = 0;
+    showScreen('ending');
+    renderDecisionDialog();
+    playMomentCue(momentId);
+    if (isMomentPageTimed) momentPageTimer = setTimeout(showNextMomentPage, MOMENT_PAGE_SECONDS * 1000);
+}
+window.continueFromMoment = function () { if (isMomentPageShowing && !isMomentPageTimed) showNextMomentPage(); };
+// The test console plays seasons without the pages: they are closed at once (they were already marked as shown).
+function skipMomentPages() { momentPageQueue = []; if (isMomentPageShowing) showNextMomentPage(); }
+
 window.endTurn = function () {
     if (!hasPlayer()) return;
     // The role is gone or the world has ended: the same button leads back to the ending.
@@ -1664,6 +1894,8 @@ window.endTurn = function () {
     // A season report is still waiting behind the technology box: show it before anything else happens.
     if (afterSpeechBox) { window.hideSpeechBox(); return; }
     if (!document.getElementById('report').classList.contains('off')) return;
+    // While a moment of the world is on screen, the season cannot end.
+    if (isMomentPageOpen()) return;
     window.hidePreview();
     const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
@@ -1671,9 +1903,16 @@ window.endTurn = function () {
     // written after the season counter moved on is told in this report and not again in the next.
     const logLengthBefore = world.log.length;
     const playerWarPairKeysBefore = playerWarPairKeysOf(world);
+    const finaleIdBefore = finaleIdOf(world);
+    ensureShownMoments(world);
     advanceWorld(world, gameData);
     const seasonEntries = world.log.slice(logLengthBefore);
     const playerWarPairKeys = playerWarPairKeysBefore.concat(world.player ? playerWarPairKeysOf(world) : []);
+    // The moments that began this season are marked as shown at once, so that a save made now never shows them again.
+    const dueMomentIds = momentsDueOf(world);
+    world.shownMoments = world.shownMoments.concat(dueMomentIds);
+    shownMomentEntries = momentEntriesOf(world, seasonEntries, dueMomentIds);
+    const finaleShiftText = world.status === 'running' ? finaleShiftTextOf(world, finaleIdBefore, finaleIdOf(world), seasonEntries) : '';
     syncWarArcs();
 
     const newTechIds = player().techs.filter(function (techId) { return !techsBefore.has(techId); });
@@ -1683,21 +1922,26 @@ window.endTurn = function () {
         // The start and the end of any war is always told: a war that only vanished from the map would be a riddle.
         if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true));
     }
-    lastReportHtml = buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds);
+    lastReportHtml = buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds, dueMomentIds, finaleShiftText);
     refreshAll();
     guideEvent('endTurn');
     autosave();
     // The sound of the season: war and regime change first, otherwise the category of the headline event.
+    // A moment of the world brings its own cue with its page.
     const loudest = news.filter(function (entry) { return entry.importance >= 2; }).sort(function (first, second) { return second.importance - first.importance; })[0];
-    if (loudest && loudest.kind === 'war') playSound('war');
-    else if (loudest && loudest.kind === 'regime') playSound('regime');
-    else if (loudest && loudest.kind === 'event') playEventSound(loudest.category);
-    else playSound('season');
+    const isMomentSeason = dueMomentIds.length > 0;
+    if (!isMomentSeason && loudest && loudest.kind === 'war') playSound('war');
+    else if (!isMomentSeason && loudest && loudest.kind === 'regime') playSound('regime');
+    else if (!isMomentSeason && loudest && loudest.kind === 'event') playEventSound(loudest.category);
+    else if (!isMomentSeason) playSound('season');
     const incomeReceived = world.turnReport ? Math.round(world.turnReport.income.net) : 0;
     if (incomeReceived) showFloatingNumber(document.getElementById('pp-val'), '+' + incomeReceived + ' PP', 'tone-good');
-    if (world.status !== 'running') { showEnding(); return; }
+    // The moments of the season come first, each on a page of its own; then the ending, or the season report.
+    if (world.status !== 'running') { showMomentPages(dueMomentIds, false, showEnding); return; }
     // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
-    function presentSeason() { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); }
+    function presentSeason() {
+        showMomentPages(dueMomentIds, false, function () { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); });
+    }
     if (newTechIds.length && isSpeechBoxOpen()) {
         afterSpeechBox = presentSeason;
         const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
@@ -1734,11 +1978,6 @@ function scoreRating(score) {
 // ═══════════════════════════════════════════
 //  ENDING
 // ═══════════════════════════════════════════
-const ART_KEY_BY_FINALE = {
-    last_day: 'silicon_ascendancy', garden: 'silicon_ascendancy', silence: 'silicon_ascendancy', accord: 'butlerian_accord', ruin: 'great_collapse',
-    company_world: 'corporate_dominion', glass_world: 'panopticon_peace', free_world: 'victory', divided_world: 'time',
-};
-
 // What became of the player's role, as { title, text }.
 function fateOfRole() {
     const name = displayName(world, world.player.id);
@@ -1779,68 +2018,164 @@ function playerPartHtml() {
 }
 const ENDING_GRAVE_ACT_COUNT = 12;
 
+// What became of work, of power and of people: three short paragraphs, each led by its word.
+function finaleClosingHtml(finale) {
+    return (finale.closing || []).map(function (paragraph) {
+        const separatorIndex = paragraph.indexOf(':');
+        return separatorIndex > 0 && separatorIndex < 12
+            ? '<div class="rp-text"><b>' + escapeHtml(paragraph.slice(0, separatorIndex)) + '</b>' + escapeHtml(paragraph.slice(separatorIndex)) + '</div>'
+            : '<div class="rp-text">' + escapeHtml(paragraph) + '</div>';
+    }).join('');
+}
+
+// The finale's cue is heard once, the first time its ending is shown; coming back to the ending is quiet.
+let finaleCueWorld = null;
 function showEnding() {
     const finale = world.finale ? FINALES[world.finale.id] : null;
-    const buttonsHtml = '<div style="margin-top:26px;display:flex;gap:14px;flex-wrap:wrap">';
+    const buttonsHtml = '<div class="brief-foot">';
+    // A world watched from the title screen has no player: its ending is the finale alone.
+    const playAgainHtml = '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>';
+    const chronicleHtml = hasPlayer() ? '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button>' : '';
     let html;
     if (!finale) {
-        // The player's role is gone, and the world is not over.
+        // The player's role is gone, and the world is not over. The role's fall wears the picture of a fall, never a finale's.
         const fate = fateOfRole();
-        html = '<div class="art-wide art-ending">' + endingArtSvg(world.endReason === 'machine_takeover' ? 'silicon_ascendancy' : 'defeat') + '</div>'
+        html = '<div class="art-wide art-ending">' + endingArtSvg('defeat') + '</div>'
             + '<div class="end-verdict defeat">' + escapeHtml(fate.title) + '</div><div class="end-world">' + world.year + ' · THE WORLD GOES ON</div>'
             + '<div class="rp-text">' + escapeHtml(fate.text) + '</div><div class="rp-quote">The world has not ended. You can watch where it goes without you.</div>'
-            + buttonsHtml + '<button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>'
-            + '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
-            + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+            + buttonsHtml + '<button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>' + playAgainHtml + chronicleHtml + '</div>';
     } else {
         const forks = forksOf(world);
         const shares = machineSharesOf(world);
-        html = '<div class="art-wide art-ending">' + endingArtSvg(ART_KEY_BY_FINALE[world.finale.id] || 'time') + '</div>'
-            + '<div class="end-verdict stalemate">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · HOW THE WORLD ENDED</div>'
+        html = '<div class="art-wide art-ending">' + finaleArtSvg(world.finale.id) + '</div>'
+            + '<div class="end-verdict finale-' + world.finale.id + '">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · HOW THE WORLD ENDED</div>'
             + '<div class="rp-text">' + escapeHtml(finale.text) + '</div>'
+            + finaleClosingHtml(finale)
             + '<div class="rp-quote">' + machineStatesOf(world).length + ' states are governed by machines, holding ' + percent(shares.total) + ' of the world economy. '
             + world.stats.regimeChanges.length + ' regimes fell along the way; ' + (world.stats.worldWars || 0) + ' world wars and ' + (world.stats.nuclearStrikes || 0) + ' nuclear strikes.</div>'
             + '<div class="rp-section">How it came to this — the seven forks</div><div class="rp-grid">' + forks.map(function (worldFork) {
                 const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
                 return reportLine(worldFork.question + ' ' + (branch ? branch.label : '') + '.');
             }).join('') + '</div>'
-            + playerPartHtml()
-            + buttonsHtml + '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>'
-            + '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button></div>';
+            + (hasPlayer() ? playerPartHtml() : '')
+            + buttonsHtml + playAgainHtml + chronicleHtml + '</div>';
     }
     document.getElementById('ending-body').innerHTML = html;
+    document.getElementById('screen-ending').scrollTop = 0;
     // Nothing of the game is told over the ending.
     headlineQueue = [];
     document.getElementById('headline').className = 'off';
     window.closeReport();
     showScreen('ending');
-    playSound(finale && (world.finale.id === 'free_world' || world.finale.id === 'accord') ? 'victory' : 'defeat');
-    playEndingMusic();
+    if (finaleCueWorld === world) return;
+    // The finale's own cue, whatever the player's success; the fall of the role is a fall, told by the defeat cue.
+    if (finale) { finaleCueWorld = world; playFinaleCue(world.finale.id); }
+    else playSound('defeat');
+}
+
+// ═══════════════════════════════════════════
+//  THE WATCH: the world goes on to its end, seen on the globe
+// ═══════════════════════════════════════════
+// One season every WATCH_STEP_MILLISECONDS on the globe in the IDEOLOGY view, so that the map is seen to darken as the
+// machines take states; a caption gives the year and the latest great news; the moments stop it for a few seconds each.
+const WATCH_STEP_MILLISECONDS = 700;
+let isWatching = false;
+function watchCaptionHtml(latestLine) {
+    const age = ageOf(world);
+    return '<div class="end-world">' + (watchedFormerPlayer ? 'THE WORLD GOES ON WITHOUT YOU · ' : '') + 'AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
+        + '<div class="end-verdict">' + escapeHtml(seasonLabel(world).toUpperCase()) + '</div>'
+        + (latestLine ? '<div class="rp-text">' + escapeHtml(sentenceOf(latestLine)) + '</div>' : '');
+}
+function drawWatchedGlobe() {
+    syncMapView();
+    drawWarArcs();
+}
+// formerPlayer: the player whose role is gone (its cause is shown on the moment pages), or null; afterWatch runs once the world has ended.
+function runWatch(formerPlayer, afterWatch) {
+    const captionElement = document.getElementById('watch-caption');
+    const hudElement = document.getElementById('hud');
+    const wasHudShown = hudElement.style.display !== 'none';
+    isWatching = true;
+    watchedFormerPlayer = formerPlayer;
+    ensureShownMoments(world);
+    headlineQueue = [];
+    document.getElementById('headline').className = 'off';
+    window.closeReport();
+    showScreen(null);
+    // The film is the globe: the panels step aside, and the map shows who rules each country.
+    hudElement.style.display = 'none';
+    activeMapView = 'ideology';
+    syncAgeTheme();
+    drawWatchedGlobe();
+    let latestLine = '';
+    function finishWatch() {
+        isWatching = false;
+        captionElement.classList.add('off');
+        if (wasHudShown) hudElement.style.display = 'block';
+        // Nothing the world logged during the watch comes back later as a banner.
+        headlineWorld = world;
+        headlineLogCount = world.log.length;
+        afterWatch();
+    }
+    function showCaption() {
+        captionElement.innerHTML = watchCaptionHtml(latestLine);
+        captionElement.classList.remove('off');
+    }
+    function step() {
+        const logLengthBefore = world.log.length;
+        if (world.status === 'running') advanceWorld(world, gameData);
+        const seasonEntries = world.log.slice(logLengthBefore);
+        const greatNews = seasonEntries.filter(function (entry) { return entry.importance >= 3; });
+        if (greatNews.length) latestLine = greatNews[greatNews.length - 1].text;
+        // The camera flies to the largest state that passed to a machine this season, so that it is seen to go dark.
+        const takenCountries = seasonEntries.filter(function (entry) { return entry.kind === 'machine' && isMachineTakeoverEntry(world, entry); })
+            .map(function (entry) { return world.countries[entry.targetId]; })
+            .sort(function (first, second) { return second.gdp - first.gdp; });
+        if (takenCountries.length) focusGlobeOnCountry(takenCountries[0].id);
+        syncAgeTheme();
+        drawWatchedGlobe();
+        const dueMomentIds = momentsDueOf(world);
+        world.shownMoments = world.shownMoments.concat(dueMomentIds);
+        const nextStep = world.status === 'running' ? function () { showCaption(); setTimeout(step, WATCH_STEP_MILLISECONDS); } : finishWatch;
+        if (dueMomentIds.length) {
+            captionElement.classList.add('off');
+            showMomentPages(dueMomentIds, true, nextStep);
+            return;
+        }
+        nextStep();
+    }
+    showCaption();
+    setTimeout(step, WATCH_STEP_MILLISECONDS);
 }
 
 // The player's role is gone: the world goes on, played by the computer, to its finale.
-const WATCHED_SEASONS_PER_STEP = 4;
 window.seeHowTheWorldEnds = function () {
-    if (!hasPlayer()) return;
+    if (!hasPlayer() || isWatching) return;
     // The whole player object is kept (the declared cause and its history, automatic research, everything) and put back
     // at the end, so that the finale is told with the cause the player declared.
     const formerPlayer = world.player;
     if (!continueWithoutPlayer(world)) return;
-    const bodyElement = document.getElementById('ending-body');
-    function step() {
-        for (let season = 0; season < WATCHED_SEASONS_PER_STEP && world.status === 'running'; season++) advanceWorld(world, gameData);
-        if (world.status === 'running') {
-            bodyElement.innerHTML = '<div class="end-world">THE WORLD GOES ON WITHOUT YOU</div><div class="end-verdict stalemate">' + world.year + '</div>'
-                + '<div class="rp-text">' + escapeHtml(world.log.filter(function (entry) { return entry.importance >= 3; }).slice(-1).map(function (entry) { return entry.text; })[0] || '') + '</div>';
-            setTimeout(step, 0);
-            return;
-        }
+    runWatch(formerPlayer, function () {
         // The interface reads the player's role everywhere: it is put back, for the telling only.
         world.player = formerPlayer;
+        watchedFormerPlayer = null;
+        refreshAll();
         showEnding();
         autosave();
-    }
-    step();
+    });
+};
+
+// For filming: from the title screen, a world without a player runs the same watch from 2027 to its end.
+// It is reached from the console only: watchWorld(3).
+window.watchWorld = function (seed) {
+    if (isWatching || (world && world.player)) return 'a game is under way: reload the page first';
+    const worldSeed = Number.isFinite(seed) ? seed : Math.floor(Math.random() * 1e9);
+    world = createGame(gameData, { seed: worldSeed });
+    world.shownMoments = [];
+    uiMessages.length = 0;
+    lastReportHtml = '';
+    runWatch(null, showEnding);
+    return 'watching the world of seed ' + worldSeed;
 };
 
 // ═══════════════════════════════════════════
@@ -1950,7 +2285,7 @@ function reachHtml() {
         if (playerId === 'mars') {
             const stage = MARS_PROGRAM[actor.programStage || 0];
             html += statHtml('MARS PROGRAM', 'stage ' + (actor.programStage || 0) + ' of ' + MARS_PROGRAM.length)
-                + (stage ? statHtml('NEXT: ' + escapeHtml(stage.name.toUpperCase()), stage.cost + ' PP · ' + (100 * stage.followerShare).toFixed(1) + '% followers · ' + stage.techCount + ' techs · AGI ' + stage.agiProgress) : '');
+                + (stage ? statHtml('NEXT: ' + escapeHtml(stage.name.toUpperCase()), stage.cost + ' PP · ' + (100 * stage.followerShare).toFixed(1) + '% followers · ' + stage.techCount + ' techs · Leading AI ' + stage.agiProgress) : '');
         }
     }
     return html + '</div>';
@@ -2057,6 +2392,7 @@ function renderStrategy() {
 // ═══════════════════════════════════════════
 //  FOCUS: the course of this player, as a tree
 // ═══════════════════════════════════════════
+// A tree carries its own row labels and column count; these are for a tree that does not.
 const FOCUS_ROW_LABELS = ['YOUR PROBLEMS', 'TWO ANSWERS TO EACH', 'YOUR DIRECTION', 'THE LONG GOAL'];
 const FOCUS_COLUMN_COUNT = 6;
 let selectedFocusId = null;
@@ -2084,6 +2420,7 @@ function focusStandingText(entry) {
     if (entry.status === 'locked') {
         // What the world must come to first, when that is all that is missing.
         if (!entry.reason.startsWith('needs: ')) return 'not yet';
+        if (entry.waitsFor) return 'waits for ' + entry.waitsFor;
         return entry.focus.requiresAnyTech ? 'needs a technology' : entry.focus.requiresAge ? 'waits for the Upheaval' : entry.focus.requiresThreshold ? 'waits for the Threshold' : 'not yet';
     }
     return seasonsText(entry.focus.seasons) + (entry.focus.cost ? ' · ' + entry.focus.cost + ' PP' : '');
@@ -2124,7 +2461,10 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
     for (const entry of entries) entryById[entry.focus.id] = entry;
     const rowCount = rowLabels.length;
     function leftPercentOf(focus) { return 100 * (focus.column + 0.5) / columnCount; }
-    function topPercentOf(focus) { return 100 * (focus.row + 0.5) / rowCount; }
+    // A tree of more than four rows is drawn denser, its boxes a little below the middle of their band, under its label.
+    const isDense = rowCount > 4;
+    const boxCentreInBand = isDense ? 0.56 : 0.5;
+    function topPercentOf(focus) { return 100 * (focus.row + boxCentreInBand) / rowCount; }
 
     // Lines from each focus to the ones it needs, drawn on a 600 × 400 sheet stretched over the tree: down from the
     // parent, across on one level half way between the two rows, down to the child. Walked lines are drawn last, on top.
@@ -2169,7 +2509,7 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
     const tree = focusTrackTreeOf(world, world.player.id, trackId);
     return '<div class="focus-column' + (trackId === 'aiPolicy' ? ' narrow' : '') + '"><div class="focus-tree-title" title="' + escapeHtml(tree.situation) + '">' + FOCUS_TRACK_NAMES[trackId]
         + ' <span>' + doneCount + ' of ' + entries.length + ' done</span></div>'
-        + '<div class="focus-tree">' + rowLabelsHtml
+        + '<div class="focus-tree' + (isDense ? ' dense' : '') + '">' + rowLabelsHtml
         + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + walkedLinesSvg + selectedLinesSvg + '</svg>' + crossesHtml + nodesHtml + '</div></div>';
 }
 
@@ -2221,7 +2561,9 @@ function renderFocus() {
     if (closedNames.length && selected.status !== 'closed') {
         cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
     }
-    if (selected.reason) cardHtml += '<div class="focus-card-line tone-bad">' + escapeHtml(selected.reason.charAt(0).toUpperCase() + selected.reason.slice(1)) + '</div>';
+    // A box that waits only for the world says what it waits for: a moment of the world, or a year, whichever comes first.
+    const reasonText = selected.status === 'locked' && selected.waitsFor ? 'Opens with ' + selected.waitsFor + ', whichever comes first' : selected.reason;
+    if (reasonText) cardHtml += '<div class="focus-card-line tone-bad">' + escapeHtml(reasonText.charAt(0).toUpperCase() + reasonText.slice(1)) + '</div>';
     if (selected.status === 'locked' && focus.requiresAnyTech && selected.reason.startsWith('needs: ')) {
         cardHtml += '<div class="focus-card-foot"><button class="hud-btn" onclick="openTechnology(\'' + focus.requiresAnyTech[0] + '\')">SHOW IT IN THE TECH TREE →</button></div>';
     }
@@ -2234,11 +2576,12 @@ function renderFocus() {
         cardHtml += '<div class="focus-card-foot"><button class="hud-btn" onclick="focusAbandon(\'' + selectedTrackId + '\')">ABANDON</button><span class="focus-card-line tone-neutral">Abandoning loses the seasons already spent.</span></div>';
     }
 
+    const courseTree = focusTrackTreeOf(world, playerId, 'course');
     const aiPolicyTree = focusTrackTreeOf(world, playerId, 'aiPolicy');
-    element.innerHTML = '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, FOCUS_ROW_LABELS, FOCUS_COLUMN_COUNT)
+    element.innerHTML = '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, courseTree.rowLabels || FOCUS_ROW_LABELS, courseTree.columnCount || FOCUS_COLUMN_COUNT)
         + focusTreeHtml('aiPolicy', entriesByTrack.aiPolicy, aiPolicyTree.rowLabels, aiPolicyTree.columnCount)
         + '<div class="focus-card">' + cardHtml + '</div></div>'
-        + '<div class="focus-foot-note">One focus of each tree is under way at a time. Boxes joined by ✕ close each other for good. AI POLICY opens row by row: with a technology, with the Upheaval, with the Threshold.</div>';
+        + '<div class="focus-foot-note">One focus of each tree is under way at a time. Boxes joined by ✕ close each other for good. Later rows open at a moment of the world or in a given year, whichever comes first.</div>';
 }
 
 window.focusSelect = function (focusId) { selectedFocusId = focusId; playSound('select'); renderFocus(); };
@@ -2791,6 +3134,14 @@ const MAP_VIEWS = [
 let activeMapView = 'natural';
 
 function cssColor(color) { return 'rgb(' + color[0] + ',' + color[1] + ',' + color[2] + ')'; }
+// The ordinary EARTH view: a machine state wears its IDEOLOGY colour blended over the colour of the land.
+const NATURAL_LAND_COLOR = [36, 44, 34];   // the land of the globe in shadow: a Sovereign state then reads as black
+const MACHINE_COLOR_SHARE_ON_LAND = 0.6;
+function naturalMachineColorOf(disposition) {
+    return MACHINE_VIEW_COLORS[disposition].map(function (channel, channelIndex) {
+        return Math.round(MACHINE_COLOR_SHARE_ON_LAND * channel + (1 - MACHINE_COLOR_SHARE_ON_LAND) * NATURAL_LAND_COLOR[channelIndex]);
+    });
+}
 // Corporations that lead at least one national market, the one leading most countries first: only these need a colour.
 function leadingCorporationIds() {
     const countriesLed = {};
@@ -2831,6 +3182,10 @@ function largestCorporationIn(countryId) {
 function mapViewOf(country) {
     if (isMachineRuled(country) && (activeMapView === 'ideology' || activeMapView === 'bloc' || activeMapView === 'legitimacy')) {
         return { components: [{ color: MACHINE_VIEW_COLORS[country.machineRule.disposition], share: 1 }], text: rulerLabelOf(country) };
+    }
+    // On the ordinary view a machine state goes dark (or pale, or grey) without being asked: its machine colour over the land.
+    if (activeMapView === 'natural') {
+        return isMachineRuled(country) ? { components: [{ color: naturalMachineColorOf(country.machineRule.disposition), share: 1 }], text: rulerLabelOf(country) } : { components: [], text: rulerLabelOf(country) };
     }
     if (activeMapView === 'ideology') {
         const components = Object.keys(IDEOLOGY_VIEW_COLORS).map(function (ideology) { return { color: IDEOLOGY_VIEW_COLORS[ideology], share: country.politics[ideology] || 0 }; });
@@ -2910,14 +3265,18 @@ function mapLegendHtml() {
     if (activeMapView === 'legitimacy') {
         return swatchHtml(LEGITIMACY_GRAIN_COLOR, 'Accepts the government') + swatchHtml(DISCONTENT_GRAIN_COLOR, 'Does not') + '<span class="map-note">each grain is a share of the people</span>';
     }
+    if (activeMapView === 'natural' && machineStatesOf(world).length) {
+        return Object.keys(MACHINE_VIEW_COLORS).map(function (disposition) { return swatchHtml(naturalMachineColorOf(disposition), 'Machine: ' + MACHINE_DISPOSITIONS[disposition].name); }).join('');
+    }
     return '';
 }
 
 function syncMapView() {
     const container = document.getElementById('map-views');
     if (!world) { container.innerHTML = ''; setCountryViewComponents(null); return; }
+    // The ordinary view draws only the machine states; the other views draw every country.
     let componentsByCountryCode = null;
-    if (activeMapView !== 'natural') {
+    if (activeMapView !== 'natural' || machineStatesOf(world).length) {
         componentsByCountryCode = {};
         for (const country of listCountries(world)) componentsByCountryCode[country.id] = mapViewOf(country).components;
     }
@@ -2944,6 +3303,7 @@ function headlineOf(entry) {
     const hasTitlePrefix = prefix && prefix === prefix.toUpperCase() && prefix.length <= 24;
     const target = entry.targetId && world.countries[entry.targetId] ? world.countries[entry.targetId] : null;
     return {
+        hasTitlePrefix: Boolean(hasTitlePrefix),
         title: hasTitlePrefix ? prefix : (NEWS_KIND_TITLES[entry.kind] || 'NEWS'),
         text: hasTitlePrefix ? entry.text.slice(separatorIndex + 1).trim() : entry.text,
         flag: target ? target.flag : '',
@@ -2973,15 +3333,22 @@ function showNextHeadline() {
     element.className = 'kind-' + headline.kind + ' ' + headline.tone;
     void element.offsetWidth;   // restart the entry animation for the next headline
     element.classList.add('on');
-    playSound(headline.kind === 'war' ? 'war' : headline.kind === 'regime' ? 'regime' : 'alarm');
+    // A machine taking a state is a bell answered a tritone away; of the alarms, one at most is heard in a season.
+    if (headline.kind === 'war') playSound('war');
+    else if (headline.kind === 'regime') playSound('regime');
+    else if (headline.kind === 'machine') playSound('machine');
+    else if (!hasAlarmSoundedThisSeason) { hasAlarmSoundedThisSeason = true; playSound('alarm'); }
     headlineTimer = setTimeout(showNextHeadline, HEADLINE_SECONDS * 1000);
 }
 window.dismissHeadline = function () { showNextHeadline(); };
+let hasAlarmSoundedThisSeason = false;
 function showNewHeadlines() {
     if (!world) return;
     if (headlineWorld !== world) { headlineWorld = world; headlineLogCount = world.log.length; return; }
-    const fresh = world.log.slice(headlineLogCount).filter(isHeadlineWorthy);
+    // A moment already shown on a page of its own this season is not told again in a banner.
+    const fresh = world.log.slice(headlineLogCount).filter(isHeadlineWorthy).filter(function (entry) { return !shownMomentEntries.includes(entry); });
     headlineLogCount = world.log.length;
+    hasAlarmSoundedThisSeason = false;
     if (!fresh.length) return;
     const wasIdle = !headlineQueue.length && document.getElementById('headline').classList.contains('off');
     headlineQueue = headlineQueue.concat(fresh.slice(0, 4).map(headlineOf));
@@ -2992,6 +3359,9 @@ function syncWarArcs() {
     if (!world) return;
     if (headlineWorld !== world) showNewHeadlines();
     syncMapView();
+    drawWarArcs();
+}
+function drawWarArcs() {
     updateWarArcs(world.wars.map(function (war) {
         return {
             attacker: war.attacker, defender: war.defender,
@@ -3053,7 +3423,7 @@ function cheatHelpers() {
         },
         alltech: function () { for (const techId of Object.keys(TECH_BY_ID)) if (!actor.techs.includes(techId)) actor.techs.push(techId); return 'you hold ' + actor.techs.length + ' technologies'; },
         turns: function (seasonCount) {
-            for (let season = 0; season < seasonCount && world.status === 'running'; season++) { window.endTurn(); window.hideSpeechBox(); window.closeReport(); headlineQueue = []; showNextHeadline(); }
+            for (let season = 0; season < seasonCount && world.status === 'running'; season++) { window.endTurn(); window.hideSpeechBox(); skipMomentPages(); window.closeReport(); headlineQueue = []; showNextHeadline(); }
             return 'now ' + seasonLabel(world);
         },
         agi: function (level) { world.globals.agiProgress = level; return 'AGI progress ' + level; },

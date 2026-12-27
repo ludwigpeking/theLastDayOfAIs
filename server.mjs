@@ -175,7 +175,7 @@ async function handleSaves(request, response, slotId) {
         if (!savedGame || typeof savedGame !== 'object' || !savedGame.world || typeof savedGame.summary !== 'object') return sendJson(response, 400, { error: 'Not a saved game.' });
         // Only short text and numbers are kept in the summary.
         const summary = {};
-        for (const key of ['playerName', 'objectiveTitle', 'seasonLabel', 'savedAt']) summary[key] = String(savedGame.summary[key] || '').slice(0, 80);
+        for (const key of ['playerName', 'causeName', 'objectiveTitle', 'seasonLabel', 'savedAt']) summary[key] = String(savedGame.summary[key] || '').slice(0, 80);
         summary.turn = Number(savedGame.summary.turn) || 0;
         summary.progress = Number(savedGame.summary.progress) || 0;
         await mkdir(userDirectory, { recursive: true });
