@@ -121,12 +121,9 @@ function flagBadgeHtml(symbol) {
     return letters ? '<span class="flag-badge">' + letters + '</span>' : '<span class="flag-badge emblem-badge">' + escapeHtml(symbol) + '</span>';
 }
 function withoutFlags(text) { return String(text).replace(FLAG_PATTERN, ''); }
-// A name with its badge in front, as HTML (displayName gives the flag as text).
-function badgedNameHtml(actorId) {
-    const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
-    if (!actor) return escapeHtml(actorId);
-    return flagBadgeHtml(actor.flag || actor.icon) + ' ' + escapeHtml(actor.name);
-}
+// Running text in a dialog: without the flags and without the emblems of corporations and movements.
+const EMBLEM_PATTERN = /\p{Extended_Pictographic}\uFE0F?\s?/gu;
+function plainTextOf(text) { return withoutFlags(text).replace(EMBLEM_PATTERN, ''); }
 function plainNameOf(actorId) {
     const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
     return actor ? actor.name : String(actorId);
@@ -209,11 +206,11 @@ function isSpeechBoxOpen() { return !document.getElementById('speech-box').class
 function showSpeechBox(techNode, spokenText, isSpoken) {
     const mechanics = researchAdapter.mechanicsSummary(techNode.id);
     const box = document.getElementById('speech-box');
-    box.innerHTML = '<div class="rp-cat">' + (isSpoken ? '🔊 ' : '') + 'TECHNOLOGY ACQUIRED</div><div class="rp-title">' + escapeHtml(techNode.name) + '</div>'
-        + '<div class="rp-text">' + escapeHtml(techNode.desc || '') + '</div>'
+    box.innerHTML = '<div class="dialog-head"><span class="label">' + (isSpoken ? 'Read aloud · ' : '') + 'Technology acquired</span></div>'
+        + '<div class="dialog-body"><div class="title">' + escapeHtml(techNode.name) + '</div><div class="secondary">' + escapeHtml(techNode.desc || '') + '</div>'
         + (spokenText ? '<div class="rp-quote">' + escapeHtml(spokenText) + '</div>' : '')
-        + '<div class="rp-line tone-neutral">' + escapeHtml(mechanics) + '</div>'
-        + '<div class="brief-foot"><button class="hud-btn" onclick="showTab(\'tech\');hideSpeechBox()">OPEN TECH</button><button class="hud-btn" onclick="hideSpeechBox()">' + (isSpoken ? 'STOP VOICE ✕' : 'CLOSE ✕') + '</button></div>';
+        + '<div class="muted">' + escapeHtml(mechanics) + '</div></div>'
+        + '<div class="dialog-foot"><button class="button button-quiet" onclick="showTab(\'tech\');hideSpeechBox()">Open technology</button><button class="button" id="btn-speech-close" onclick="hideSpeechBox()">' + (isSpoken ? 'Stop the voice' : 'Close') + '</button></div>';
     box.classList.remove('off');
     clearTimeout(speechBoxTimer);
     // Without a voice the box closes by itself; with one it stays until the voice ends.
@@ -228,7 +225,7 @@ window.hideSpeechBox = function () {
 initGuide({
     getWorld: function () { return world; },
     refresh: function () { if (world) refreshAll(); },
-    playerName: function () { return escapeHtml(displayName(world, world.player.id)); },
+    playerName: function () { return escapeHtml(plainNameOf(world.player.id)); },
     isReportOpen: function () { return !document.getElementById('report').classList.contains('off'); },
     tell: function (text) { addMessage(text, 'hi'); },
     showEarth: function () { window.showTab('earth'); },
@@ -314,11 +311,11 @@ document.addEventListener('keydown', finishStory);
 
 function roleOptions(role) {
     if (role === 'major') return gameData.countries.filter(function (country) { return country.type === 'major'; })
-        .map(function (country) { return { label: country.flag + ' ' + country.name + ' — ' + regimeLabel(country.regime), value: country.id }; });
+        .map(function (country) { return { symbol: country.flag, label: country.name + ' · ' + regimeLabel(country.regime), value: country.id }; });
     if (role === 'minor') return gameData.countries.filter(function (country) { return country.type !== 'major'; })
-        .map(function (country) { return { label: country.flag + ' ' + country.name + ' — ' + regimeLabel(country.regime), value: country.id }; });
-    if (role === 'tech') return gameData.corporations.map(function (corporation) { return { label: corporation.icon + ' ' + corporation.name, value: corporation.id }; });
-    return gameData.nonStateActors.map(function (nonStateActor) { return { label: nonStateActor.icon + ' ' + nonStateActor.name, value: nonStateActor.id }; });
+        .map(function (country) { return { symbol: country.flag, label: country.name + ' · ' + regimeLabel(country.regime), value: country.id }; });
+    if (role === 'tech') return gameData.corporations.map(function (corporation) { return { symbol: corporation.icon, label: corporation.name, value: corporation.id }; });
+    return gameData.nonStateActors.map(function (nonStateActor) { return { symbol: nonStateActor.icon, label: nonStateActor.name, value: nonStateActor.id }; });
 }
 
 // ── Terms: any action name on screen explains itself when the pointer rests on it (or it is tapped) ──
@@ -372,12 +369,12 @@ function doctrinePerksHtml(doctrine, actorType) {
     const favouredIds = Array.from(new Set(actionIdsOf(doctrine.costFactors).concat(actionIdsOf(doctrine.effectFactors), actionIdsOf(doctrine.chanceBonuses))));
     const unique = ACTIONS[actorType].filter(function (action) { return action.doctrines && action.doctrines.includes(doctrine.id); });
     // Every card carries the same three rows, so the rows line up across the cards.
-    let html = '<div class="doc-perk"><b>Cheaper or stronger:</b> ' + (favouredIds.length ? favouredIds.map(function (actionId) { return actionTermHtml(actorType, findActionOfType(actorType, actionId)); }).join(', ') : '—') + '</div>';
-    html += '<div class="doc-perk"><b>Only with this doctrine:</b> ' + (unique.length ? unique.map(function (action) { return actionTermHtml(actorType, action); }).join(', ') : '—') + '</div>';
+    let html = '<div class="doc-perk"><span class="label">Cheaper or stronger</span> ' + (favouredIds.length ? favouredIds.map(function (actionId) { return actionTermHtml(actorType, findActionOfType(actorType, actionId)); }).join(', ') : '—') + '</div>';
+    html += '<div class="doc-perk"><span class="label">Only with this doctrine</span> ' + (unique.length ? unique.map(function (action) { return actionTermHtml(actorType, action); }).join(', ') : '—') + '</div>';
     // Milestones are bonus goals on the way: each pays its reward once, when first reached.
-    html += '<div class="doc-perk"><b>Milestones — bonus goals that pay a reward when reached:</b>' + doctrine.milestones.map(function (milestone, milestoneIndex) {
+    html += '<div class="doc-perk"><span class="label">Milestones</span>' + doctrine.milestones.map(function (milestone, milestoneIndex) {
         const reward = MILESTONE_REWARDS[milestoneIndex];
-        const rewardText = '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ' and +' + Math.round(100 * reward.incomeBonus) + '% power points every season, for good' : '');
+        const rewardText = '+' + reward.powerPoints + ' PP' + (reward.incomeBonus ? ', +' + Math.round(100 * reward.incomeBonus) + '% a season' : '');
         return '<div class="doc-milestone">' + (milestoneIndex + 1) + '. ' + escapeHtml(milestone.label) + ' <span class="doc-reward">' + rewardText + '</span></div>';
     }).join('') + '</div>';
     return html;
@@ -403,7 +400,7 @@ window.pickRole = function (role) {
     for (const option of roleOptions(role)) {
         const button = document.createElement('button');
         button.className = 'sub-btn';
-        button.textContent = option.label;
+        button.innerHTML = flagBadgeHtml(option.symbol) + ' ' + escapeHtml(option.label);
         button.onclick = function () {
             subSelect.querySelectorAll('.sub-btn').forEach(function (other) { other.classList.remove('sel'); });
             button.classList.add('sel');
@@ -431,8 +428,6 @@ window.pickDoctrine = function (doctrineId) {
     renderBrief();
 };
 
-const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
-
 // One line saying what kind of party this is: its type, its nature, and one fact that places it.
 function partyLineOf(actorType, actor) {
     if (actorType === 'state') {
@@ -446,49 +441,52 @@ function partyLineOf(actorType, actor) {
     return 'Movement · ' + actor.kind + (actor.goal ? ' · ' + actor.goal : '');
 }
 
+// The briefing: who you play, what your side would call success, and the problems you start with (or the doctrine you
+// choose). BEGIN is lit once there is nothing more to choose.
 function renderBrief() {
     const actorType = actorTypeOf(briefWorld, pickedEntity);
     const actor = getActor(briefWorld, pickedEntity);
     const evaluation = evaluateObjective(briefWorld, pickedEntity);
     const element = document.getElementById('brief');
-    const conditionCount = evaluation.conditions.length;
     document.getElementById('brief-body').innerHTML = '<div class="brief-head"><div class="emblem">' + emblemSvg(emblemKeyFor(actorType, actor)) + '</div><div>'
-        + '<div class="brief-step">YOU PLAY</div>'
-        + '<div class="brief-name">' + (actor.flag || actor.icon || '') + ' ' + escapeHtml(actor.name) + '</div>'
-        + '<div class="brief-party">' + escapeHtml(partyLineOf(actorType, actor)) + '</div></div></div>'
-        + '<div class="brief-step">WHAT YOUR SIDE WANTS — ' + escapeHtml(evaluation.title.toUpperCase()) + '</div>'
-        + '<div class="brief-text">' + escapeHtml(evaluation.summary) + ' <b>Nothing has to be won. The world will end in one of nine ways by 2055, and you are free to push it where you want. ' + (conditionCount === 1 ? 'This is' : 'These ' + (NUMBER_WORDS[conditionCount] || conditionCount) + ' are') + ' what your side would call success:</b></div>'
-        + '<div class="win-list">' + evaluation.conditions.map(function (condition, conditionIndex) {
-            return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
-                + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
-                + '<div class="win-now">now: ' + escapeHtml(String(condition.status).replace(/\s*—\s*$/, '')) + '</div>'
-                + '<div class="obj-bar"><div class="obj-fill' + (condition.met ? ' done' : '') + '" style="width:' + Math.round(100 * condition.progress) + '%"></div></div></div>';
-        }).join('') + '</div>'
-        + (hasFocusTree(pickedEntity) ? briefSituationHtml() : briefDoctrinesHtml(actorType));
+        + '<div class="label">You play</div>'
+        + '<div class="title">' + flagBadgeHtml(actor.flag || actor.icon) + ' ' + escapeHtml(actor.name) + '</div>'
+        + '<div class="secondary">' + escapeHtml(partyLineOf(actorType, actor)) + '</div></div></div>'
+        + '<div class="brief-columns"><div>'
+        + pageSectionHtml('What your side wants · ' + evaluation.title, '<div class="secondary">' + escapeHtml(evaluation.summary) + '</div>'
+            + '<div class="muted brief-free">Nothing has to be won: the world ends in one of nine ways by 2055, and you may push it where you want. Your side would call this success:</div>'
+            + '<div class="win-list">' + evaluation.conditions.map(function (condition, conditionIndex) {
+                return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
+                    + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
+                    + '<div class="win-now muted">now: ' + escapeHtml(String(condition.status).replace(/\s*—\s*$/, '').replace(/\s+now$/, '')) + '</div>'
+                    + '<div class="gauge-bar"><span class="gauge-fill' + (condition.met ? ' good' : ' accent') + '" style="width:' + Math.round(100 * condition.progress) + '%"></span></div></div>';
+            }).join('') + '</div>')
+        + '</div><div>' + (hasFocusTree(pickedEntity) ? briefSituationHtml() : briefDoctrinesHtml(actorType)) + '</div></div>';
     element.classList.add('on');
-    document.getElementById('btn-start').disabled = !pickedDoctrine && !hasFocusTree(pickedEntity);
+    const canBegin = Boolean(pickedDoctrine) || hasFocusTree(pickedEntity);
+    const beginButton = document.getElementById('btn-start');
+    beginButton.disabled = !canBegin;
+    beginButton.title = canBegin ? '' : 'Choose a doctrine first';
 }
 
 // For a player with a focus tree: where they stand, and the problems the tree opens with.
 function briefSituationHtml() {
     const tree = FOCUS_TREES[pickedEntity];
-    return '<div class="brief-step">YOUR SITUATION</div><div class="brief-text">' + escapeHtml(tree.situation) + '</div>'
-        + '<div class="brief-step">THE PROBLEMS YOU START WITH</div>'
-        + '<div class="brief-text">Each has two answers, and taking one closes the other for good. You choose them in play, on the STRATEGY board, one at a time; each takes a few seasons. Your doctrine comes out of those choices.</div>'
-        + '<div class="doc-grid">' + tree.focuses.filter(function (focus) { return focus.row === 0; }).map(function (focus) {
-            return '<div class="doc-card plain"><div class="doc-head"><div class="doc-icon">' + focusIconHtml(focus) + '</div><div><div class="doc-name">' + escapeHtml(focus.name) + '</div></div></div><div class="doc-desc">' + escapeHtml(focus.problem) + '</div>'
-                + '<div class="doc-perk">' + tree.focuses.filter(function (answer) { return (answer.requires || []).includes(focus.id); }).map(function (answer) { return escapeHtml(answer.name); }).join(' <b>or</b> ') + '</div></div>';
-        }).join('') + '</div>';
+    return pageSectionHtml('Your situation', '<div class="secondary">' + escapeHtml(tree.situation) + '</div>')
+        + pageSectionHtml('The problems you start with', '<div class="muted brief-free">Each has two answers; taking one closes the other. You choose them in play, on STRATEGY.</div>'
+            + '<div class="problem-list">' + tree.focuses.filter(function (focus) { return focus.row === 0; }).map(function (focus) {
+                const answers = tree.focuses.filter(function (answer) { return (answer.requires || []).includes(focus.id); }).map(function (answer) { return escapeHtml(answer.name); });
+                return '<div class="problem" title="' + escapeHtml(focus.problem) + '"><div class="problem-icon">' + focusIconHtml(focus) + '</div><div><div class="strong">' + escapeHtml(focus.name) + '</div>'
+                    + '<div class="secondary">' + answers.join(' <span class="muted">or</span> ') + '</div></div></div>';
+            }).join('') + '</div>');
 }
 
 function briefDoctrinesHtml(actorType) {
-    return '<div class="brief-step">CHOOSE A DOCTRINE — your way of getting there</div>'
-        + '<div class="brief-text">Pick one. A doctrine makes some actions cheaper or stronger, unlocks an action of its own, and sets three milestones: bonus goals that pay power points when you reach them. Milestones are rewards, not victory conditions. You can change doctrine later, at a cost.</div>'
+    return pageSectionHtml('Choose a doctrine · your way of getting there', '<div class="muted brief-free">A doctrine makes some actions cheaper or stronger, unlocks one of its own, and pays power points at three milestones. You can change it later, at a cost.</div>'
         + '<div class="doc-grid">' + doctrinesForActor(briefWorld, pickedEntity).map(function (doctrine) {
             return doctrineCardHtml(doctrine, actorType, doctrine.id === pickedDoctrine ? 'sel' : '', "pickDoctrine('" + doctrine.id + "')");
-        }).join('') + '</div>';
+        }).join('') + '</div>');
 }
-
 // Every new game opens with the guide, whatever the role; the player can dismiss it on any card.
 window.startGame = function () {
     const walksFocusTree = hasFocusTree(pickedEntity);
@@ -576,35 +574,38 @@ function autosave() {
 async function renderSaves() {
     const element = document.getElementById('saves-body');
     await detectServer();
-    let html = '<h2>Saved games</h2>';
+    let html = '<div class="title">Saved games</div>';
     if (hasServer() && !signedInName()) {
-        html += '<div class="rp-text">Sign in to keep your games on the server and continue them on any device. New here? Choose a name and a password and press CREATE ACCOUNT.</div>'
+        html += '<div class="secondary">Sign in to keep your games on the server and continue them on any device. New here? Choose a name and a password, then Create account.</div>'
             + '<div class="save-form"><input class="fi" id="save-name" placeholder="Name" autocomplete="username" maxlength="20">'
             + '<input class="fi" id="save-password" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" maxlength="200"></div>'
-            + '<div class="brief-foot"><button class="btn" onclick="submitAccount(false)">SIGN IN</button><button class="btn" onclick="submitAccount(true)">CREATE ACCOUNT</button></div>';
+            + '<div class="save-account"><button class="button button-quiet" onclick="submitAccount(true)">Create account</button><button class="button" onclick="submitAccount(false)">Sign in</button></div>';
     } else {
-        html += '<div class="rp-text">' + (hasServer()
-            ? 'Signed in as <b>' + escapeHtml(signedInName()) + '</b>. Your games are kept on the server. <span class="sub-btn" onclick="signOutOfSaves()">SIGN OUT</span>'
+        html += '<div class="secondary">' + (hasServer()
+            ? 'Signed in as <b>' + escapeHtml(signedInName()) + '</b>. Your games are kept on the server. <button class="link-button" onclick="signOutOfSaves()">Sign out</button>'
             : 'Saves are kept in this browser, on this device only. Clearing the browser data removes them.') + '</div>';
         let summaries = {};
         try { summaries = await listSaves(); } catch (error) { savesNotice = error.message; }
         if (hasServer() && !signedInName()) return renderSaves();
+        html += '<div class="save-list">';
         for (const slot of SAVE_SLOTS) {
             const summary = summaries[slot.id];
-            html += '<div class="save-row"><div class="save-what"><div class="rp-line gold">' + slot.label + '</div>'
+            const canSaveHere = world && world.status === 'running' && slot.id !== 'auto';
+            html += '<div class="save-row"><div class="save-what"><div class="label">' + escapeHtml(slot.label) + '</div>'
                 + (summary
-                    ? '<div class="rp-line">' + escapeHtml(summary.playerName) + ' — ' + escapeHtml(summary.seasonLabel) + (summary.causeName || summary.objectiveTitle ? ' · ' + escapeHtml(summary.causeName || summary.objectiveTitle) : '') + '</div>'
-                        + '<div class="rp-sub">saved ' + escapeHtml(new Date(summary.savedAt).toLocaleString()) + '</div>'
-                    : '<div class="rp-sub">' + (slot.id === 'auto' ? 'written at the end of every season' : 'empty') + '</div>')
+                    ? '<div class="strong">' + escapeHtml(withoutFlags(summary.playerName)) + ' · ' + escapeHtml(summary.seasonLabel) + '</div>'
+                        + '<div class="muted">' + escapeHtml(summary.causeName || summary.objectiveTitle || '') + (summary.causeName || summary.objectiveTitle ? ' · ' : '') + 'saved ' + escapeHtml(new Date(summary.savedAt).toLocaleString()) + '</div>'
+                    : '<div class="muted">' + (slot.id === 'auto' ? 'Written at the end of every season' : 'Empty') + '</div>')
                 + '</div><div class="save-buttons">'
-                + (summary ? '<button class="sub-btn" onclick="loadFromSlot(\'' + slot.id + '\')">LOAD</button>' : '')
-                + (world && world.status === 'running' && slot.id !== 'auto' ? '<button class="sub-btn" onclick="saveToSlot(\'' + slot.id + '\')">' + (summary ? 'OVERWRITE' : 'SAVE HERE') + '</button>' : '')
-                + (summary ? '<button class="sub-btn" onclick="deleteSlot(\'' + slot.id + '\')">' + (slotAwaitingDeletion === slot.id ? 'REALLY DELETE?' : 'DELETE') + '</button>' : '')
+                + (summary ? '<button class="button button-quiet" onclick="deleteSlot(\'' + slot.id + '\')">' + (slotAwaitingDeletion === slot.id ? 'Really delete?' : 'Delete') + '</button>' : '')
+                + (canSaveHere ? '<button class="button button-quiet" onclick="saveToSlot(\'' + slot.id + '\')">' + (summary ? 'Overwrite' : 'Save here') + '</button>' : '')
+                + (summary ? '<button class="button" onclick="loadFromSlot(\'' + slot.id + '\')">Load</button>' : '')
                 + '</div></div>';
         }
+        html += '</div>';
     }
-    if (savesNotice) html += '<div class="rp-line ' + (savesNotice === 'Saved.' || savesNotice === 'Deleted.' ? 'tone-good' : 'crit') + '">' + escapeHtml(savesNotice) + '</div>';
-    html += '<div class="brief-foot"><button class="btn" onclick="closeSaves()">← BACK</button></div>';
+    if (savesNotice) html += '<div class="' + (savesNotice === 'Saved.' || savesNotice === 'Deleted.' ? 'good' : 'bad') + '">' + escapeHtml(savesNotice) + '</div>';
+    html += '<div class="page-foot"><span></span><span class="page-buttons"><button class="button button-quiet" onclick="closeSaves()">← Back</button></span></div>';
     element.innerHTML = html;
     const passwordField = document.getElementById('save-password');
     if (passwordField) passwordField.onkeydown = function (keyEvent) { if (keyEvent.key === 'Enter') window.submitAccount(false); };
@@ -820,7 +821,7 @@ function waitingItemsNow() {
         items.push({ name: 'Loss of control in ' + home.name, line: seasonsText(warningSeasonsLeftOf(home)) + ' left to restore human control.', goText: 'Open →', pressScript: 'openControlWarning()' });
     }
     for (const decision of pendingDecisions()) {
-        items.push({ name: decision.title, line: 'A decision. Unanswered, the default answer is taken when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
+        items.push({ name: plainTextOf(decision.title), line: 'A decision. Unanswered, one answer is taken for you when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
     }
     if (playerHasFocusTree() && !guideHides('focus')) {
         for (const trackId of idleFocusTrackIds()) items.push({ name: FOCUS_TRACK_SHORT_NAMES[trackId] || FOCUS_TRACK_NAMES[trackId], line: 'No focus under way.', goText: 'Choose →', pressScript: 'showTab(\'focus\')' });
@@ -1077,7 +1078,7 @@ function boardActionsHtml(place, categories, title) {
     const locked = lockedActionsAt(place, categories);
     if (!options.length && !locked.length) return '';
     return (title ? '<div class="act-hdr">' + title + '</div>' : '') + '<div class="action-grid">'
-        + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
+        + options.map(function (option) { return actionButtonHtml(option); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
     diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
@@ -1086,11 +1087,11 @@ const CATEGORY_TITLES = {
 const SECTIONED_ACTION_COUNT = 7;
 // The actions on another country: one open list, under plain headings by kind when it is long.
 function sectionedActionsHtml(options) {
-    if (isGuideActive() || options.length < SECTIONED_ACTION_COUNT) return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+    if (isGuideActive() || options.length < SECTIONED_ACTION_COUNT) return options.map(function (option) { return actionButtonHtml(option); }).join('');
     return Object.keys(CATEGORY_TITLES).map(function (category) {
         const inCategory = options.filter(function (option) { return option.action.category === category; });
-        return inCategory.length ? '<div class="act-hdr">' + CATEGORY_TITLES[category] + '</div>' + inCategory.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') : '';
-    }).join('') + options.filter(function (option) { return !CATEGORY_TITLES[option.action.category]; }).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+        return inCategory.length ? '<div class="act-hdr">' + CATEGORY_TITLES[category] + '</div>' + inCategory.map(function (option) { return actionButtonHtml(option); }).join('') : '';
+    }).join('') + options.filter(function (option) { return !CATEGORY_TITLES[option.action.category]; }).map(function (option) { return actionButtonHtml(option); }).join('');
 }
 // The actions of the TECH board: research and AI.
 function renderTechActions() {
@@ -1099,7 +1100,7 @@ function renderTechActions() {
     const options = ownOptionsAt('tech');
     const locked = lockedActionsAt('tech');
     element.innerHTML = options.length || locked.length
-        ? '<div class="act-hdr">Your actions on research and AI</div><div class="action-grid">' + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        ? '<div class="act-hdr">Your actions on research and AI</div><div class="action-grid">' + options.map(function (option) { return actionButtonHtml(option); }).join('')
             + locked.map(lockedButtonHtml).join('') + '</div>'
 
         : '';
@@ -1142,7 +1143,7 @@ window.armNuclearStrike = function (warId) {
     nuclearDisarmTimer = setTimeout(function () { armedNuclearWarId = null; if (world) refreshAll(); }, NUCLEAR_CONFIRM_SECONDS * 1000);
     refreshAll();
 };
-function actionButtonHtml(option, buttonClass) {
+function actionButtonHtml(option) {
     const actor = player();
     const affordable = option.cost <= actor.powerPoints;
     const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
@@ -1153,13 +1154,11 @@ function actionButtonHtml(option, buttonClass) {
     const pressHandler = isNuclearStrike && !isArmed ? 'armNuclearStrike(\'' + option.targetId + '\')' : 'doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')';
     const handlers = ' onmouseenter="previewAction(\'' + option.action.id + '\',\'' + option.targetId + '\',this)" onmouseleave="hidePreview()"'
         + (affordable ? ' onclick="' + pressHandler + '"' : '');
-    const labelClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-lbl' : '';
-    const costClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-cost' : 'act-cost';
-    const buttonHtml = '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + handlers + '>'
-        + '<span class="' + labelClass + '">' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(isArmed ? 'CONFIRM: this cannot be undone' : option.action.label + targetSuffix)
+    const buttonHtml = '<div class="act-btn' + (affordable ? '' : ' cant') + '"' + handlers + '>'
+        + '<span>' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(isArmed ? 'CONFIRM: this cannot be undone' : option.action.label + targetSuffix)
         + (chance < 1 ? '<span class="act-chance">' + percent(chance) + '</span>' : '') + '</span>'
-        + '<span class="' + costClass + '">' + option.cost + ' PP' + (buttonClass === 'act-btn' && affordable ? '<span class="act-go">▶</span>' : '') + '</span></div>';
-    const breakText = buttonClass === 'act-btn' ? racingBreakTextOf(option.action) : '';
+        + '<span class="act-cost">' + option.cost + ' PP' + (affordable ? '<span class="act-go">▶</span>' : '') + '</span></div>';
+    const breakText = racingBreakTextOf(option.action);
     return breakText ? withNoteHtml(buttonHtml, breakText, 'tone-bad') : buttonHtml;
 }
 
@@ -1248,7 +1247,9 @@ function isPlayersOwnChange(change) {
 function weighedChangeLinesHtml(changes) {
     function rankOf(change) { return change.subjectId === 'world' ? 0 : isPlayersOwnChange(change) ? 1 : 2; }
     const sorted = changes.slice().sort(function (first, second) { return rankOf(first) - rankOf(second) || second.weight - first.weight; });
-    function lineHtml(change) { return '<div class="toast-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text) + '</div>'; }
+    function lineHtml(change) {
+        return '<div class="stat toast-line"><span class="stat-k">' + escapeHtml(changeWordOf(change)) + '</span><span class="stat-v tone-' + change.tone + '">' + escapeHtml(change.text) + '</span></div>';
+    }
     const smallerChanges = sorted.slice(RESULT_CARD_LINE_COUNT);
     let html = sorted.slice(0, RESULT_CARD_LINE_COUNT).map(lineHtml).join('');
     if (smallerChanges.length) {
@@ -1378,20 +1379,35 @@ function postponedDecisionIdsNow() {
     return postponedDecisionIds;
 }
 
-// One line that says decisions are waiting, with the way to them.
-function decisionsNoteHtml(isInReport) {
-    const decisionCount = pendingDecisions().length;
-    if (!decisionCount) return '';
-    const countText = decisionCount === 1 ? 'A decision awaits you' : decisionCount + ' decisions await you';
-    if (isInReport) return '<div class="decision-note">⚠ ' + countText + '. Press CONTINUE to answer.</div>';
-    return '<button class="decision-note" onclick="openDecisions()">⚠ ' + countText + ' — ANSWER NOW</button>';
+// One line in the season report when a decision waits; its CONTINUE opens the decision.
+function decisionsNoteHtml() {
+    const decisions = pendingDecisions();
+    if (!decisions.length) return '';
+    const firstTitle = plainTextOf(decisions[0].title);
+    const waitingText = decisions.length === 1 ? 'A decision waits: ' + firstTitle + '.' : decisions.length + ' decisions wait, the first: ' + firstTitle + '.';
+    return '<div class="report-waiting">' + escapeHtml(waitingText) + ' Continue opens it.</div>';
 }
 
-// The head of the box for the questions of the later ages; the others read "A DECISION AWAITS YOU".
+// The head of the box for the questions of the later ages; the others read "A decision".
 const DECISION_KIND_HEADS = {
-    threshold: 'A MOMENT OF THE WORLD — YOUR ANSWER', recognition: 'A MACHINE STATE ASKS TO BE RECOGNISED', common_front: 'THE COMMON FRONT',
-    home_machine_rule: 'YOUR HOME UNDER MACHINE RULE', world_war: 'THE WORLD WAR',
+    threshold: 'A moment of the world · your answer', recognition: 'A machine state asks to be recognised', common_front: 'The common front',
+    home_machine_rule: 'Your home under machine rule', world_war: 'The world war',
 };
+// The question's context: its first sentences up to this many characters in view, the rest behind a fold.
+const DECISION_LEAD_CHARACTERS = 170;
+function decisionContextHtml(text) {
+    const sentences = String(text).match(/[^.!?]+[.!?]+(\s+|$)|[^.!?]+$/g) || [String(text)];
+    let leadText = sentences[0];
+    let sentenceIndex = 1;
+    while (sentenceIndex < sentences.length && (leadText + sentences[sentenceIndex]).length <= DECISION_LEAD_CHARACTERS) { leadText += sentences[sentenceIndex]; sentenceIndex++; }
+    const restText = sentences.slice(sentenceIndex).join('').trim();
+    return '<div class="secondary decision-lead">' + escapeHtml(leadText.trim()) + '</div>' + (restText ? foldHtml('More', '<div class="secondary">' + escapeHtml(restText) + '</div>') : '');
+}
+// What an answer does, in short lines: its effect text cut at its semicolons and sentences.
+function answerEffectLinesOf(effectText) {
+    return String(effectText).split(/;\s+|\.\s+(?=\S)/).map(function (part) { return part.trim().replace(/\.$/, ''); }).filter(Boolean)
+        .map(function (part) { return part.charAt(0).toUpperCase() + part.slice(1); });
+}
 function renderDecisionDialog() {
     const dialog = document.getElementById('decision-dialog');
     const isReportOpen = !document.getElementById('report').classList.contains('off');
@@ -1401,26 +1417,28 @@ function renderDecisionDialog() {
     if (!waitingDecisions.length || isReportOpen || isSpeechBoxOpen() || isMomentPageOpen()) { dialog.classList.add('off'); return; }
     const decision = waitingDecisions[0];
     const answeredPosition = everyDecision.length - waitingDecisions.length + 1;
+    const defaultChoice = decision.options.find(function (choice) { return choice.id === decision.defaultOptionId; });
     // The Threshold wears the colour of its moment; a question of four or five answers lays them out in two columns.
-    dialog.className = (decision.kind === 'threshold' ? 'moment-threshold' : '') + (decision.options.length > 3 ? ' many-answers' : '');
-    dialog.innerHTML = '<div class="decision-head">' + (DECISION_KIND_HEADS[decision.kind] || 'A DECISION AWAITS YOU') + (everyDecision.length > 1 ? ' · ' + answeredPosition + ' OF ' + everyDecision.length : '') + '</div>'
-        + '<div class="decision-title">' + escapeHtml(decision.title) + '</div>'
-        + '<div class="decision-text">' + escapeHtml(decision.text) + '</div>'
-        + decision.options.map(function (choice) {
+    dialog.className = 'dialog' + (decision.kind === 'threshold' ? ' moment-threshold' : '') + (decision.options.length > 3 ? ' many-answers' : '');
+    dialog.innerHTML = '<div class="dialog-head"><span class="label decision-kind">' + escapeHtml(DECISION_KIND_HEADS[decision.kind] || 'A decision') + '</span>'
+        + (everyDecision.length > 1 ? '<span class="label">' + answeredPosition + ' of ' + everyDecision.length + '</span>' : '') + '</div>'
+        + '<div class="dialog-body"><div class="title decision-title">' + escapeHtml(plainTextOf(decision.title)) + '</div>' + decisionContextHtml(plainTextOf(decision.text))
+        + '<div class="answers">' + decision.options.map(function (choice) {
             const isDefault = choice.id === decision.defaultOptionId;
-            return '<button class="decision-option"' + (choice.affordable ? '' : ' disabled') + ' onclick="answerDecision(' + decision.id + ',\'' + choice.id + '\')">'
-                + '<span class="decision-option-text"><b>' + escapeHtml(choice.label) + '</b>' + (isDefault ? '<span class="decision-default">DEFAULT</span>' : '')
-                + '<span class="decision-effect">' + escapeHtml(choice.effect) + '</span></span>'
-                + '<span class="decision-cost">' + (choice.cost ? choice.cost + ' PP' : 'free') + '</span></button>';
-        }).join('')
-        + '<div class="decision-foot"><span>Left unanswered, the choice marked DEFAULT is taken when the season ends.</span>'
-        + '<button class="hud-btn" onclick="postponeDecision(' + decision.id + ')">DECIDE LATER</button></div>';
+            return '<button class="answer"' + (choice.affordable ? '' : ' disabled title="Not enough power points"') + ' onclick="answerDecision(' + decision.id + ',\'' + choice.id + '\')">'
+                + '<span class="answer-head"><span class="strong">' + escapeHtml(plainTextOf(choice.label)) + '</span><span class="answer-cost' + (choice.cost ? '' : ' muted') + '">' + (choice.cost ? choice.cost + ' PP' : 'free') + '</span></span>'
+                + answerEffectLinesOf(plainTextOf(choice.effect)).map(function (line) { return '<span class="answer-line">' + escapeHtml(line) + '</span>'; }).join('')
+                + (isDefault ? '<span class="label answer-default">If you do not answer</span>' : '') + '</button>';
+        }).join('') + '</div></div>'
+        + '<div class="dialog-foot"><span class="muted">' + (defaultChoice ? 'Unanswered, “' + escapeHtml(plainTextOf(defaultChoice.label)) + '” is taken when the season ends.' : '') + '</span>'
+        + '<button class="button button-quiet" onclick="postponeDecision(' + decision.id + ')">Decide later</button></div>';
     dialog.classList.remove('off');
 }
 
 function renderDecisions() {
     const reportSlot = document.getElementById('report-decisions');
-    if (reportSlot) reportSlot.innerHTML = decisionsNoteHtml(true);
+    if (reportSlot) reportSlot.innerHTML = decisionsNoteHtml();
+    renderReportButton();
     renderDecisionDialog();
 }
 
@@ -1464,7 +1482,7 @@ function renderSelfPanel() {
         element.innerHTML = '<div class="p-head"><div class="p-name title">Your actions</div><button class="panel-close" onclick="toggleSelfPanel()" title="Close">✕</button></div>'
             + '<div class="act-hint">Click an action to do it. Rest the pointer on one to see what it changes.</div>'
             + (guideHides('inspect') ? '' : '<div class="act-hint secondary">To act abroad, click a country on the globe.' + (guideHides('milestones') ? '' : ' ★ = favoured by your doctrine.') + '</div>')
-            + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+            + ownOptions.map(function (option) { return actionButtonHtml(option); }).join('')
             + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
         return;
     }
@@ -1479,7 +1497,7 @@ function renderSelfPanel() {
     const techCount = ownOptionsAt('tech').length;
     element.innerHTML = '<div class="p-head"><div class="p-name title">On the world stage</div><button class="panel-close" onclick="toggleSelfPanel()" title="Close">✕</button></div>'
         + '<div class="act-hint">What you can do beyond your borders. To act on a country, click it on the globe.' + (playerType() === 'state' ? ' Your own country opens DOMESTIC.' : '') + ' ★ = favoured by your doctrine.</div>'
-        + stageOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        + stageOptions.map(function (option) { return actionButtonHtml(option); }).join('')
         + lockedOnStage.map(lockedButtonWithReasonHtml).join('')
         + '<div class="act-hdr act-hdr-self">Elsewhere</div>'
         + '<div class="panel-links"><button class="button" onclick="showTab(\'domestic\')">Domestic · ' + domesticCount + (domesticCount === 1 ? ' action' : ' actions') + ' at home</button>'
@@ -1638,7 +1656,7 @@ function refreshCountryPanel() {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
         const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
-        html += '<div class="act-hdr">Your government</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        html += '<div class="act-hdr">Your government</div>' + ownOptions.map(function (option) { return actionButtonHtml(option); }).join('')
             + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     } else {
         const everyTargetOption = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
@@ -1816,20 +1834,38 @@ function rankSeasonNews(world, seasonEntries, playerWarPairKeys, eventById) {
 
 function reportLine(text, lineClass) { return '<div class="rp-line' + (lineClass ? ' ' + lineClass : '') + '">' + escapeHtml(text) + '</div>'; }
 
+// ── The pieces every page over the game is built of: a section with its label, a row with a word before its number, and
+//    a fold that keeps what is beyond the first lines behind a click ──
+function pageSectionHtml(labelText, innerHtml) {
+    return '<section class="page-section"><div class="section-label">' + escapeHtml(labelText) + '</div>' + innerHtml + '</section>';
+}
+function hoverStatRowHtml(word, valueText, valueClass, hoverText) {
+    return '<div class="stat"' + (hoverText ? ' title="' + escapeHtml(hoverText) + '"' : '') + '><span class="stat-k">' + escapeHtml(word) + '</span>'
+        + '<span class="stat-v' + (valueClass ? ' ' + valueClass : '') + '">' + escapeHtml(String(valueText)) + '</span></div>';
+}
+function foldHtml(summaryText, innerHtml) {
+    return '<details class="fold"><summary>' + escapeHtml(summaryText) + '</summary><div class="fold-body">' + innerHtml + '</div></details>';
+}
+// A headline: its picture beside it when it has one, its kind and place, its title and one paragraph.
+function headlineBlockHtml(pictureSvg, kickerText, titleText, leadText) {
+    return '<div class="report-headline' + (pictureSvg ? '' : ' no-picture') + '">' + (pictureSvg ? '<div class="art-wide report-picture">' + pictureSvg + '</div>' : '')
+        + '<div class="report-headline-text"><div class="label">' + escapeHtml(kickerText) + '</div><div class="title">' + escapeHtml(titleText) + '</div>'
+        + (leadText ? '<div class="secondary">' + escapeHtml(leadText) + '</div>' : '') + '</div></div>';
+}
+// What an event did, in short lines, two to a row.
+function effectLinesHtml(gameEvent) {
+    const lines = gameEvent.effects.map(describeEffect).filter(function (line) { return line && line.text; });
+    if (!lines.length) return '';
+    return '<div class="effect-lines">' + lines.map(function (line) { return '<span class="' + (line.positive ? 'good' : 'bad') + '">' + escapeHtml(line.text) + '</span>'; }).join('') + '</div>';
+}
+
 function headlineHtml(headline) {
     const gameEvent = EVENT_BY_ID[headline.eventId];
     const flavor = gameEvent.flavor && gameEvent.flavor[flavorKeyForPlayer()];
-    const where = headline.targetId === 'world' ? 'THE WORLD' : displayName(world, headline.targetId).toUpperCase();
-    // The picture stands beside the text, so that the headline takes little height.
-    return '<div class="rp-headline"><div class="art-wide art-event">' + eventArtSvg(gameEvent) + '</div>'
-        + '<div><div class="rp-cat">' + escapeHtml(gameEvent.category) + ' · ' + escapeHtml(where) + '</div>'
-        + '<div class="rp-title">' + escapeHtml(gameEvent.name) + '</div>'
-        + '<div class="rp-text">' + escapeHtml(gameEvent.desc) + '</div></div></div>'
-        + (flavor ? '<div class="rp-quote">' + escapeHtml(flavor) + '</div>' : '')
-        + (gameEvent.basis ? '<div class="rp-basis"><b>GROUNDED IN</b> — ' + escapeHtml(gameEvent.basis) + '</div>' : '')
-        + '<div class="rp-grid">' + gameEvent.effects.map(describeEffect).filter(function (line) { return line && line.text; }).map(function (line) {
-            return '<div class="rp-line ' + (line.positive ? 'tone-good' : 'tone-bad') + '">' + escapeHtml(line.text) + '</div>';
-        }).join('') + '</div>';
+    const where = headline.targetId === 'world' ? 'The world' : withoutFlags(displayName(world, headline.targetId));
+    const moreHtml = (flavor ? '<div class="rp-quote">' + escapeHtml(flavor) + '</div>' : '') + (gameEvent.basis ? '<div class="muted">Grounded in: ' + escapeHtml(gameEvent.basis) + '</div>' : '');
+    return headlineBlockHtml(eventArtSvg(gameEvent), gameEvent.category + ' · ' + where, gameEvent.name, gameEvent.desc)
+        + effectLinesHtml(gameEvent) + (moreHtml ? foldHtml('More about this', moreHtml) : '');
 }
 
 // A headline that is not a data event: a moment of the world, a turning point, the machines, a war, the end.
@@ -1848,12 +1884,12 @@ function sentenceOf(text) {
     const capitalised = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     return /[.!?]$/.test(capitalised) ? capitalised : capitalised + '.';
 }
-// isMomentPage: the moment was shown on a page of its own this season; the report then repeats what changes now.
+// isMomentPage: the moment was shown on a page of its own this season; the report keeps what changes now behind a fold.
 function newsHeadlineHtml(entry, isMomentPage) {
     const headline = headlineOf(entry);
     const momentId = momentIdOfEntry(entry);
     const placeId = entry.targetId && entry.targetId !== 'world' ? entry.targetId : entry.actorId;
-    const where = placeId && placeId !== 'world' && getActor(world, placeId) ? displayName(world, placeId).toUpperCase() : 'THE WORLD';
+    const where = placeId && placeId !== 'world' && getActor(world, placeId) ? withoutFlags(displayName(world, placeId)) : 'The world';
     const finale = entry.kind === 'ending' && world.finale ? FINALES[world.finale.id] : null;
     // An entry without a title of its own is titled by its own sentence, so that its kind is not said twice.
     let title = headline.hasTitlePrefix ? headline.title : sentenceOf(headline.text);
@@ -1862,30 +1898,28 @@ function newsHeadlineHtml(entry, isMomentPage) {
     // The Threshold is told in the one definition the game uses everywhere.
     if (momentId === 'threshold') text = UPHEAVAL_EVENTS.threshold.description;
     if (finale) { title = finale.title; text = finale.text; }
-    return '<div class="rp-headline"><div class="art-wide art-event">' + headlinePictureOf(entry) + '</div>'
-        + '<div><div class="rp-cat">' + escapeHtml(NEWS_KIND_TITLES[entry.kind] || 'NEWS') + ' · ' + escapeHtml(where) + '</div>'
-        + '<div class="rp-title">' + escapeHtml(title) + '</div>'
-        + (text ? '<div class="rp-text">' + escapeHtml(text) + '</div>' : '') + '</div></div>'
-        + (momentId && isMomentPage ? '<div class="moment-rules"><div class="rp-section">What changes now</div>' + escapeHtml(MOMENTS[momentId].rules) + '</div>' : '');
+    return headlineBlockHtml(headlinePictureOf(entry), (NEWS_KIND_TITLES[entry.kind] || 'News') + ' · ' + where, plainTextOf(title), plainTextOf(text))
+        + (momentId && isMomentPage ? foldHtml('What changes now', '<div>' + escapeHtml(MOMENTS[momentId].rules) + '</div>') : '');
 }
 
-// Every war the player is in is named in every report until it ends.
-function playerWarLinesHtml() {
+// Every war the player is in is named in every report until it ends: one row each, its morale on the right.
+function playerWarRowsHtml() {
     const SEASONS_PER_YEAR = 4;
     return world.wars.filter(function (war) { return isPlayerInWar(world, war); }).map(function (war) {
         const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
-        return reportLine('⚔ ' + displayName(world, war.attacker) + ' against ' + displayName(world, war.defender) + ' · morale ' + Math.max(0, Math.round(war.attackerMorale))
-            + ' to ' + Math.max(0, Math.round(war.defenderMorale)) + ' · year ' + (yearsAtWar + 1) + ' of the war', 'crit');
+        return hoverStatRowHtml('War: ' + plainNameOf(war.attacker) + ' against ' + plainNameOf(war.defender), 'morale ' + Math.max(0, Math.round(war.attackerMorale)) + ' to ' + Math.max(0, Math.round(war.defenderMorale)),
+            'bad', 'Year ' + (yearsAtWar + 1) + ' of the war');
     }).join('');
 }
 
-// The report is kept short enough to be read without much scrolling; the log and the chronicle hold the rest.
+// The report is kept short: the first lines of each section, the rest behind a fold; the log and the chronicle hold more.
 const GUIDED_REPORT_CHANGE_COUNT = 6;
-const REPORT_CHANGE_COUNT = 8;
+const REPORT_CHANGE_COUNT = 12;
+const REPORT_FIRST_CHANGE_COUNT = 4;
 const REPORT_MOVES_PER_RIVAL = 3;
 const REPORT_DONE_BY_OTHERS_COUNT = 4;
 const REPORT_WORLD_NEWS_COUNT = 5;
-// The largest cause the simulation recorded for a change of this number, as " — why: …", or nothing.
+// The largest cause the simulation recorded for a change of this number, as "why: …", or nothing.
 const CAUSE_KEY_BY_CHANGE_NAME = { Unrest: 'unrest', Legitimacy: 'legitimacy', GDP: 'gdpGrowth' };
 const WORLD_CAUSE_KEY_BY_CHANGE_NAME = { 'World AI risk': 'aiRisk', 'World tension': 'globalTension' };
 function whyOfChange(change) {
@@ -1894,7 +1928,17 @@ function whyOfChange(change) {
     if (change.subjectId === 'world') record = world.globals.causes ? world.globals.causes[WORLD_CAUSE_KEY_BY_CHANGE_NAME[change.name]] : null;
     else if (world.countries[change.subjectId] && world.countries[change.subjectId].causes) record = world.countries[change.subjectId].causes[CAUSE_KEY_BY_CHANGE_NAME[change.name]];
     const cause = largestCauseText(record, direction);
-    return cause ? ' — why: ' + cause : '';
+    return cause ? 'Why: ' + cause : '';
+}
+// The word of a change: its name alone for the player's own numbers, else whose it is and its name.
+function changeWordOf(change) {
+    const isOwn = change.subjectId === 'self' || change.subjectId === world.player.id;
+    if (isOwn) return change.name;
+    const subjectName = change.subjectId === 'world' ? 'World' : withoutFlags(change.subject);
+    return change.name.indexOf('World') === 0 ? change.name : subjectName + ' · ' + change.name;
+}
+function changeRowHtml(change) {
+    return hoverStatRowHtml(changeWordOf(change), change.text, change.tone === 'good' ? 'good' : change.tone === 'bad' ? 'bad' : '', whyOfChange(change));
 }
 
 // ── The cause in the report and on its pages ──
@@ -1903,28 +1947,89 @@ const CAUSE_STATUS_TEXTS = { untested: 'not yet tested', holds: 'holds', fails: 
 function startPhraseOf(startLabel, startText) {
     return (/^\d{4}$/.test(String(startLabel)) ? startLabel : 'when you loaded') + ': ' + startText;
 }
-// The cause, right after the headline of every season report: its status, each measure with its change since last
-// season, and its warning in the season it is given. With no cause declared, one line offers to declare one.
+// The cause in the season report: its status, each measure with its value now (last season and the start on hover), and its
+// warning in the season it is given. With no cause declared, one line offers to declare one.
 function causeReportHtml() {
     const report = causeReportOf(world);
     if (!report) {
         if (guideHides('cause')) return '';
-        return '<div class="rp-section">Your cause</div><div class="rp-line focus-link" onclick="closeReport();openCause()">You have declared no cause. The game is open: choose what you work for →</div>';
+        return pageSectionHtml('Your cause', '<button class="link-button" onclick="closeReport();openCause()">None declared. Choose what you work for →</button>');
     }
-    return '<div class="rp-section">Your cause — ' + escapeHtml(report.cause.name) + ' · ' + CAUSE_STATUS_TEXTS[report.status] + '</div>'
-        + (report.warning ? reportLine('⚠ ' + report.warning, 'crit') : '')
+    return pageSectionHtml('Your cause · ' + report.cause.name, hoverStatRowHtml('Status', CAUSE_STATUS_TEXTS[report.status], report.status === 'holds' ? 'good' : report.status === 'fails' ? 'bad' : '')
+        + (report.warning ? reportLine(report.warning, 'tone-bad') : '')
         + report.lines.map(function (line) {
-            return reportLine(line.label + ': ' + line.nowText + ' (last season ' + line.lastSeasonText + ', ' + startPhraseOf(line.startLabel, line.startText) + ')', line.tone ? 'tone-' + line.tone : '');
-        }).join('');
+            return hoverStatRowHtml(line.label, line.nowText, line.tone === 'good' ? 'good' : line.tone === 'bad' ? 'bad' : '', 'Last season ' + line.lastSeasonText + ' · ' + startPhraseOf(line.startLabel, line.startText));
+        }).join(''));
+}
+
+// Power: what came in, what is held, and what was gained this season.
+function powerReportHtml(report, newTechIds) {
+    const income = report.income;
+    const incomeParts = ['base +' + Math.round(income.gross)];
+    if (income.tribute) incomeParts.push((playerType() === 'corporation' ? 'rent from captured governments +' : 'tribute from client states +') + Math.round(income.tribute));
+    if (income.bonus) incomeParts.push('focuses and doctrine +' + Math.round(income.bonus));
+    if (income.standingCost) incomeParts.push('standing policies −' + Math.round(income.standingCost));
+    let html = hoverStatRowHtml('Received this season', signed(Math.round(income.net), 0) + ' PP', income.net >= 0 ? 'good' : 'bad', 'In power points: ' + incomeParts.join(', '))
+        + hoverStatRowHtml('You hold', Math.floor(player().powerPoints) + ' PP', '', '');
+    for (const techId of newTechIds) html += hoverStatRowHtml('New technology', TECH_BY_ID[techId].name, 'good', techLeadsLine(techId));
+    for (const milestone of report.milestones) html += hoverStatRowHtml('Milestone · ' + milestone.label, milestone.rewardText, 'accent', '');
+    if (playerHasFocusTree() && !guideHides('focus')) {
+        const completedFocusIds = report.completedFocusIds || (report.completedFocusId ? [report.completedFocusId] : []);
+        for (const completedFocusId of completedFocusIds) {
+            const found = findFocusOf(world, world.player.id, completedFocusId);
+            if (found) html += hoverStatRowHtml('Focus complete', found.focus.name, 'accent', '');
+        }
+    }
+    return pageSectionHtml('Power', html);
+}
+
+// What changed for the player: the first rows in view; the rest, the rivals' moves and what others did to the player behind a fold.
+function changesReportHtml(seasonEntries, report) {
+    const playerId = world.player.id;
+    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : REPORT_CHANGE_COUNT);
+    const firstCount = isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : REPORT_FIRST_CHANGE_COUNT;
+    let foldedHtml = changes.slice(firstCount).map(changeRowHtml).join('');
+    let foldedCount = Math.max(0, changes.length - firstCount);
+
+    const rivalIds = rivalsOf(world, playerId);
+    const rivalMoves = seasonEntries.filter(function (entry) { return entry.kind === 'action' && rivalIds.includes(entry.actorId); });
+    if (rivalMoves.length && !guideHides('race')) {
+        for (const rivalId of rivalIds) {
+            const moves = rivalMoves.filter(function (entry) { return entry.actorId === rivalId; });
+            if (!moves.length) continue;
+            const rivalReason = rivalReasonOf(world, rivalId);
+            foldedHtml += '<div class="fold-label label">' + escapeHtml(plainNameOf(rivalId) + ' moved') + '</div>' + (rivalReason ? '<div class="muted">' + escapeHtml(rivalReason) + '</div>' : '');
+            for (const entry of moves.slice(0, REPORT_MOVES_PER_RIVAL)) {
+                const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
+                foldedHtml += '<div class="rp-line term' + (isAimedAtPlayer ? ' tone-bad' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
+                    + (isAimedAtPlayer ? 'Against you: ' : '') + escapeHtml(withoutFlags(entry.text)) + '</div>';
+                foldedCount += 1;
+            }
+        }
+    }
+    const doneToPlayer = seasonEntries.filter(function (entry) {
+        return entry.kind === 'action' && entry.actorId !== playerId && !rivalIds.includes(entry.actorId) && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
+    });
+    if (doneToPlayer.length) {
+        foldedHtml += '<div class="fold-label label">Done to you by others</div>';
+        for (const entry of doneToPlayer.slice(-REPORT_DONE_BY_OTHERS_COUNT)) {
+            foldedHtml += '<div class="rp-line tone-bad term"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>' + escapeHtml(withoutFlags(entry.text)) + '</div>';
+            foldedCount += 1;
+        }
+    }
+    const firstHtml = changes.length ? changes.slice(0, firstCount).map(changeRowHtml).join('') : '<div class="muted">Nothing you would notice.</div>';
+    return pageSectionHtml('What changed for you', firstHtml + (foldedCount ? foldHtml(foldedCount + ' more', foldedHtml) : ''));
 }
 
 // seasonEntries: the log entries written while this season was advanced (taken by position in the log, so that nothing is
 // told in two reports). playerWarPairKeys: the wars the player was in at the start of the season or is in now.
 // shownMomentIds: the moments shown on pages of their own this season. finaleShiftText: one line when the finale the
 // world would end in today has changed this season, or ''.
-function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds, shownMomentIds, finaleShiftText) {
-    const playerId = world.player.id;
-    const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, playerId), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
+// The report: the season and the headline; the player's wars and the rest of the news (folded); then, side by side, what
+// changed for the player, and the cause and power.
+// skippedSeasonsPartHtml: the seasons NEXT YEAR passed over, and why it stopped, as HTML, or ''.
+function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds, shownMomentIds, finaleShiftText, skippedSeasonsPartHtml) {
+    const report = world.turnReport || { changes: [], milestones: [], income: incomeOf(world, world.player.id), objectiveProgressBefore: 0, objectiveProgressAfter: 0 };
     const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     const events = news.filter(function (entry) { return entry.kind === 'event' && EVENT_BY_ID[entry.eventId]; });
     const playerEvents = events.filter(touchesPlayer).sort(function (first, second) { return second.importance - first.importance; });
@@ -1932,87 +2037,21 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     const headline = seasonHeadlineOf(seasonEntries, playerWarPairKeys, shownMomentIds || []);
     const isMomentPage = Boolean(headline && (shownMomentIds || []).includes(momentIdOfEntry(headline)));
 
-    let html = '<div class="rp-season">' + escapeHtml(resolvedSeason.toUpperCase()) + ' — WHAT HAPPENED</div><div id="report-decisions"></div>';
-    html += !headline ? '<div class="rp-title">A quiet season</div><div class="rp-text">No event of note touched you. The machines kept learning.</div>'
+    let html = '<div class="label report-season">' + escapeHtml(resolvedSeason) + ' · what happened</div><div id="report-decisions"></div>' + (skippedSeasonsPartHtml || '');
+    html += !headline ? headlineBlockHtml('', 'A quiet season', 'Nothing of note touched you', 'The machines kept learning.')
         : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline, isMomentPage);
-    if (finaleShiftText) html += '<div class="rp-quote">' + escapeHtml(finaleShiftText) + '</div>';
-    html += causeReportHtml();
-    const warLinesHtml = playerWarLinesHtml();
-    if (warLinesHtml) html += '<div class="rp-section">Your wars</div><div class="rp-grid">' + warLinesHtml + '</div>';
-
-    html += '<div class="rp-section">What changed for you</div>';
-    // In the guided first game the report keeps to the changes that weigh most.
-    const changes = report.changes.slice().sort(function (first, second) { return second.weight - first.weight; }).slice(0, isGuideActive() ? GUIDED_REPORT_CHANGE_COUNT : REPORT_CHANGE_COUNT);
-    html += changes.length ? '<div class="rp-grid">' + changes.map(function (change) {
-        return '<div class="rp-line tone-' + change.tone + '">' + escapeHtml(change.subject + ' — ' + change.name + ' ' + change.text + whyOfChange(change)) + '</div>';
-    }).join('') + '</div>' : reportLine('Nothing you would notice.');
-
-    html += '<div class="rp-section">Power</div><div class="rp-grid">';
-    html += reportLine('Base income +' + Math.round(report.income.gross) + ' PP');
-    if (report.income.tribute) html += reportLine((playerType() === 'corporation' ? 'Rent from captured governments +' : 'Tribute from client states +') + Math.round(report.income.tribute) + ' PP', 'tone-good');
-    if (report.income.bonus) html += reportLine('Focuses and doctrine +' + Math.round(report.income.bonus) + ' PP', 'tone-good');
-    if (report.income.standingCost) html += reportLine('Standing policies −' + Math.round(report.income.standingCost) + ' PP', 'tone-bad');
-    html += reportLine('Received ' + signed(Math.round(report.income.net), 0) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
-    for (const techId of newTechIds) {
-        html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
-        const leadsLine = techLeadsLine(techId);
-        if (leadsLine) html += '<div class="rp-sub">' + escapeHtml(leadsLine) + '</div>';
-    }
-    if (!player().research.techId && !guideHides('tech')) html += reportLine('⚠ No research project — open TECH.', 'crit');
-    html += '</div>';
-
-    for (const milestone of report.milestones) html += reportLine('★ MILESTONE — ' + milestone.label + ' (' + milestone.rewardText + ')', 'gold');
-    if (playerHasFocusTree() && !guideHides('focus')) {
-        const completedFocusIds = report.completedFocusIds || (report.completedFocusId ? [report.completedFocusId] : []);
-        for (const completedFocusId of completedFocusIds) {
-            const found = findFocusOf(world, playerId, completedFocusId);
-            if (!found) continue;
-            html += '<div class="focus-report"><div class="focus-report-icon">' + focusIconHtml(found.focus) + '</div><div>' + reportLine('★ FOCUS COMPLETE — ' + found.focus.name, 'gold')
-                + focusEffectLinesHtml(found.focus, 'rp-sub') + '</div></div>';
-        }
-        for (const trackId of idleFocusTrackIds()) {
-            html += reportLine('⚠ No focus under way in ' + FOCUS_TRACK_NAMES[trackId] + ' — open STRATEGY and choose your next one.', 'crit');
-        }
-    }
-
-    const doneToPlayer = seasonEntries.filter(function (entry) {
-        return entry.kind === 'action' && entry.actorId !== playerId && (entry.targetId === playerId || (player().home && entry.targetId === player().home && entry.importance >= 1));
-    });
-    const rivalIds = rivalsOf(world, playerId);
-    const rivalMoves = seasonEntries.filter(function (entry) { return entry.kind === 'action' && rivalIds.includes(entry.actorId); });
-    if (rivalMoves.length && !guideHides('race')) {
-        html += '<div class="rp-section rival">Your rivals moved</div>';
-        for (const rivalId of rivalIds) {
-            const moves = rivalMoves.filter(function (entry) { return entry.actorId === rivalId; });
-            if (!moves.length) continue;
-            const rivalReason = rivalReasonOf(world, rivalId);
-            html += '<div class="rp-rival">' + escapeHtml(displayName(world, rivalId) + (rivalReason ? ' — ' + rivalReason : '')) + '</div>';
-            for (const entry of moves.slice(0, REPORT_MOVES_PER_RIVAL)) {
-                const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
-                html += '<div class="rp-line term' + (isAimedAtPlayer ? ' crit' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
-                    + (isAimedAtPlayer ? '⚠ AGAINST YOU — ' : '') + escapeHtml(entry.text) + '</div>';
-                if (entry.changeLines && entry.changeLines.length) html += '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>';
-            }
-        }
-    }
-    const doneByOthers = doneToPlayer.filter(function (entry) { return !rivalIds.includes(entry.actorId); });
-    if (doneByOthers.length) {
-        html += '<div class="rp-section">Done to you by others</div>';
-        for (const entry of doneByOthers.slice(-REPORT_DONE_BY_OTHERS_COUNT)) {
-            html += '<div class="rp-line crit term"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>' + escapeHtml(entry.text) + '</div>';
-            if (entry.changeLines && entry.changeLines.length) html += '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>';
-        }
-    }
-
+    if (finaleShiftText) html += '<div class="report-note">' + escapeHtml(finaleShiftText) + '</div>';
+    html += playerWarRowsHtml();
     const otherNews = news.filter(function (entry) { return entry !== headline && (entry.importance >= 3 || (entry.importance >= 2 && (touchesPlayer(entry) || entry.kind !== 'event'))); });
     const alsoEvents = playerEvents.concat(worldEvents).filter(function (entry) { return entry !== headline && !otherNews.includes(entry); }).slice(0, 4);
-    if (otherNews.length || alsoEvents.length) {
-        html += '<div class="rp-section">The world</div>';
-        for (const entry of otherNews.concat(alsoEvents).slice(0, REPORT_WORLD_NEWS_COUNT)) html += reportLine(entry.text, entry.importance >= 3 ? 'crit' : '') + eventExplanationHtml(entry);
+    const moreNews = otherNews.concat(alsoEvents).slice(0, REPORT_WORLD_NEWS_COUNT);
+    if (moreNews.length) {
+        html += foldHtml(moreNews.length + (moreNews.length === 1 ? ' more piece of news' : ' more pieces of news'), moreNews.map(function (entry) {
+            const gameEvent = entry.kind === 'event' ? EVENT_BY_ID[entry.eventId] : null;
+            return reportLine(withoutFlags(entry.text), entry.importance >= 3 ? 'tone-bad' : '') + (gameEvent ? '<div class="muted">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>' : '');
+        }).join(''));
     }
-
-    const age = ageOf(world);
-    html += '<div class="rp-section">The world — Age ' + age.numeral + ', ' + escapeHtml(age.name.toLowerCase()) + ' · if it ended today: ' + escapeHtml(FINALES[finaleIdOf(world)].title) + '</div>';
+    html += '<div class="report-columns"><div>' + changesReportHtml(seasonEntries, report) + '</div><div>' + causeReportHtml() + powerReportHtml(report, newTechIds) + '</div></div>';
     return html;
 }
 
@@ -2143,32 +2182,47 @@ function finaleShiftTextOf(world, previousFinaleId, finaleId, seasonEntries) {
     return reason + ', the world would now end as ' + FINALES[finaleId].title + ' (it stood at ' + FINALES[previousFinaleId].title + ').';
 }
 
-// The cause on a moment page: its status, and its first measure now and at the start. causeId: the player's declared cause (kept through the watch).
+// ── A page over the game (a moment, the loss of control, the ending): the picture, the time and place in a label, the title
+//    at display size, one paragraph, a panel of what matters, and the one button that is the thing to do ──
+function pageHeadHtml(pictureSvg, titleText, titleClass, metaText) {
+    return (pictureSvg ? '<div class="art-wide page-picture">' + pictureSvg + '</div>' : '')
+        + '<div class="label page-meta">' + escapeHtml(metaText) + '</div>'
+        + '<h1 class="page-title' + (titleClass ? ' ' + titleClass : '') + '">' + escapeHtml(titleText) + '</h1>';
+}
+function pagePanelHtml(labelText, innerHtml) {
+    return '<div class="page-panel"><div class="section-label">' + escapeHtml(labelText) + '</div>' + innerHtml + '</div>';
+}
+function pageFootHtml(leftText, buttonsHtml) {
+    return '<div class="page-foot"><span class="muted">' + escapeHtml(leftText) + '</span><span class="page-buttons">' + buttonsHtml + '</span></div>';
+}
+function seasonAndAgeText() {
+    const age = ageOf(world);
+    return seasonLabel(world) + ' · Age ' + age.numeral + ' · ' + age.name;
+}
+
+// The cause on a moment page, as one row: its status, its first measure on hover. causeId: the player's declared cause (kept through the watch).
 function momentCauseHtml(causeId) {
-    if (!causeId) return hasPlayer() ? reportLine('Your cause: none declared. The game is open; declare one in STRATEGY.') : '';
+    if (!causeId) return hasPlayer() ? hoverStatRowHtml('Your cause', 'none declared', 'muted', 'The game is open; declare one in STRATEGY.') : '';
     const standing = causeId === 'own_side' && !hasPlayer() ? null : causeStandingOf(world, causeId);
     if (!standing) return '';
     if (causeId === 'own_side') {
-        return standing.objective ? reportLine('Your cause — ' + standing.cause.name + ': ' + standing.objective.title + ' ' + percent(standing.objective.progress), 'gold') : '';
+        return standing.objective ? hoverStatRowHtml('Your cause · ' + standing.objective.title, percent(standing.objective.progress), 'accent', standing.cause.name) : '';
     }
     const measure = standing.measures[0];
-    return reportLine('Your cause — ' + standing.cause.name + ' (' + CAUSE_STATUS_TEXTS[standing.status] + '): ' + measure.label + ' ' + measure.nowText + ' (' + startPhraseOf(measure.startLabel, measure.startText) + ')', 'gold');
+    return hoverStatRowHtml('Your cause · ' + standing.cause.name, CAUSE_STATUS_TEXTS[standing.status], standing.status === 'holds' ? 'good' : standing.status === 'fails' ? 'bad' : '',
+        measure.label + ' ' + measure.nowText + ' (' + startPhraseOf(measure.startLabel, measure.startText) + ')');
 }
 
 // pagePositionText: where this page stands among the moments of the season ("1 of 3"), or ''.
 function momentPageHtml(momentId, causeId, isTimed, pagePositionText) {
     const moment = MOMENTS[momentId];
-    const age = ageOf(world);
     const finale = FINALES[finaleIdOf(world)];
-    return '<div class="art-wide art-ending">' + momentArtSvg(momentId) + '</div>'
-        + '<div class="end-verdict moment-' + momentId + '">' + escapeHtml(moment.title) + '</div>'
-        + '<div class="end-world">' + escapeHtml(seasonLabel(world).toUpperCase()) + ' · AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
-        + '<div class="rp-text">' + escapeHtml(moment.card) + '</div>'
-        + '<div class="moment-rules"><div class="rp-section">What changes now</div>' + escapeHtml(moment.rules) + '</div>'
-        + reportLine('If it ended today: ' + finale.title + '. ' + finale.text)
-        + momentCauseHtml(causeId)
-        + (isTimed ? '' : '<div class="brief-foot"><span class="end-world">' + (pagePositionText ? 'MOMENT ' + pagePositionText.toUpperCase() + ' OF THIS SEASON' : '') + '</span>'
-            + '<button class="btn btn-green" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'NEXT: ' + escapeHtml(pageTitleOf(momentPageQueue[0])) + ' →' : 'CONTINUE →') + '</button></div>');
+    return pageHeadHtml(momentArtSvg(momentId), moment.title, 'moment-' + momentId, seasonAndAgeText())
+        + '<p class="page-text">' + escapeHtml(plainTextOf(moment.card)) + '</p>'
+        + pagePanelHtml('What changes now', '<div>' + escapeHtml(moment.rules) + '</div>')
+        + '<div class="page-rows">' + hoverStatRowHtml('If it ended today', sentenceCaseOf(finale.title), '', finale.text) + momentCauseHtml(causeId) + '</div>'
+        + (isTimed ? '' : pageFootHtml(pagePositionText ? 'Moment ' + pagePositionText + ' of this season' : '',
+            '<button class="button button-primary" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'Next: ' + escapeHtml(pageTitleOf(momentPageQueue[0])) + ' →' : 'Continue →') + '</button>'));
 }
 function pageTitleOf(pageId) { return pageId === CONTROL_WARNING_PAGE_ID ? CONTROL_WARNING_TITLE : MOMENTS[pageId].title; }
 
@@ -2227,43 +2281,41 @@ function controlWarningPageHtml() {
     const homeName = nameInSentenceOf(home);
     const isOwnState = playerType() === 'state';
     const age = ageOf(world);
-    let html = '<div class="art-wide art-ending">' + momentArtSvg('threshold') + '</div>'
-        + '<div class="end-verdict moment-threshold">' + CONTROL_WARNING_TITLE + '</div>'
-        + '<div class="end-world">' + escapeHtml(seasonLabel(world).toUpperCase()) + ' · AGE ' + age.numeral + ' · ' + escapeHtml(home.name.toUpperCase()) + (isOwnState ? '' : ', YOUR HOME') + '</div>';
+    let html = pageHeadHtml(momentArtSvg('threshold'), CONTROL_WARNING_TITLE, 'moment-threshold', seasonLabel(world) + ' · Age ' + age.numeral + ' · ' + home.name + (isOwnState ? '' : ', your home'));
     if (!home.machineWarning) {
         // Pressed on this page, and the systems answer again.
-        return html + '<div class="rp-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, and the systems take their orders again. ' + escapeHtml(homeName.charAt(0).toUpperCase() + homeName.slice(1)) + ' is governed by people, this season.</div>'
-            + '<div class="brief-foot"><span class="end-world">CONTROL RESTORED</span><button class="btn btn-green" onclick="continueFromMoment()">CONTINUE →</button></div>';
+        return html + '<p class="page-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, and the systems take their orders again. '
+            + escapeHtml(homeName.charAt(0).toUpperCase() + homeName.slice(1)) + ' is governed by people, this season.</p>'
+            + pageFootHtml('Control restored', '<button class="button button-primary" onclick="continueFromMoment()">Continue →</button>');
     }
     const seasonsLeft = warningSeasonsLeftOf(home);
-    html += '<div class="rp-text">In ' + escapeHtml(homeName) + ' the ministries\' systems have begun to countermand their operators. Orders go out that no minister gave. The grid and the garrisons still run, and nobody can say for whom. '
-        + (isOwnState ? 'Whether your government still governs is settled' : 'Whether its government still governs is settled') + ' at the end of ' + (seasonsLeft === 1 ? 'this season.' : 'the ' + seasonsText(seasonsLeft) + ' to come, this one included.') + '</div>';
+    html += '<p class="page-text">In ' + escapeHtml(homeName) + ' the ministries\' systems have begun to countermand their operators. Orders go out that no minister gave, and nobody can say for whom the grid and the garrisons now run.</p>';
     const option = restoreControlOption();
-    let leverHtml;
+    let leverHtml = hoverStatRowHtml('Settled at the end of', seasonsLeft === 1 ? 'this season' : 'the ' + seasonsText(seasonsLeft) + ' to come', 'bad', 'This season included');
+    if (restoreAttemptTurn === world.turn) leverHtml += reportLine('The shutdown was countermanded. You may try again.', 'tone-bad');
     if (isOwnState && option) {
         const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
         let effectLines = [];
         // The changes fall on the player's own country, so its name is left off each line.
-        const ownPrefix = displayName(world, world.player.id) + ': ';
+        const ownPrefix = plainNameOf(world.player.id) + ': ';
         try {
-            effectLines = expectedChangesOf(world, world.player.id, option.action, option.targetId).map(describeExpectedChange).filter(Boolean)
+            effectLines = expectedChangesOf(world, world.player.id, option.action, option.targetId).map(describeExpectedChange).filter(Boolean).map(withoutFlags)
                 .map(function (line) { return line.indexOf(ownPrefix) === 0 ? line.slice(ownPrefix.length) : line; });
         } catch (error) { effectLines = []; }
-        leverHtml = '<b>Restore Human Control</b>: ' + option.cost + ' PP (you hold ' + Math.floor(player().powerPoints) + '), success ' + percent(chance) + '. '
-            + escapeHtml(option.action.description) + (effectLines.length ? ' It costs ' + escapeHtml(effectLines.join(', ')) + '.' : '')
-            + ' If it fails, the warning stands and you may try again.';
+        leverHtml += hoverStatRowHtml('Restore Human Control costs', option.cost + ' PP', '', 'You hold ' + Math.floor(player().powerPoints) + ' PP')
+            + hoverStatRowHtml('Chance of success', percent(chance), '', 'If it fails, the warning stands and you may try again.')
+            + (effectLines.length ? hoverStatRowHtml('It also costs', effectLines.join(', '), 'bad', option.action.description) : '');
     } else if (isOwnState) {
-        leverHtml = 'Restore Human Control cannot be ordered now.';
+        leverHtml += '<div class="secondary">Restore Human Control cannot be ordered now.</div>';
     } else {
-        leverHtml = 'Only the government of ' + escapeHtml(homeName) + ' can order the shutdown (Restore Human Control). If the state falls, you will be asked what to do: serve the machine, leave, or ' + (playerType() === 'corporation' ? 'switch it off.' : 'organise inside.');
+        leverHtml += '<div class="secondary">Only the government of ' + escapeHtml(homeName) + ' can order the shutdown. If the state falls, you will be asked what to do: serve the machine, leave, or '
+            + (playerType() === 'corporation' ? 'switch it off.' : 'organise inside.') + '</div>';
     }
-    if (restoreAttemptTurn === world.turn) leverHtml = '<b>The shutdown was countermanded.</b> ' + leverHtml;
-    html += '<div class="moment-rules"><div class="rp-section">The lever</div>' + leverHtml + '</div>'
-        + '<div class="moment-rules"><div class="rp-section">What else lowers the risk</div>' + takeoverRiskLeversHtml(home, isOwnState) + '</div>';
+    html += pagePanelHtml('The lever', leverHtml) + foldHtml('What else lowers the risk', takeoverRiskLeversHtml(home, isOwnState));
     const canRestore = Boolean(option) && option.cost <= player().powerPoints;
-    html += '<div class="brief-foot"><span class="end-world">' + seasonsText(seasonsLeft).toUpperCase() + ' LEFT</span><span>'
-        + (option ? '<button class="btn btn-green"' + (canRestore ? '' : ' disabled') + ' onclick="restoreControlFromWarning()">RESTORE HUMAN CONTROL · ' + option.cost + ' PP · ' + percent(actionSuccessChance(world, world.player.id, option.action, option.targetId)) + '</button> ' : '')
-        + '<button class="btn' + (option ? '' : ' btn-green') + '" onclick="continueFromMoment()">' + (option ? 'NOT NOW →' : 'CONTINUE →') + '</button></span></div>';
+    html += pageFootHtml(seasonsText(seasonsLeft) + ' left', option
+        ? '<button class="button button-quiet" onclick="continueFromMoment()">Not now</button><button class="button button-primary"' + (canRestore ? '' : ' disabled title="Not enough power points"') + ' onclick="restoreControlFromWarning()">Restore Human Control · ' + option.cost + ' PP</button>'
+        : '<button class="button button-primary" onclick="continueFromMoment()">Continue →</button>');
     return html;
 }
 window.restoreControlFromWarning = function () {
@@ -2375,7 +2427,7 @@ function presentSeason(season, skippedSeasonLines, stopReason, isNextYear) {
     if (!isTechnologyBoxShown) { tcDraw(); tcUpdateCard(); }
     // When NEXT YEAR stopped for a decision, the decision comes first and the season report follows its answer.
     isReportAfterDecisions = isNextYear && stopReason === STOP_REASON_DECISION;
-    lastReportHtml = skippedSeasonsHtml(skippedSeasonLines, stopReason || '') + buildReportHtml(season.seasonEntries, season.playerWarPairKeys, season.resolvedSeason, season.newTechIds, season.dueMomentIds, season.finaleShiftText);
+    lastReportHtml = buildReportHtml(season.seasonEntries, season.playerWarPairKeys, season.resolvedSeason, season.newTechIds, season.dueMomentIds, season.finaleShiftText, skippedSeasonsHtml(skippedSeasonLines, stopReason || ''));
     refreshAll();
     guideEvent('endTurn');
     autosave();
@@ -2405,8 +2457,8 @@ function presentSeason(season, skippedSeasonLines, stopReason, isNextYear) {
     }
     if (season.newTechIds.length && isSpeechBoxOpen()) {
         afterSpeechBox = showPagesThenReport;
-        const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
-        if (dismissButton) dismissButton.textContent = 'SEASON REPORT →';
+        const dismissButton = document.getElementById('btn-speech-close');
+        if (dismissButton) { dismissButton.textContent = 'Season report →'; dismissButton.className = 'button button-primary'; }
     } else {
         showPagesThenReport();
     }
@@ -2472,8 +2524,8 @@ function skippedSeasonLineOf(season) {
 }
 function skippedSeasonsHtml(skippedSeasonLines, stopReason) {
     if (!skippedSeasonLines.length && !stopReason) return '';
-    return '<div class="rp-section">The seasons before</div>' + skippedSeasonLines.map(function (line) { return reportLine(line); }).join('')
-        + (stopReason ? reportLine('NEXT YEAR stopped here for ' + stopReason + '.', 'gold') : '');
+    return (stopReason ? '<div class="report-note">Next year stopped here for ' + escapeHtml(stopReason) + '.</div>' : '')
+        + (skippedSeasonLines.length ? foldHtml('The seasons before (' + skippedSeasonLines.length + ')', skippedSeasonLines.map(function (line) { return reportLine(line); }).join('')) : '');
 }
 window.endYear = function () {
     if (!hasPlayer() || isGuideActive()) return;
@@ -2501,11 +2553,21 @@ window.endYear = function () {
     presentSeason(season, skippedSeasonLines, stopReason, true);
 };
 
+// The foot of the report: where the world stands now, and its one button. When a decision waits, the button opens it.
+function renderReportButton() {
+    const button = document.getElementById('btn-report-continue');
+    button.textContent = pendingDecisions().length ? 'Answer the decision →' : 'Continue';
+}
+window.continueFromReport = function () {
+    const hasDecision = pendingDecisions().length > 0;
+    window.closeReport();
+    if (hasDecision) window.openDecisions();
+};
 window.reopenReport = function () {
     if (!lastReportHtml) return;
     document.getElementById('report-body').innerHTML = lastReportHtml;
     document.getElementById('report-body').scrollTop = 0;
-    document.getElementById('report-foot').textContent = world ? 'NOW: ' + seasonLabel(world).toUpperCase() : '';
+    document.getElementById('report-foot').textContent = world ? 'Now ' + seasonLabel(world) + (world.status === 'running' ? ' · if it ended today: ' + sentenceCaseOf(FINALES[finaleIdOf(world)].title) : '') : '';
     document.getElementById('report').classList.remove('off');
     // After the report is on screen: the decision box waits until the report is closed.
     renderDecisions();
@@ -2618,25 +2680,25 @@ function forkYearOf(worldFork) {
 function endingFirstPageHtml(finale) {
     const shares = machineSharesOf(world);
     const machineStateCount = machineStatesOf(world).length;
-    function countText(count, singular, plural) { return (count === 0 ? 'no' : count) + ' ' + (count === 1 ? singular : plural); }
-    return '<div class="art-wide art-ending">' + finaleArtSvg(world.finale.id) + '</div>'
-        + '<div class="end-verdict finale-' + world.finale.id + '">' + escapeHtml(finale.title) + '</div><div class="end-world">' + world.finale.year + ' · ' + ENDING_PAGE_TITLES[0] + '</div>'
+    return pageHeadHtml(finaleArtSvg(world.finale.id), finale.title, 'finale-' + world.finale.id, world.finale.year + ' · ' + ENDING_PAGE_TITLES[0])
         + finaleClosingHtml(finale)
-        + '<div class="rp-quote">' + (machineStateCount ? countText(machineStateCount, 'state is', 'states are') + ' governed by machines, holding ' + percent(shares.total) + ' of the world economy. ' : 'No state is governed by machines. ')
-        + countText(world.stats.regimeChanges.length, 'regime', 'regimes') + ' fell along the way; ' + countText(world.stats.worldWars || 0, 'world war', 'world wars') + ' and ' + countText(world.stats.nuclearStrikes || 0, 'nuclear strike', 'nuclear strikes') + '.</div>';
+        + pageSectionHtml('The count', '<div class="page-rows two-columns">'
+            + hoverStatRowHtml('States governed by machines', machineStateCount, machineStateCount ? 'machine' : '', machineStateCount ? 'They hold ' + percent(shares.total) + ' of the world economy' : '')
+            + hoverStatRowHtml('Regimes that fell', world.stats.regimeChanges.length, '', '')
+            + hoverStatRowHtml('World wars', world.stats.worldWars || 0, (world.stats.worldWars || 0) ? 'bad' : '', '')
+            + hoverStatRowHtml('Nuclear strikes', world.stats.nuclearStrikes || 0, (world.stats.nuclearStrikes || 0) ? 'bad' : '', '') + '</div>');
 }
 
 function endingSecondPageHtml(finale) {
-    let html = '<div class="end-verdict finale-' + world.finale.id + '">' + ENDING_PAGE_TITLES[1] + '</div><div class="end-world">' + world.finale.year + ' · ' + escapeHtml(finale.title) + '</div>'
-        + '<div class="rp-section">The seven forks</div>'
-        + forksOf(world).map(function (worldFork) {
+    let html = pageHeadHtml('', ENDING_PAGE_TITLES[1], 'finale-' + world.finale.id, world.finale.year + ' · ' + finale.title)
+        + pageSectionHtml('The seven forks', forksOf(world).map(function (worldFork) {
             const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
             const year = forkYearOf(worldFork);
-            return '<div class="rp-text">' + (year ? '<b>' + year + '</b> — ' : '') + escapeHtml(branch ? branch.sentence || branch.label : worldFork.question) + '</div>';
-        }).join('');
+            return '<div class="fork-row"><span class="strong">' + (year || '') + '</span><span>' + escapeHtml(branch ? branch.sentence || branch.label : worldFork.question) + '</span></div>';
+        }).join(''));
     if (hasPlayer()) {
         const fate = fateOfRole();
-        html += '<div class="rp-section">' + escapeHtml(displayName(world, world.player.id)) + ' — ' + escapeHtml(fate.title) + '</div><div class="rp-text">' + escapeHtml(fate.text) + '</div>';
+        html += pageSectionHtml(plainNameOf(world.player.id) + ' · ' + fate.title, '<p class="page-text">' + escapeHtml(plainTextOf(fate.text)) + '</p>');
     }
     return html;
 }
@@ -2658,50 +2720,51 @@ function playerActsByActionOf(actionLabels) {
 }
 function actGroupText(group) {
     const timesText = group.count === 1 ? 'once' : group.count === 2 ? 'twice' : group.count + ' times';
-    return group.label + ' — ' + timesText + ', ' + (group.firstYear === group.lastYear ? group.firstYear : group.firstYear + '–' + group.lastYear);
+    return timesText + ', ' + (group.firstYear === group.lastYear ? group.firstYear : group.firstYear + '–' + group.lastYear);
 }
 
 function endingThirdPageHtml(finale) {
     const actionLabels = {};
     for (const action of ACTIONS[playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa']) actionLabels[action.id] = action.label;
     const part = playerPartOf(world, world.player.id, actionLabels);
-    let html = '<div class="end-verdict finale-' + world.finale.id + '">' + ENDING_PAGE_TITLES[2] + '</div><div class="end-world">' + escapeHtml(displayName(world, world.player.id).toUpperCase()) + ' · ' + escapeHtml(finale.title) + '</div>';
+    let html = pageHeadHtml('', ENDING_PAGE_TITLES[2], 'finale-' + world.finale.id, plainNameOf(world.player.id) + ' · ' + finale.title);
     const chosenCause = causeOfPlayer(world);
     if (!chosenCause) {
-        html += '<div class="rp-section">Your cause</div><div class="rp-text">You declared none. You played as you saw fit.</div>';
+        html += pageSectionHtml('Your cause', '<div class="secondary">You declared none. You played as you saw fit.</div>');
     } else {
         const standing = causeStandingOf(world, chosenCause.id);
-        html += '<div class="rp-section">Your cause — ' + escapeHtml(chosenCause.name) + ': ' + (standing.holds ? 'it holds' : 'it did not hold') + '</div>';
+        let causeHtml = hoverStatRowHtml(chosenCause.name, standing.holds ? 'it holds' : 'it did not hold', standing.holds ? 'good' : 'bad', chosenCause.text || '');
         if (chosenCause.id === 'own_side') {
-            html += standing.objective ? reportLine(standing.objective.title + ': ' + percent(standing.objective.progress) + ' of the way', standing.holds ? 'gold' : '') : '';
+            if (standing.objective) causeHtml += hoverStatRowHtml(standing.objective.title, percent(standing.objective.progress) + ' of the way', standing.holds ? 'accent' : '', '');
         } else {
-            html += '<div class="rp-text">' + escapeHtml(chosenCause.text) + '</div>'
-                + standing.measures.map(function (measure) {
-                    return reportLine(measure.label + ' — ' + startPhraseOf(measure.startLabel, measure.startText) + ' → at the end: ' + measure.nowText, measure.tone === 'good' ? 'tone-good' : measure.tone === 'bad' ? 'tone-bad' : '');
-                }).join('');
+            causeHtml += standing.measures.map(function (measure) {
+                return hoverStatRowHtml(measure.label, startPhraseOf(measure.startLabel, measure.startText) + ' → ' + measure.nowText, measure.tone === 'good' ? 'good' : measure.tone === 'bad' ? 'bad' : '', '');
+            }).join('');
         }
+        html += pageSectionHtml('Your cause', causeHtml);
     }
     if (part.pushes.length) {
-        html += '<div class="rp-section">Where you pushed the world, and where it went</div>' + part.pushes.map(function (push) {
-            return reportLine(push.question + ' You pushed toward ' + push.pushedToward.toLowerCase() + ' (' + push.actCount + (push.actCount === 1 ? ' act' : ' acts') + '); the world went: ' + push.worldWent.toLowerCase() + '.', push.isSameWay ? 'gold' : '');
-        }).join('');
+        html += pageSectionHtml('Where you pushed the world, and where it went', part.pushes.map(function (push) {
+            return hoverStatRowHtml(push.question, push.pushedToward + (push.isSameWay ? ' · it went your way' : ' · it went: ' + push.worldWent.toLowerCase()), push.isSameWay ? 'good' : '',
+                push.actCount + (push.actCount === 1 ? ' act' : ' acts'));
+        }).join(''));
     }
     const actGroups = playerActsByActionOf(actionLabels);
-    html += '<div class="rp-section">What you did</div>';
-    html += actGroups.length ? '<div class="rp-grid">' + actGroups.slice(0, ENDING_ACT_LINE_COUNT).map(function (group) { return reportLine(actGroupText(group)); }).join('') + '</div>'
-        + (actGroups.length > ENDING_ACT_LINE_COUNT ? reportLine('and ' + (actGroups.length - ENDING_ACT_LINE_COUNT) + ' other kinds of act') : '')
-        : reportLine('You did nothing the world recorded.');
+    html += pageSectionHtml('What you did', actGroups.length
+        ? '<div class="page-rows two-columns">' + actGroups.slice(0, ENDING_ACT_LINE_COUNT).map(function (group) { return hoverStatRowHtml(group.label, actGroupText(group), '', ''); }).join('') + '</div>'
+            + (actGroups.length > ENDING_ACT_LINE_COUNT ? '<div class="muted">And ' + (actGroups.length - ENDING_ACT_LINE_COUNT) + ' other kinds of act.</div>' : '')
+        : '<div class="secondary">You did nothing the world recorded.</div>');
     return html;
 }
 
 // What became of work, of power and of people: three short paragraphs, each led by its word.
 function finaleClosingHtml(finale) {
-    return (finale.closing || []).map(function (paragraph) {
+    return '<div class="page-closing">' + (finale.closing || []).map(function (paragraph) {
         const separatorIndex = paragraph.indexOf(':');
         return separatorIndex > 0 && separatorIndex < 12
-            ? '<div class="rp-text"><b>' + escapeHtml(paragraph.slice(0, separatorIndex)) + '</b>' + escapeHtml(paragraph.slice(separatorIndex)) + '</div>'
-            : '<div class="rp-text">' + escapeHtml(paragraph) + '</div>';
-    }).join('');
+            ? '<p class="page-text"><b>' + escapeHtml(paragraph.slice(0, separatorIndex)) + '</b>' + escapeHtml(paragraph.slice(separatorIndex)) + '</p>'
+            : '<p class="page-text">' + escapeHtml(paragraph) + '</p>';
+    }).join('') + '</div>';
 }
 
 // The finale's cue is heard once, the first time its ending is shown; coming back to the ending is quiet.
@@ -2714,29 +2777,30 @@ window.showEndingPage = function (pageIndex) {
 function renderEnding() {
     const finale = world.finale ? FINALES[world.finale.id] : null;
     // A world watched from the title screen has no player: its ending is the finale alone.
-    const playAgainHtml = '<button class="btn" onclick="location.reload()">PLAY AGAIN</button>';
-    const chronicleHtml = hasPlayer() ? '<button class="btn" onclick="showScreen(null);showTab(\'chronicle\')">READ THE CHRONICLE</button>' : '';
+    const chronicleHtml = hasPlayer() ? '<button class="button button-quiet" onclick="showScreen(null);showTab(\'chronicle\')">Read the chronicle</button>' : '';
     let html;
     if (!finale) {
         // The player's role is gone, and the world is not over. The role's fall wears the picture of a fall, never a finale's.
         const fate = fateOfRole();
-        html = '<div class="art-wide art-ending">' + endingArtSvg('defeat') + '</div>'
-            + '<div class="end-verdict defeat">' + escapeHtml(fate.title) + '</div><div class="end-world">' + world.year + ' · THE WORLD GOES ON</div>'
-            + '<div class="rp-text">' + escapeHtml(fate.text) + '</div><div class="rp-quote">The world has not ended. You can watch where it goes without you.</div>'
-            + '<div class="brief-foot"><button class="btn btn-green" onclick="seeHowTheWorldEnds()">SEE HOW THE WORLD ENDS</button>' + playAgainHtml + chronicleHtml + '</div>';
+        html = pageHeadHtml(endingArtSvg('defeat'), fate.title, 'defeat', world.year + ' · The world goes on')
+            + '<p class="page-text">' + escapeHtml(plainTextOf(fate.text)) + '</p><div class="secondary">The world has not ended. You can watch where it goes without you.</div>'
+            + pageFootHtml('', chronicleHtml + '<button class="button button-quiet" onclick="location.reload()">Play again</button>'
+                + '<button class="button button-primary" onclick="seeHowTheWorldEnds()">See how the world ends →</button>');
     } else {
         const pageCount = hasPlayer() ? 3 : 2;
         const pageIndex = Math.min(endingPageIndex, pageCount - 1);
         const pageBuilders = [endingFirstPageHtml, endingSecondPageHtml, endingThirdPageHtml];
-        const backHtml = pageIndex > 0 ? '<button class="btn" onclick="showEndingPage(' + (pageIndex - 1) + ')">← BACK</button>' : '<span></span>';
-        const nextHtml = pageIndex < pageCount - 1 ? '<button class="btn btn-green" title="' + ENDING_PAGE_TITLES[pageIndex + 1] + '" onclick="showEndingPage(' + (pageIndex + 1) + ')">NEXT →</button>' : '<span></span>';
-        html = pageBuilders[pageIndex](finale)
-            + '<div class="brief-foot">' + backHtml + playAgainHtml + chronicleHtml + nextHtml + '</div>'
-            + '<div class="end-world">PAGE ' + (pageIndex + 1) + ' OF ' + pageCount + '</div>';
+        const isLastPage = pageIndex === pageCount - 1;
+        const backHtml = pageIndex > 0 ? '<button class="button button-quiet" onclick="showEndingPage(' + (pageIndex - 1) + ')">← Back</button>' : '';
+        // The one bright button: the next page, and on the last page, a new game.
+        const playAgainHtml = '<button class="button ' + (isLastPage ? 'button-primary' : 'button-quiet') + '" onclick="location.reload()">Play again</button>';
+        const nextHtml = isLastPage ? '' : '<button class="button button-primary" onclick="showEndingPage(' + (pageIndex + 1) + ')">' + escapeHtml(sentenceCaseOf(ENDING_PAGE_TITLES[pageIndex + 1])) + ' →</button>';
+        html = pageBuilders[pageIndex](finale) + pageFootHtml('Page ' + (pageIndex + 1) + ' of ' + pageCount, backHtml + chronicleHtml + playAgainHtml + nextHtml);
     }
     document.getElementById('ending-body').innerHTML = html;
     document.getElementById('screen-ending').scrollTop = 0;
 }
+
 function showEnding() {
     const finale = world.finale ? FINALES[world.finale.id] : null;
     endingPageIndex = 0;
@@ -2764,9 +2828,9 @@ const WATCH_SECONDS_PER_TURN_OF_THE_EARTH = 80;
 let isWatching = false;
 function watchCaptionHtml(latestLine) {
     const age = ageOf(world);
-    return '<div class="end-world">' + (watchedFormerPlayer ? 'THE WORLD GOES ON WITHOUT YOU · ' : '') + 'AGE ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
-        + '<div class="end-verdict">' + escapeHtml(seasonLabel(world).toUpperCase()) + '</div>'
-        + (latestLine ? '<div class="rp-text">' + escapeHtml(sentenceOf(latestLine)) + '</div>' : '');
+    return '<div class="label">' + (watchedFormerPlayer ? 'The world goes on without you · ' : '') + 'Age ' + age.numeral + ' · ' + escapeHtml(age.name) + '</div>'
+        + '<div class="page-title">' + escapeHtml(seasonLabel(world)) + '</div>'
+        + (latestLine ? '<div class="watch-news">' + escapeHtml(sentenceOf(withoutFlags(latestLine))) + '</div>' : '');
 }
 function drawWatchedGlobe() {
     syncMapView();
@@ -3474,10 +3538,6 @@ function powerSectionHtml() {
 }
 
 // actionsOf(categories, title): the action buttons of a section, on the player's own DOMESTIC board only.
-function countrySectionsHtml(country, ideologyForIdeals, actionsOf) {
-    const parts = countrySectionPartsOf(country, ideologyForIdeals, actionsOf);
-    return parts.society + parts.economy + parts.policies + parts.beliefs + parts.outlook;
-}
 function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
     function sectionActions(categories, title) { return actionsOf ? actionsOf(categories, title) : ''; }
     const ideal = IDEAL_POLICIES[ideologyForIdeals] || IDEAL_POLICIES[country.regime];
@@ -3538,11 +3598,15 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
     return parts;
 }
 
+// The wars and reparations of the world. A corporation or a movement sees only the wars it can act on, and no reparations:
+// those are paid between states.
 function warsSectionHtml() {
-    const reparations = world.reparations || [];
-    if (!world.wars.length && !reparations.length) return '';
+    const isState = playerType() === 'state';
+    const reparations = isState ? (world.reparations || []) : [];
+    const wars = isState ? world.wars : world.wars.filter(function (war) { return warOptionsOf(war, true).length > 0; });
+    if (!wars.length && !reparations.length) return '';
     let html = '<section class="board-section"><div class="dom-section-title" title="Select one of the two belligerents on the globe to act on a war: embargo it, lend to it, or enter the war beside it.">Wars and reparations</div><div class="dom-stats">';
-    for (const war of world.wars) {
+    for (const war of wars) {
         html += '<div class="dom-stat dom-wide dom-war" title="' + escapeHtml(warHoverText(war)) + '"><span class="dom-k">' + escapeHtml(plainNameOf(war.attacker)) + ' against ' + escapeHtml(plainNameOf(war.defender)) + (war.reason ? ', ' + escapeHtml(war.reason) : '') + '</span>'
             + '<span class="dom-v">morale ' + Math.round(war.attackerMorale) + ' / ' + Math.round(war.defenderMorale) + '</span></div>';
         for (const side of ['attacker', 'defender']) {
@@ -3550,14 +3614,13 @@ function warsSectionHtml() {
             html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(plainNameOf(war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
                 + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
         }
-        html += warOptionsOf(war, true).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+        html += warOptionsOf(war, true).map(function (option) { return actionButtonHtml(option); }).join('');
     }
     for (const reparation of reparations) {
         html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(plainNameOf(reparation.payerId) + ' pays ' + plainNameOf(reparation.receiverId)) + '</span>'
             + '<span class="dom-v">' + Math.round(reparation.annualPayment) + ' PP a year until ' + (world.year + Math.ceil((reparation.endTurn - world.turn) / 4)) + '</span></div>';
     }
     return html + '</div></section>';
-
 }
 
 function domesticColumnsHtml(columns, layoutClass) {
@@ -3875,7 +3938,7 @@ window.showLedgerDetail = function (detailType, detailId) {
 function ledgerEntryActionsHtml(entryId) {
     const options = actionOptionsFor([entryId]).filter(function (option) { return guideAllowsAction(option.action.id); });
     if (!options.length) return '<div class="stat-na">Nothing you can do to it right now.</div>';
-    return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+    return options.map(function (option) { return actionButtonHtml(option); }).join('');
 }
 // One entry of the ledger, opened: its head, its numbers in columns, and beside them what you can do to it.
 function ledgerDetailLayoutHtml(headHtml, mainHtml, actionsHtml) {
@@ -3903,7 +3966,7 @@ function renderLedgerDetail() {
             figureHtml('Economy', '$' + Math.round(country.gdp).toLocaleString() + 'B') + figureHtml('Growth', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'good' : 'bad')
                 + figureHtml('People', Math.round(country.population) + 'M') + figureHtml('Legitimacy', Math.round(country.legitimacy)) + figureHtml('Unrest', Math.round(country.unrest)));
         const actionsHtml = isOwnCountry ? '<button class="button" onclick="showTab(\'domestic\')">Your country: act in Domestic</button>'
-            : options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') || '<div class="stat-na">Nothing you can do here right now.</div>';
+            : options.map(function (option) { return actionButtonHtml(option); }).join('') || '<div class="stat-na">Nothing you can do here right now.</div>';
         element.innerHTML = ledgerDetailLayoutHtml(headHtml, '<div class="ldg-det-columns"><div>' + parts.society + parts.outlook + '</div><div>' + parts.economy + parts.policies + '</div><div>' + parts.beliefs + corporationsHtml + '</div></div>', actionsHtml);
     } else if (ledgerDetail.type === 'corp') {
         const corporation = world.corporations[ledgerDetail.id];
@@ -4192,7 +4255,7 @@ function showNextHeadline() {
     if (!headline) { element.className = 'off'; return; }
     element.innerHTML = '<div class="headline-band"><div class="headline-date">' + escapeHtml(headline.date.toUpperCase()) + (headline.tone === 'mine' ? ' · THIS CONCERNS YOU' : '') + '</div>'
         + '<div class="headline-title">' + escapeHtml(headline.title) + '</div>'
-        + '<div class="headline-text">' + escapeHtml(headline.text.charAt(0).toUpperCase() + headline.text.slice(1)) + '</div>'
+        + '<div class="headline-text">' + escapeHtml(sentenceOf(plainTextOf(headline.text))) + '</div>'
         + '<div class="headline-hint">' + (headlineQueue.length ? headlineQueue.length + ' more · ' : '') + 'click to continue</div></div>';
     element.className = 'kind-' + headline.kind + ' ' + headline.tone;
     void element.offsetWidth;   // restart the entry animation for the next headline
@@ -4269,7 +4332,7 @@ function cheatText(value) {
     if (value === undefined) return 'done';
     if (typeof value === 'string') return value;
     let text;
-    try { text = JSON.stringify(value, function (key, inner) { return typeof inner === 'number' ? Math.round(inner * 1000) / 1000 : inner; }); } catch (error) { text = String(value); }
+    try { text = JSON.stringify(value, function (propertyName, inner) { return typeof inner === 'number' ? Math.round(inner * 1000) / 1000 : inner; }); } catch (error) { text = String(value); }
     return text === undefined ? String(value) : text.length > 900 ? text.slice(0, 900) + ' …' : text;
 }
 function cheatHelpers() {

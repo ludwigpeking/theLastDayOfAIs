@@ -53,7 +53,7 @@ const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets:
 const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card'], clickTargets: ['.tc-nc-research'], keepsClear: ['#tc-status'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
     text: function () { return 'Each box is a technology. Boxes that <b>glow green</b> can be researched now. The ones you have are dim, with a ✓; the dark ones need an earlier technology first.<br><br>The card on the right already shows one that can be begun. <b>Click a glowing box</b> to read another, then press <b>START RESEARCH</b> on the card.'; },
-    waitText: 'Press START RESEARCH on the card, or choose another box first.', helpLabel: 'SHOW ME THE CHEAPEST', help: 'showAvailableTechnology' };
+    waitText: 'Press START RESEARCH on the card, or choose another box first.', helpLabel: 'Show me the cheapest', help: 'showAvailableTechnology' };
 const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], clickTargets: ['#tb-earth'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
     title: 'Research is running',
     text: function () { return 'The block at the top left now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told; the next one may be begun for you at once. You can change it on TECHNOLOGY whenever you like.'; },
@@ -75,9 +75,9 @@ const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#b
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
     waitText: 'Press END SEASON.' };
-const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], appearsWith: '#report', waitsFor: 'reportClosed', resumeAt: 'layers',
+const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#btn-report-continue'], appearsWith: '#report', waitsFor: 'reportClosed', resumeAt: 'layers',
     title: 'The season report',
-    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Often the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The latest news stays at the bottom left, under THIS SEASON.'; },
+    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Often the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked IF YOU DO NOT ANSWER is taken.<br><br>The latest news stays at the bottom left, under THIS SEASON.'; },
     waitText: 'Press CONTINUE in the report.' };
 const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], keepsClear: ['#map-legend', '#turn-block'], waitsFor: 'mapView',
     title: 'Read the world: the map tags',
@@ -89,7 +89,7 @@ const STEP_TABS = { id: 'tabs', reveals: ['tabs'], targets: ['#tb-strategy', '#t
 const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
     title: 'You know the basics',
     text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>' + actionCountTextOf(context.actorType) + ' <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
-    nextLabel: 'START PLAYING' };
+    nextLabel: 'Start playing' };
 
 // How many actions the player has now, counted as the screen shows them: at home in the panel on the left, and on other countries.
 function actionCountTextOf(actorType) {
@@ -447,7 +447,7 @@ function currentCard() {
     const guideState = guideStateNow();
     const world = worldNow();
     if (!guideState || world.status !== 'running') return null;
-    const endButtonHtml = '<button class="hud-btn" onclick="guideEnd()">DISMISS THE GUIDE</button>';
+    const endButtonHtml = '<button class="button button-quiet" onclick="guideEnd()">Dismiss the guide</button>';
     if (guideState.tourStepId) {
         const stepIndex = tourStepIndexOf(guideState.tourStepId);
         const tourSteps = tourStepsNow();
@@ -464,14 +464,14 @@ function currentCard() {
             keepsClear: step.keepsClear || [], labelSide: step.labelSide || 'above', ringsTogether: Boolean(step.ringsTogether),
             buildHtml: function () {
                 const context = { playerName: hooks.playerName(), actorType: playerActorType(), causeName: chosenCause ? chosenCause.name : null };
-                return '<div class="guide-step">GUIDE · STEP ' + (stepIndex + 1) + ' OF ' + tourSteps.length + '</div>'
-                    + '<div class="guide-title">' + step.title + '</div><div class="guide-text">' + step.text(context) + '</div>'
+                return '<div class="label guide-step">Guide · step ' + (stepIndex + 1) + ' of ' + tourSteps.length + '</div>'
+                    + '<div class="strong guide-title">' + step.title + '</div><div class="guide-text">' + step.text(context) + '</div>'
                     + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
                     + (isTooPoorToAct ? '<div class="guide-wait">▸ You cannot pay for any of these yet. Power points arrive when the season ends. Press NEXT.</div>' : '')
                     + (isPanelTooDear ? '<div class="guide-wait">▸ Too dear here: pick a smaller country. Or press NEXT and act later.</div>' : '')
                     + '<div class="guide-foot">' + endButtonHtml
-                    + (step.help ? '<button class="btn" onclick="guideHelp()">' + step.helpLabel + '</button>' : '')
-                    + (isWaiting ? '' : '<button class="btn btn-green" onclick="guideNext()">' + (step.nextLabel || 'NEXT') + ' →</button>') + '</div>';
+                    + (step.help ? '<button class="button" onclick="guideHelp()">' + step.helpLabel + '</button>' : '')
+                    + (isWaiting ? '' : '<button class="button button-primary" onclick="guideNext()">' + (step.nextLabel || 'Next') + ' →</button>') + '</div>';
             },
         };
     }
@@ -484,10 +484,10 @@ function currentCard() {
             buildHtml: function () {
                 const labels = lesson.opensEverything ? { usableLabels: [], laterLabels: [] } : lessonActionLabels(lesson);
                 const laterText = labels.laterLabels.length ? '<br><br>Later in this group, once it can be used: <b>' + labels.laterLabels.join('</b>, <b>') + '</b>.' : '';
-                return '<div class="guide-step">NEW THIS SEASON · ' + guideState.pendingLessonNumber + ' OF ' + lessons.length + '</div>'
-                    + '<div class="guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + laterText + '</div>'
+                return '<div class="label guide-step">New this season · ' + guideState.pendingLessonNumber + ' of ' + lessons.length + '</div>'
+                    + '<div class="strong guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + laterText + '</div>'
                     + (labels.usableLabels.length ? '<div class="guide-list">' + labels.usableLabels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
-                    + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="btn btn-green" onclick="guideNext()">GOT IT →</button></div>';
+                    + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="button button-primary" onclick="guideNext()">Got it →</button></div>';
             },
         };
     }

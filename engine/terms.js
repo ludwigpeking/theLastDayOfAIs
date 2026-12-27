@@ -15,7 +15,7 @@ export const TERMS = {
         meaning: 'How close the AI systems of the world are to slipping out of human control.',
         rises: 'Risky technologies in the hands of the ten most reckless actors; every war (a world war most of all); leaked model weights; states that accelerate AI. After the Threshold the same systems count for more every year, for five years.',
         falls: 'Safety research (the best safety work anywhere protects everyone in part); treaty bindings, each on the systems of the actor that signed it, and less after the Threshold; states that restrict AI. Before the Threshold the machines still answer to people, and the danger counts for half.',
-        matters: 'Before the Threshold no state can be taken over. After it, world AI risk is what mainly decides how soon the machines of a country take over its government: at 20 the chance is ordinary, at 60 it is three times that.',
+        matters: 'Before the Threshold no state can be taken over. After it, world AI risk is what mainly decides how soon the machines of a country take over its government: at 30 the chance is ordinary, at 60 twice that, at 90 three times.',
     },
     globalTension: {
         name: 'World tension',

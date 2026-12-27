@@ -20,8 +20,10 @@
         <div class="game-title">THE LAST DAY OF AIs</div>
         <div class="game-sub">2027 to 2055, as the machines arrive. Nine ways the world can end, and a cause of your own.</div>
         <div id="story-text"></div>
-        <button class="btn btn-green" onclick="enterFullScreen(); showScreen('role')">CHOOSE YOUR ROLE</button>
-        <button class="btn" onclick="enterFullScreen(); openSaves()">LOAD GAME</button>
+        <div class="intro-buttons">
+            <button class="button button-primary" onclick="enterFullScreen(); showScreen('role')">Choose your role →</button>
+            <button class="button button-quiet" onclick="enterFullScreen(); openSaves()">Load a game</button>
+        </div>
     </div>
     <!-- the address of the game and of its author, on the title screen only (never during play) -->
     <img id="author-qr" src="author-qr.svg" alt="QR code of rattenstadt.com, the site of the author" title="The author's site: www.rattenstadt.com">
@@ -39,30 +41,31 @@
 <!-- ROLE SELECT -->
 <div id="screen-role" class="screen off">
     <div class="box">
-        <h2>Who do you play?</h2>
+        <div class="title role-title">Who do you play?</div>
+        <div class="secondary role-lead">Choose a kind of player, then who.</div>
         <div class="role-grid">
             <div class="role-card" id="rc-major" onclick="pickRole('major')">
                 <div class="ico">🏛️</div>
-                <h3>Major Power Leader</h3>
-                <p>Lead the USA, China, India or the EU. You command an army, a camp of client states, sanctions, and the laboratories that build your machines. You decide how fast they are built and who may use them. What you work for is yours to declare: a free world, order, a halt at the threshold, or something else.</p>
+                <h3>Major power</h3>
+                <p>The USA, China, India or the EU: an army, a camp of client states, and the laboratories that build the machines.</p>
                 <div class="tags"><span class="tag">War</span><span class="tag">Diplomacy</span><span class="tag">AI Policy</span><span class="tag">Sanctions</span></div>
             </div>
             <div class="role-card" id="rc-minor" onclick="pickRole('minor')">
                 <div class="ico">🏴</div>
-                <h3>Minor State Leader</h3>
-                <p>Lead one of the smaller states. You cannot outspend a giant, but manoeuvre, secrecy and the right patron weigh more than your size. Choose whose camp you stand in, or play the giants against each other. The cause you work for is your own.</p>
+                <h3>Smaller state</h3>
+                <p>You cannot outspend a giant. Manoeuvre, secrecy and the right patron weigh more than your size.</p>
                 <div class="tags"><span class="tag">Survival</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
             </div>
             <div class="role-card" id="rc-tech" onclick="pickRole('tech')">
                 <div class="ico">💻</div>
-                <h3>Big Tech CEO</h3>
-                <p>Run one of the companies that build the machines. Sell your models into markets, lobby or buy the governments meant to regulate you, raise a private army, or bind your own models by treaty. How far you race, and what for, is yours to declare.</p>
+                <h3>Big Tech company</h3>
+                <p>Build the machines and sell them; lobby or buy the governments meant to regulate you, or bind your models by treaty.</p>
                 <div class="tags"><span class="tag">Markets</span><span class="tag">Lobbying</span><span class="tag">AI Race</span><span class="tag">Private Army</span></div>
             </div>
             <div class="role-card" id="rc-nsa" onclick="pickRole('nsa')">
                 <div class="ico">🕯️</div>
-                <h3>Non-State Actor</h3>
-                <p>Lead one of eight movements: a church, a network, an army without a state. Preach and organise, find sanctuary, wait for the crisis, back one side of a war, or convert the ruler of a great power. Your cause need not be your movement’s own.</p>
+                <h3>Movement</h3>
+                <p>A church, a network, an army without a state: preach, organise, wait for the crisis, convert a ruler.</p>
                 <div class="tags"><span class="tag">Ideology</span><span class="tag">Influence</span><span class="tag">Disruption</span></div>
             </div>
         </div>
@@ -70,8 +73,8 @@
         <div class="brief" id="brief">
             <div class="brief-body" id="brief-body"></div>
             <div class="brief-foot">
-                <button class="btn" onclick="closeBrief()">← BACK</button>
-                <button class="btn btn-green" id="btn-start" disabled onclick="startGame()">BEGIN SIMULATION</button>
+                <button class="button button-quiet" onclick="closeBrief()">← Back</button>
+                <button class="button button-primary" id="btn-start" disabled onclick="startGame()">Begin →</button>
             </div>
         </div>
     </div>
@@ -176,7 +179,7 @@
     <div id="action-preview" class="off"></div>
     <div id="toasts"></div>
     <!-- what the voice is reading -->
-    <div id="speech-box" class="off"></div>
+    <div id="speech-box" class="dialog off"></div>
     <div id="headline" class="off" onclick="dismissHeadline()"></div>
     <div id="cheat-console" class="off">
         <div id="cheat-log"></div>
@@ -185,10 +188,10 @@
     <div id="hover-label" class="off"></div>
 
     <!-- the decision box and the season report -->
-    <div id="decision-dialog" class="off"></div>
-    <div id="report" class="off">
-        <div class="rp-body" id="report-body"></div>
-        <div class="rp-foot"><span class="rp-season" id="report-foot"></span><button class="btn" onclick="closeReport()">CONTINUE</button></div>
+    <div id="decision-dialog" class="dialog off"></div>
+    <div id="report" class="dialog off">
+        <div class="dialog-body" id="report-body"></div>
+        <div class="dialog-foot"><span class="muted" id="report-foot"></span><button class="button button-primary" id="btn-report-continue" onclick="continueFromReport()">Continue</button></div>
     </div>
 
     <div id="board-strategy" class="board off"><div id="strategy-tabs"></div><div class="brd-body" id="focus-body"></div><div class="brd-body" id="strategy-body"></div></div>
