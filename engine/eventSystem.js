@@ -3,7 +3,9 @@
 // rolled each season as the equivalent seasonal chance, and applies declarative parameter effects when it fires.
 // A country, corporation or movement has at most one event a calendar year; the world at most two.
 // Cooldowns in the data are in years. An event fires at most twice a game in the whole world, and at most once
-// for each country, corporation or movement, so that no story is told until it is stale.
+// for each country, corporation or movement, so that no story is told until it is stale. A country or actor event that
+// raises AI adoption, AI policy or world AI risk keeps only the limit per target: such events are how the world comes
+// to run on its machines, and capping them would slow the coming of the machine states.
 // Machine rule: a country under machine rule draws only the events written for it (`machineDisposition` names the
 // dispositions it fits); every other country event skips it. Conditions may also read the number of machine states
 // in the world (`machineStates`, or `machineStates.guardian` / `.sovereign` / `.recluse`). Once the first machine state
@@ -354,10 +356,19 @@ function recordEvent(world, event, targetId, context) {
 }
 
 // The world target ('world') has no country to spare: only the limit per game applies to it.
-function isCoolingDown(world, eventId, targetId) {
+function raisesAiUseOrRisk(event) {
+    return event.effects.some(function (effect) {
+        const isAiUseOrRisk = effect.param === 'aiAdoption' || effect.param === 'aiPolicy' || effect.world === 'aiRisk';
+        return isAiUseOrRisk && ((effect.add || 0) > 0 || (effect.multiply || 1) > 1);
+    });
+}
+
+function isCoolingDown(world, event, targetId) {
+    const eventId = event.id;
     if (world.turningPoints && world.turningPoints[eventId] !== undefined) return true;   // a turning point happens once
     const tally = firingTallyOf(world);
-    if ((tally.countByEvent[eventId] || 0) >= MAXIMUM_FIRINGS_PER_GAME) return true;
+    const keepsOnlyLimitPerTarget = raisesAiUseOrRisk(event) && event.scope !== 'world';
+    if (!keepsOnlyLimitPerTarget && (tally.countByEvent[eventId] || 0) >= MAXIMUM_FIRINGS_PER_GAME) return true;
     const targets = tally.targetsByEvent[eventId];
     if (targetId !== 'world' && targets && (targets[targetId] || 0) >= MAXIMUM_FIRINGS_PER_TARGET) return true;
     const availableTurn = world.eventCooldowns[eventId + '|' + targetId];
@@ -379,7 +390,7 @@ export function rollEvents(world, events) {
         const presentTechs = presentTechsOf(world, countryId);
         const candidates = shuffleInPlace(world, countryEvents.slice());
         for (const event of candidates) {
-            if (isCoolingDown(world, event.id, countryId)) continue;
+            if (isCoolingDown(world, event, countryId)) continue;
             const probability = countryEventProbability(world, event, countryId, presentTechs);
             if (firesThisSeason(world, probability)) {
                 const context = { scope: 'country', countryId: countryId, eventName: event.name };
@@ -398,7 +409,7 @@ export function rollEvents(world, events) {
         if (eventCountThisYear(world, entry.actor.id) >= 1) continue;
         const candidates = shuffleInPlace(world, actorEvents.filter(function (event) { return event.actorTypes.includes(entry.actorType); }));
         for (const event of candidates) {
-            if (isCoolingDown(world, event.id, entry.actor.id)) continue;
+            if (isCoolingDown(world, event, entry.actor.id)) continue;
             const probability = actorEventProbability(world, event, entry.actor, entry.actorType);
             if (firesThisSeason(world, probability)) {
                 const context = { scope: 'actor', actor: entry.actor, actorType: entry.actorType, actorId: entry.actor.id, countryId: entry.actorType === 'corporation' ? entry.actor.home : null, eventName: event.name };
@@ -415,7 +426,7 @@ export function rollEvents(world, events) {
     let worldEventsFired = eventCountThisYear(world, 'world');
     for (const event of shuffleInPlace(world, worldEvents.slice())) {
         if (world.status !== 'running' || worldEventsFired >= MAXIMUM_WORLD_EVENTS_PER_YEAR) return;
-        if (isCoolingDown(world, event.id, 'world')) continue;
+        if (isCoolingDown(world, event, 'world')) continue;
         const probability = worldEventProbability(world, event, techsAnywhere);
         if (firesThisSeason(world, probability)) {
             const context = { scope: 'world', countryId: null, eventName: event.name };
@@ -433,7 +444,7 @@ export function terminalOutlook(world, events) {
     for (const actor of listActors(world)) for (const techId of actor.techs) techsAnywhere.add(techId);
     return events.filter(function (event) { return event.category === 'terminal'; }).map(function (event) {
         let probability = 0;
-        if (isCoolingDown(world, event.id, 'world')) probability = 0;
+        if (isCoolingDown(world, event, 'world')) probability = 0;
         else if (event.scope === 'world') probability = worldEventProbability(world, event, techsAnywhere);
         else if (event.scope === 'actor') {
             for (const corporation of Object.values(world.corporations)) probability = Math.max(probability, actorEventProbability(world, event, corporation, 'corporation'));
@@ -445,6 +456,6 @@ export function terminalOutlook(world, events) {
 export function eventOutlookForCountry(world, events, countryId) {
     const presentTechs = presentTechsOf(world, countryId);
     return events.filter(function (event) { return event.scope === 'country'; }).map(function (event) {
-        return { event: event, probability: isCoolingDown(world, event.id, countryId) ? 0 : countryEventProbability(world, event, countryId, presentTechs) };
+        return { event: event, probability: isCoolingDown(world, event, countryId) ? 0 : countryEventProbability(world, event, countryId, presentTechs) };
     }).filter(function (entry) { return entry.probability > 0; }).sort(function (first, second) { return second.probability - first.probability; });
 }

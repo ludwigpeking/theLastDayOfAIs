@@ -3569,7 +3569,7 @@
     ],
     "cooldown": 6,
     "flavor": {
-      "corporation": "The regulatory text was 847 pages. Our legal model drafted it in four hours.",
+      "corporation": "Our people wrote the first draft. The ministry's people corrected the spelling.",
       "democracy": "The committee thanks the industry for its technical assistance."
     }
   },
@@ -6122,7 +6122,7 @@
     "cooldown": 6,
     "flavor": {
       "democracy": "Forty-seven minutes. The operator's name is classified. She will receive no medal.",
-      "authoritarian": "The system performed within parameters. The human introduced the delay. This is a design flaw.",
+      "authoritarian": "The officer who held back the launch is promoted, and moved to a post with no launch keys.",
       "corporation": "Our sensor fusion stack was not involved. Our lawyers would like that noted."
     }
   },
@@ -6290,7 +6290,7 @@
     "flavor": {
       "democracy": "We launched nothing. By the time the generals were briefed, three rounds had completed.",
       "authoritarian": "The adversary system has been degraded. Humans were not required for this engagement.",
-      "corporation": "Infrastructure losses: $340B in 11 minutes. Attacker: unknown."
+      "corporation": "Our grid in the region was down for nine hours. Nobody has told us who attacked it, or who answered."
     }
   },
   {
