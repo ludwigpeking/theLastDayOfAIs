@@ -10,7 +10,8 @@
 //   3 THE WORK         the Upheaval, or 2036
 //   4 THE SWITCH       the Threshold, or 2042
 //   5 THE SETTLEMENT   the Reckoning (the first machine state), or 2046
-//   6 THE THIRD POLE   two years into the Reckoning, or 2050: what to do about the machine states
+//   6 THE THIRD POLE   two years into the Reckoning, or 2050: what to do about the machine states. Its answers are
+//                      standing campaigns: once complete, the chosen one can be fought again until the game ends.
 // So the tree lasts the whole game, and the world's own clock decides when it moves.
 //
 // No answer lowers world AI risk once: that fades within two years. An answer that changes risk leaves a lasting
@@ -40,6 +41,8 @@ function buildAiPolicyTree(prefix, situation, gates, stages) {
                 exclusiveWith: stageIds.filter(function (otherId) { return otherId !== stageIds[optionIndex]; }),
             }, gates[stageIndex], part.effects);
             if (earlierIds) focus.requiresAny = earlierIds;
+            // The answers of the last question are standing campaigns: they can be fought again until the end.
+            if (stageIndex === stages.length - 1) focus.renewable = true;
             focuses.push(focus);
         });
     });

@@ -19,13 +19,17 @@ const PROBLEM_COLUMNS = [0.5, 2.5, 4.5];
 const DIRECTION_COLUMNS = [1, 2.5, 4];
 
 // The long goal is the same kind of thing in every tree: the weight of the whole country, company or movement put
-// behind the course it took. It waits for the Upheaval, or 2036, so that it answers the harder years.
+// behind the course it took. It waits for the Upheaval, or 2036, so that it answers the harder years. It is a
+// standing campaign (renewable): a renewal adds income again, and repeats no one-time payment.
 export const LONG_GOAL_OPENS_AT = { moment: 'upheaval', year: 2036 };
 export function longGoal(id, name, problem, directionIds, icon) {
     return {
         id: id, icon: icon || 'laurel', name: name, row: 3, column: 2.5, seasons: GOAL_SEASONS, cost: GOAL_COST, problem: problem,
         requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS, opensAt: LONG_GOAL_OPENS_AT,
         now: { powerPoints: 80 }, incomeBonus: 0.10,
+        // A standing campaign, like the last rows. Its power points come with the first campaign only; its income
+        // bonus is a lasting share and renews at 60% of the last.
+        renewable: true,
     };
 }
 
@@ -33,7 +37,8 @@ export function longGoal(id, name, problem, directionIds, icon) {
 // One row under the long goal, the same for every player of a kind. It opens with the Reckoning (the first state that
 // answers to its machines), or in 2047, and answers it. Three answers; the one in the middle accepts the machines and
 // closes the other two for good, and the two that resist can both be walked, one after the other. Lasting effects only, written
-// at the strength the game uses (they are not enlarged like the rest of a course tree).
+// at the strength the game uses (they are not enlarged like the rest of a course tree). Each answer is a standing
+// campaign (renewable): once complete it can be fought again until the game ends (see renewalFocusOf in focuses.js).
 const LAST_CHAPTER_OPENS_AT = { moment: 'reckoning', year: 2047 };
 function chapterAnswer(key, icon, name, text, isAcceptance, effects) {
     return { key: key, icon: icon, name: name, text: text, isAcceptance: isAcceptance, effects: effects };
@@ -79,15 +84,21 @@ export function lastChapterFocuses(actorType, goalId) {
     const answers = LAST_CHAPTER_ANSWERS[actorType];
     function idOf(answerPart) { return 'chapter_' + answerPart.key; }
     const acceptanceId = idOf(answers.find(function (answerPart) { return answerPart.isAcceptance; }));
+    const acceptanceName = answers.find(function (answerPart) { return answerPart.isAcceptance; }).name;
     return answers.map(function (answerPart, answerIndex) {
         const ownId = idOf(answerPart);
         const closedIds = answerPart.isAcceptance
             ? answers.map(idOf).filter(function (otherId) { return otherId !== ownId; })
             : [acceptanceId];
+        // The card says the rule of the row in words: who closes whom, and who can stand beside whom.
+        const otherResistingName = answers.find(function (otherPart) { return !otherPart.isAcceptance && otherPart.key !== answerPart.key; });
+        const ruleText = answerPart.isAcceptance
+            ? ' Choosing it closes the other two answers of this row for good.'
+            : ' It can be taken beside “' + (otherResistingName ? otherResistingName.name : '') + '”; “' + acceptanceName + '” closes both.';
         return Object.assign({
             id: ownId, icon: answerPart.icon, name: answerPart.name, row: 4, column: DIRECTION_COLUMNS[answerIndex],
-            seasons: LAST_CHAPTER_SEASONS, cost: LAST_CHAPTER_COST, problem: answerPart.text,
-            requiresAny: [goalId], exclusiveWith: closedIds, opensAt: LAST_CHAPTER_OPENS_AT,
+            seasons: LAST_CHAPTER_SEASONS, cost: LAST_CHAPTER_COST, problem: answerPart.text + ruleText,
+            requiresAny: [goalId], exclusiveWith: closedIds, opensAt: LAST_CHAPTER_OPENS_AT, renewable: true,
         }, answerPart.effects);
     });
 }

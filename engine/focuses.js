@@ -173,6 +173,13 @@ export function focusEffectLines(focus) {
     }
     for (const actionId of focus.unlocks || []) add('New action: ' + ACTION_LABEL_BY_ID[actionId], true);
     if (focus.doctrine) add('Adopts the doctrine “' + DOCTRINE_BY_ID[focus.doctrine].name + '”: ' + DOCTRINE_BY_ID[focus.doctrine].description, null);
+    if (focus.renewable) {
+        const onceOnlyText = firstCampaignOnlyText(focus);
+        add((focus.campaign ? 'Can be fought again after this one' : 'A standing campaign: once complete, it can be fought again')
+            + ', for ' + RENEWAL_SEASONS + ' seasons, at ' + Math.round(100 * (RENEWAL_COST_GROWTH - 1)) + '% more each time, leaving '
+            + Math.round(100 * RENEWAL_EFFECT_SHARE) + '% of the last lasting effect'
+            + (onceOnlyText && !focus.campaign ? '; ' + onceOnlyText + ' come with the first campaign only' : ''), null);
+    }
     return lines;
 }
 
@@ -264,10 +271,95 @@ function conditionOf(world, actorId, focus) {
     return { met: true, text: '' };
 }
 
+// ── Standing campaigns ──
+// The answers of the last rows (renewable: true) are standing campaigns. Once complete, an answer can be fought
+// again, as often as the game lasts: each campaign takes RENEWAL_SEASONS, costs RENEWAL_COST_GROWTH times the last,
+// and leaves RENEWAL_EFFECT_SHARE of what the last one left. A closed answer cannot be renewed.
+// Saved per track: campaigns { focusId: campaigns completed } and currentCampaign (the number of the one under way,
+// when it is a renewal). The tree keeps one entry per answer; the renewal is computed (renewalFocusOf).
+export const RENEWAL_SEASONS = 8;
+export const RENEWAL_COST_GROWTH = 1.25;
+export const RENEWAL_EFFECT_SHARE = 0.6;
+const CAMPAIGN_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+function campaignOrdinalOf(campaignNumber) { return CAMPAIGN_ORDINALS[campaignNumber - 1] || campaignNumber + 'th'; }
+
+function scaledFactor(factor, effectShare) { return Math.round(1000 * (1 + (factor - 1) * effectShare)) / 1000; }
+function scaledAmount(amount, effectShare) { return Math.round(10000 * amount * effectShare) / 10000; }
+function scaledRecord(record, scale) {
+    if (!record) return undefined;
+    const result = {};
+    for (const key of Object.keys(record)) result[key] = scale(record[key]);
+    return result;
+}
+
+// How many campaigns of a renewable answer are complete (a game saved before campaigns counts its one completion).
+function campaignsDoneOf(trackState, focusId) {
+    if (!trackState.completed[focusId]) return 0;
+    return (trackState.campaigns && trackState.campaigns[focusId]) || 1;
+}
+
+// The focus as it is fought for the campaignNumber-th time (2 or more): same answer, shorter, dearer, weaker.
+// What a standing campaign pays only the first time: what it gives at once (now), and the effects named in
+// firstCampaignOnly (for the long goal, its income bonus). Returned as words for the card, or ''.
+const ONCE_ONLY_NAMES = { now: 'what it gives at once', incomeBonus: 'its income bonus' };
+function firstCampaignOnlyKeysOf(focus) {
+    return (focus.now ? ['now'] : []).concat(focus.firstCampaignOnly || []);
+}
+function firstCampaignOnlyText(focus) {
+    return firstCampaignOnlyKeysOf(focus).map(function (key) { return ONCE_ONLY_NAMES[key] || key; }).join(' and ');
+}
+
+export function renewalFocusOf(focus, campaignNumber) {
+    const onceOnlyKeys = (focus.firstCampaignOnly || []);
+    const onceOnlyText = firstCampaignOnlyText(focus);
+    const effectShare = Math.pow(RENEWAL_EFFECT_SHARE, campaignNumber - 1);
+    function factorScale(factor) { return scaledFactor(factor, effectShare); }
+    function amountScale(amount) { return scaledAmount(amount, effectShare); }
+    const renewal = Object.assign({}, focus, {
+        name: focus.name + ' — ' + campaignOrdinalOf(campaignNumber) + ' campaign',
+        seasons: RENEWAL_SEASONS,
+        cost: Math.round((focus.cost || 0) * Math.pow(RENEWAL_COST_GROWTH, campaignNumber - 1)),
+        problem: focus.problem + ' A standing campaign, fought again: ' + RENEWAL_SEASONS + ' seasons at '
+            + Math.round(100 * (RENEWAL_COST_GROWTH - 1)) + '% more than the last, and it adds '
+            + Math.round(100 * RENEWAL_EFFECT_SHARE) + '% of what the last campaign left, as listed below.'
+            + (onceOnlyText ? ' The one-time payment of the first campaign (' + onceOnlyText + ') is not repeated.' : ''),
+        campaign: campaignNumber,
+        now: undefined,
+        lastingFactors: scaledRecord(focus.lastingFactors, factorScale),
+        costFactors: scaledRecord(focus.costFactors, factorScale),
+        effectFactors: scaledRecord(focus.effectFactors, factorScale),
+        chanceBonuses: scaledRecord(focus.chanceBonuses, amountScale),
+        perSeason: scaledRecord(focus.perSeason, amountScale),
+        growthPerYear: focus.growthPerYear ? amountScale(focus.growthPerYear) : undefined,
+        militaryGrowthPerYear: focus.militaryGrowthPerYear ? amountScale(focus.militaryGrowthPerYear) : undefined,
+        incomeBonus: focus.incomeBonus && !onceOnlyKeys.includes('incomeBonus') ? amountScale(focus.incomeBonus) : undefined,
+        unlocks: undefined,
+        doctrine: undefined,
+    });
+    for (const key of Object.keys(renewal)) if (renewal[key] === undefined) delete renewal[key];
+    // A campaign whose every effect was one-time leaves nothing when fought again: the card says so plainly.
+    const isEmptyRenewal = focusEffectLines(renewal).every(function (line) { return line.tone === 'neutral'; });
+    if (isEmptyRenewal) {
+        renewal.problem = focus.problem + ' A standing campaign, fought again: ' + RENEWAL_SEASONS + ' seasons at '
+            + Math.round(100 * (RENEWAL_COST_GROWTH - 1)) + '% more than the last. The first campaign\'s one-time rewards ('
+            + onceOnlyText + ') are not paid again, and it leaves nothing lasting of its own.';
+    }
+    return renewal;
+}
+
+// The focus under way in a track, as it is being fought (the renewal when it is one).
+function focusUnderWayOf(tree, trackState) {
+    const focus = findFocus(tree, trackState.currentId);
+    return trackState.currentCampaign && focus.renewable ? renewalFocusOf(focus, trackState.currentCampaign) : focus;
+}
+
 // Every focus of the actor's tree with where it stands:
 //   status 'done' | 'current' | 'available' | 'locked' (something is still needed) | 'closed' (given up for good)
 //   reason    why it is locked or closed, as a phrase for the card
 //   waitsFor  only when all it lacks is the world: what it waits for in a few words, e.g. "the Threshold, or 2042"
+//   campaignsDone  for a standing campaign: how many times it has been completed. A completed standing campaign is
+//                  'available' again, and entry.focus is then the renewal (name, seasons, cost and effects of the next
+//                  campaign); under way, entry.focus is the campaign being fought.
 export function listFocuses(world, actorId, trackId) {
     const tree = focusTrackTreeOf(world, actorId, trackId || 'course');
     if (!tree) return [];
@@ -277,8 +369,19 @@ export function listFocuses(world, actorId, trackId) {
     function nameOf(focusId) { return findFocus(tree, focusId).name; }
     return tree.focuses.map(function (focus) {
         const entry = { focus: focus, status: 'available', reason: '', seasonsLeft: focus.seasons };
+        if (focus.renewable) entry.campaignsDone = campaignsDoneOf(state, focus.id);
+        if (state.currentId === focus.id) {
+            entry.focus = focusUnderWayOf(tree, state);
+            entry.status = 'current';
+            entry.seasonsLeft = Math.max(0, entry.focus.seasons - state.seasonsDone);
+            return entry;
+        }
+        if (state.completed[focus.id] && focus.renewable) {
+            entry.focus = renewalFocusOf(focus, entry.campaignsDone + 1);
+            entry.seasonsLeft = entry.focus.seasons;
+            return entry;
+        }
         if (state.completed[focus.id]) { entry.status = 'done'; entry.seasonsLeft = 0; return entry; }
-        if (state.currentId === focus.id) { entry.status = 'current'; entry.seasonsLeft = Math.max(0, focus.seasons - state.seasonsDone); return entry; }
         const closingFocusId = (focus.exclusiveWith || []).find(isTaken);
         if (closingFocusId) { entry.status = 'closed'; entry.reason = 'closed by “' + nameOf(closingFocusId) + '”'; return entry; }
         const missing = (focus.requires || []).filter(function (requiredId) { return !state.completed[requiredId]; });
@@ -299,7 +402,7 @@ export function currentFocusOf(world, actorId, trackId) {
     if (!tree) return null;
     const state = trackStateOf(getActor(world, actorId), trackId || 'course');
     if (!state.currentId) return null;
-    const focus = findFocus(tree, state.currentId);
+    const focus = focusUnderWayOf(tree, state);
     return { focus: focus, seasonsLeft: Math.max(0, focus.seasons - state.seasonsDone) };
 }
 
@@ -319,6 +422,7 @@ export function startFocus(world, actorId, focusId) {
     actor.powerPoints -= cost;
     trackState.currentId = focusId;
     trackState.seasonsDone = 0;
+    if (entry.focus.campaign) trackState.currentCampaign = entry.focus.campaign; else delete trackState.currentCampaign;
     addLogEntry(world, { kind: 'focus', actorId: actorId, importance: 1, text: actor.name + (found.trackId === 'aiPolicy' ? ' decides about AI: “' : ' sets its course: “') + entry.focus.name + '”' });
     return { ok: true, text: 'Focus: ' + entry.focus.name, cost: cost };
 }
@@ -330,6 +434,7 @@ export function abandonFocus(world, actorId, trackId) {
     if (!trackState.currentId) return false;
     trackState.currentId = null;
     trackState.seasonsDone = 0;
+    delete trackState.currentCampaign;
     return true;
 }
 
@@ -376,9 +481,15 @@ function foldLastingEffects(actor, focus) {
 function completeFocus(world, actorId, focus, trackId) {
     const actor = getActor(world, actorId);
     const trackState = trackStateOf(actor, trackId);
+    // A standing campaign counts its campaigns; completed holds the turn of the latest.
+    if (focus.renewable) {
+        if (!trackState.campaigns) trackState.campaigns = {};
+        trackState.campaigns[focus.id] = focus.campaign || 1;
+    }
     trackState.completed[focus.id] = world.turn;
     trackState.currentId = null;
     trackState.seasonsDone = 0;
+    delete trackState.currentCampaign;
     applyOneTimeChanges(world, actorId, focus);
     foldLastingEffects(actor, focus);
     if (focus.doctrine) {
@@ -410,7 +521,7 @@ export function advanceFocus(world, actorId) {
         const tree = focusTrackTreeOf(world, actorId, trackId);
         const trackState = trackStateOf(actor, trackId);
         if (!tree || !trackState.currentId) continue;
-        const focus = findFocus(tree, trackState.currentId);
+        const focus = focusUnderWayOf(tree, trackState);
         trackState.seasonsDone += 1;
         if (trackState.seasonsDone < focus.seasons) continue;
         completeFocus(world, actorId, focus, trackId);
@@ -428,7 +539,8 @@ export function chooseFocusAutomatically(world, actorId) {
     for (const trackId of FOCUS_TRACK_IDS) {
         if (trackStateOf(actor, trackId).currentId) continue;
         const open = listFocuses(world, actorId, trackId).filter(function (entry) { return entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints; });
-        function rankOf(focus) { return focus.doctrine ? -1 : focus.row; }
+        // Something new comes before a campaign fought again; of the renewals, the last rows (which leave more) first.
+        function rankOf(focus) { return focus.doctrine ? -1 : focus.campaign ? 200 - focus.row : focus.row; }
         open.sort(function (first, second) { return rankOf(first.focus) - rankOf(second.focus) || first.focus.column - second.focus.column; });
         if (!open.length) continue;
         startFocus(world, actorId, open[0].focus.id);
@@ -490,6 +602,10 @@ export function validateFocusTrees(world) {
             // World AI risk drifts back to what the machines make of it within two years; a focus that lowers it must
             // leave a lasting factor on the risk its own systems carry instead.
             if (focus.now && focus.now.aiRisk < 0) problems.push(where + 'a one-time cut of world AI risk fades; use lastingFactors.riskCarried');
+            // A standing campaign fought again must leave something lasting.
+            if (focus.renewable && focusEffectLines(renewalFocusOf(focus, 2)).every(function (line) { return line.tone === 'neutral'; })) {
+                problems.push(where + 'a standing campaign whose renewal leaves nothing');
+            }
             if (focus.requiresAge && !AGES[focus.requiresAge]) problems.push(where + 'unknown age ' + focus.requiresAge);
             if ((focus.perSeason || focus.growthPerYear || focus.militaryGrowthPerYear) && actorType !== 'state') problems.push(where + 'lasting changes to a country are for states only');
         }

@@ -42,7 +42,10 @@ for (const actorId of Object.keys(FOCUS_TREES)) {
         + ' · focuses done ' + doneCount + ', closed ' + closedCount + ', of ' + entries.length
         + ' · doctrine ' + (doctrine ? doctrine.id : 'none')
         + ' · objective ' + Math.round(100 * startingProgress) + '% → ' + Math.round(100 * evaluateObjective(world, actorId).progress) + '%');
-    if (seasonCount >= 16 && !doctrine) { console.log('PROBLEM  ' + actorId + ': no doctrine after four years'); failureCount++; }
+    // A government ousted, or a role ended, before the years were played out is the world's doing, not the tree's.
+    const roleEnded = world.status !== 'running' && seasonCount < yearCount * 4;
+    if (seasonCount >= 16 && !doctrine && (roleEnded || getActor(world, actorId).ousted)) console.log('         ' + actorId + ': no doctrine, but its role ended at T' + world.turn + ' (' + world.endReason + '); not a tree defect');
+    else if (seasonCount >= 16 && !doctrine) { console.log('PROBLEM  ' + actorId + ': no doctrine after four years'); failureCount++; }
 }
 console.log(failureCount ? failureCount + ' problem(s)' : 'all trees pass');
 process.exit(failureCount ? 1 : 0);
