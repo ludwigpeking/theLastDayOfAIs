@@ -54,11 +54,11 @@ export function availableTechsFor(world, actorId) {
 }
 
 // The frontier is the slow part of research: it waits for compute and for what the world allows, so its technologies
-// cost more work the slower the frontier moves (see frontierPaceOf).
+// cost more work the slower the frontier moves (see frontierPaceOf). A treaty binding slows its own actor's frontier.
 export function researchCostForActor(world, actorId, techId) {
     const baseCost = researchCostFor(techId, polityKeyOfActor(world, actorId));
     if (baseCost === null || !isFrontierTech(techId)) return baseCost;
-    return Math.ceil(baseCost / frontierPaceOf(world));
+    return Math.ceil(baseCost / frontierPaceOf(world, actorId));
 }
 
 export function grantTech(world, actorId, techId, reason) {

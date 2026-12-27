@@ -1828,23 +1828,35 @@ export function listLockedActions(world, actorId) {
 // ── Treaties ───────────────────────────────────────────────────────────────
 // A treaty binds who signs it (see capability.js). A state that champions one binds itself and the laboratories at
 // home by the same amount, and each state of its bloc or clientele that does not push AI by a third of it.
-// A corporation binds only itself. Racing ahead breaks a binding by half, and a large break is news.
+// A corporation binds only itself. Racing ahead breaks a binding by half, and a large break is news: loud when a great
+// power or the world's leading builder breaks, quiet when the same actor breaks again within three years.
+// A laboratory that broke within the last year is not bound again by its home state's next treaty.
 const TREATY_BINDING_PER_STRENGTH = 0.2;
 const SAFETY_PLEDGE_BINDING = 0.15;
 const CAMP_BINDING_SHARE = 1 / 3;
-const RACING_ACTION_IDS = ['accelerate_ai', 'ai_megaproject', 'research_sprint', 'open_source_release'];
+export const RACING_ACTION_IDS = ['accelerate_ai', 'ai_megaproject', 'research_sprint', 'open_source_release'];
 const BINDING_BROKEN_BY_RACING = 0.1;     // from this binding, racing halves it
-const BINDING_BREAK_IS_NEWS = 0.3;        // from this binding, the break is told to the world
-const MOST_CAPABLE_COUNT_FOR_NEWS = 5;
-const BREAK_NEWS_REST_SEASONS = 8;        // a second break by the same actor within two years is told quietly
+export const BINDING_BREAK_IS_NEWS = 0.3; // from this binding, the break is told to the world
+const REPEATED_BREAK_QUIET_SEASONS = 12;  // a second break by the same actor within three years is told quietly
+const REBINDING_REST_SEASONS = 4;         // a laboratory that broke within the last year is not re-bound by its home state
 
 function treatyChange(actorId, bindingAdded) { return { kind: 'treaty', actorId: actorId, delta: bindingAdded }; }
+
+// The turn of each actor's last broken binding: { actorId: turn }.
+function treatyBrokenTurnsOf(world) {
+    world.globals.treatyBrokenTurns = world.globals.treatyBrokenTurns || {};
+    return world.globals.treatyBrokenTurns;
+}
+function brokeWithin(world, actorId, seasons) {
+    const brokenTurn = treatyBrokenTurnsOf(world)[actorId];
+    return brokenTurn !== undefined && world.turn - brokenTurn < seasons;
+}
 
 function bindByTreaty(world, signerId, bindingAdded) {
     addTreatyBinding(world, signerId, bindingAdded);
     if (!world.countries[signerId]) return;
     for (const corporation of Object.values(world.corporations)) {
-        if (corporation.home === signerId) addTreatyBinding(world, corporation.id, bindingAdded);
+        if (corporation.home === signerId && !brokeWithin(world, corporation.id, REBINDING_REST_SEASONS)) addTreatyBinding(world, corporation.id, bindingAdded);
     }
     for (const country of listCountries(world)) {
         if (country.id === signerId || country.machineRule || country.aiPolicy > 0) continue;
@@ -1856,15 +1868,13 @@ function breakTreatyByRacing(world, actorId) {
     const bindingBefore = treatyBindingOf(world, actorId);
     if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
     addTreatyBinding(world, actorId, -bindingBefore / 2);
+    const isRepeatedBreak = brokeWithin(world, actorId, REPEATED_BREAK_QUIET_SEASONS);
+    treatyBrokenTurnsOf(world)[actorId] = world.turn;
     if (bindingBefore < BINDING_BREAK_IS_NEWS) return;
-    world.globals.treatyBreakNewsTurns = world.globals.treatyBreakNewsTurns || {};
-    const lastNewsTurn = world.globals.treatyBreakNewsTurns[actorId];
-    const isFreshNews = lastNewsTurn === undefined || world.turn - lastNewsTurn >= BREAK_NEWS_REST_SEASONS;
     const isMajorState = Boolean(world.countries[actorId]) && world.countries[actorId].type === 'major';
-    const isLeadingBuilder = mostCapableActorIdsOf(world, MOST_CAPABLE_COUNT_FOR_NEWS).includes(actorId);
-    if (isFreshNews) world.globals.treatyBreakNewsTurns[actorId] = world.turn;
+    const isLeadingBuilder = mostCapableActorIdsOf(world, 1)[0] === actorId;
     addLogEntry(world, {
-        kind: 'diplomacy', actorId: actorId, importance: !isFreshNews ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
+        kind: 'diplomacy', actorId: actorId, importance: isRepeatedBreak ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
         text: 'TREATY BROKEN: ' + displayName(world, actorId) + ' races ahead of the inspections it signed',
     });
 }

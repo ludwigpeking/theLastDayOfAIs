@@ -26,7 +26,7 @@ const RELEASED_WEIGHTS_SHARE = 0.85;
 // slows the one who signed it, and only that one; a war over the chip strait starves every laboratory of compute.
 const FRONTIER_BASE_PACE = 0.42;
 const RACE_PACE_WEIGHT = 0.5;
-const TREATY_PACE_WEIGHT = 0.45;
+const TREATY_PACE_WEIGHT = 0.25;
 const STRAIT_WAR_PACE_FACTOR = 0.6;
 const CHIP_ISLAND_ID = 'TWN';
 

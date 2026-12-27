@@ -116,7 +116,11 @@ function payIncome(world) {
 const RISK_SHARE_BEFORE_THRESHOLD = 0.5;   // share of the alignment debt that counts while the machines still answer to people
 // A treaty binding takes this share, at most, off the risk its signer's own systems carry; after the Threshold it protects less.
 const BINDING_RISK_REDUCTION_BEFORE_THRESHOLD = 0.7;
-const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.45;
+const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
+// The alignment debt of the world becomes world AI risk on this scale (points of debt for about 63 points of risk).
+const RISK_TARGET_SCALE = 400;
+// Since the Threshold world AI risk tends to at least this, less what the leader's binding holds back.
+const SELF_IMPROVEMENT_RISK_FLOOR = 25;
 
 // The risk each actor's own systems carry: what its technologies risk, less its own safety work and a part of the best
 // safety work anywhere (alignment research is published), less what its treaty binding holds back, times what its
@@ -160,13 +164,20 @@ function updateGlobals(world) {
     updateCapability(world, TURNS_PER_YEAR);
     // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.
     const warRisk = 2.5 * world.wars.length + (world.worldWar ? 8 : 0);
-    const riskTarget = clamp(100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / 400)) + warRisk, 0, 100);
+    const systemsRisk = 100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / RISK_TARGET_SCALE));
+    // Since the Threshold a system that improves itself is loose in the world. Published safety work does not hold it;
+    // only the binding of the one who leads holds back part of it.
+    const selfImprovementRisk = world.thresholdTurn
+        ? SELF_IMPROVEMENT_RISK_FLOOR * (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * treatyBindingOf(world, world.globals.leaderId)) : 0;
+    const riskTarget = clamp(Math.max(systemsRisk, selfImprovementRisk) + warRisk, 0, 100);
     const thresholdFactor = world.thresholdTurn ? 1 + 0.1 * Math.min(5, yearsSinceThreshold) : RISK_SHARE_BEFORE_THRESHOLD;
     world.globals.causes = {
         aiRisk: {
             unit: 'points', tendsTo: riskTarget,
             causes: [
-                { label: 'risky systems in the hands of the ten most reckless actors', value: riskTarget - warRisk },
+                selfImprovementRisk > systemsRisk
+                    ? { label: 'a system that improves itself, held back only by the binding of the one who leads', value: selfImprovementRisk }
+                    : { label: 'risky systems in the hands of the ten most reckless actors', value: systemsRisk },
                 { label: world.wars.length + (world.wars.length === 1 ? ' war' : ' wars') + (world.worldWar ? ', one of them a world war' : ''), value: warRisk },
             ],
             notes: [

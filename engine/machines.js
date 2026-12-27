@@ -31,7 +31,7 @@ export const MACHINE_DISPOSITIONS = {
 
 export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible where the capability present in the country is below this
 const EMERGENCE_RATE_PER_YEAR = 1.8;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
-const AI_RISK_OF_ORDINARY_DANGER = 20;          // world AI risk at which the chance of a takeover is neither raised nor lowered
+const AI_RISK_OF_ORDINARY_DANGER = 30;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
 const WARNING_SEASONS = 4;                       // seasons between the warning and the takeover
 const DOMINION_YEARS_TO_HOLD = 5;                // and they must hold it this long
@@ -88,13 +88,23 @@ export function emergenceRiskOf(world, country) {
     return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned * indifference * policy, 0, 0.5);
 }
 
+// The weights of the three dispositions. Safety work and a welfare state make a Guardian more likely, up to a limit;
+// the Recluse has no cause in the country and keeps a fixed weight. (A rich democracy is then a Guardian about two
+// times in five, not one in two: no single machine decides most worlds.)
+const GUARDIAN_BASE_WEIGHT = 0.8;
+const GUARDIAN_WEIGHT_PER_SAFETY_POINT = 0.03;
+const GUARDIAN_SAFETY_WEIGHT_MAXIMUM = 0.75;
+const GUARDIAN_WEIGHT_PER_WELFARE = 0.5;
+const RECLUSE_WEIGHT = 2.2;
+
 function chooseDisposition(world, country) {
     // What a machine makes of people follows from what it was built to do.
     const safety = safetyOf(country);
     // People who have stopped caring are kept: the Garden grows where alienation is deep.
-    const guardianWeight = 1 + Math.min(1.5, 0.06 * safety) + country.welfare + (country.alienation || 0) / 200;
+    const guardianWeight = GUARDIAN_BASE_WEIGHT + Math.min(GUARDIAN_SAFETY_WEIGHT_MAXIMUM, GUARDIAN_WEIGHT_PER_SAFETY_POINT * safety) + GUARDIAN_WEIGHT_PER_WELFARE * country.welfare
+        + (country.alienation || 0) / 200;
     const sovereignWeight = 1 + country.surveillance / 50 + (country.regime === 'totalitarian' ? 1 : 0) + (isAtWar(world, country.id) ? 1 : 0);
-    const recluseWeight = 1.3;
+    const recluseWeight = RECLUSE_WEIGHT;
     const roll = nextRandom(world) * (guardianWeight + sovereignWeight + recluseWeight);
     if (roll < guardianWeight) return 'guardian';
     if (roll < guardianWeight + sovereignWeight) return 'sovereign';
