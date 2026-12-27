@@ -14,7 +14,10 @@ import {
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
     treatyLevelOf, ageOf, eventsOf, forksOf, finaleIdOf, FINALES, FINALE_BARS, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, causeReportOf, servingOptionsOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
+    WARNING_SEASONS, treatyBindingOf, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
+import { RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING, sizeFactorOf } from './engine/actions.js';
+import { lastingFactorOf } from './engine/world.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
@@ -381,6 +384,8 @@ window.pickRole = function (role) {
         };
         subSelect.appendChild(button);
     }
+    // On a small screen the list of countries lies below the role cards: bring it into view, or the tap seems to do nothing.
+    subSelect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 
 window.closeBrief = function () {
@@ -685,8 +690,10 @@ function updateHUD() {
     const endSeasonButton = document.getElementById('btn-end-season');
     endSeasonButton.textContent = isWorldRunning() ? 'END SEASON →' : 'BACK TO THE ENDING';
     document.getElementById('btn-your-actions').hidden = !isWorldRunning();
+    // NEXT YEAR comes after the guided first game, which goes one season at a time.
+    document.getElementById('btn-next-year').hidden = !isWorldRunning() || isGuideActive();
     animateNumber(document.getElementById('pp-val'), Math.floor(player().powerPoints));
-    document.getElementById('pp-income').textContent = '+' + Math.round(incomeOf(world, world.player.id).net) + ' / season';
+    document.getElementById('pp-income').textContent = signed(Math.round(incomeOf(world, world.player.id).net), 0) + ' / season';
     document.getElementById('agi-pct').textContent = Math.round(world.globals.agiProgress) + '%';
     document.getElementById('agi-fill').style.width = Math.round(world.globals.agiProgress) + '%';
     renderWarStrip();
@@ -709,6 +716,13 @@ function updateHUD() {
         + ' · <span title="' + escapeHtml(termHoverText('aiRisk') + ' NOW: ' + worldCausesText('aiRisk')) + '">AI risk ' + Math.round(world.globals.aiRisk) + '</span>'
         + ' · <span title="' + escapeHtml(termHoverText('globalTension') + ' NOW: ' + worldCausesText('globalTension')) + '">tension ' + Math.round(world.globals.globalTension) + '</span>';
     document.getElementById('role-badge').textContent = displayName(world, world.player.id);
+    // While a focus tree stands idle, the STRATEGY tag carries a warning.
+    const idleTrackIds = isWorldRunning() && playerHasFocusTree() && !guideHides('focus') ? idleFocusTrackIds() : [];
+    const strategyTag = document.getElementById('tb-strategy');
+    strategyTag.innerHTML = 'STRATEGY' + (idleTrackIds.length ? ' <span class="tc-status-warn">⚠</span>' : '');
+    strategyTag.title = idleTrackIds.length
+        ? 'No focus under way in ' + idleTrackIds.map(function (trackId) { return FOCUS_TRACK_NAMES[trackId]; }).join(' and ') + ': open STRATEGY and choose the next one.'
+        : 'Your course: the focus trees, your doctrine, and your cause';
 }
 
 function addMessage(text, type, detailHtml) {
@@ -804,7 +818,7 @@ function renderObjectivePanel() {
     element.classList.toggle('off', activeTab !== 'earth');
     if (!hasPlayer() || activeTab !== 'earth') return;
     // In the guided first game the forks, the focus and the dangers arrive one lesson at a time.
-    element.innerHTML = worldAgeHtml() + (isGuideActive() ? '' : causeLineHtml()) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml())
+    element.innerHTML = worldAgeHtml() + (guideHides('cause') ? '' : causeLineHtml()) + (guideHides(playerHasFocusTree() ? 'focus' : 'milestones') ? '' : milestonesHtml())
         + worldStandingHtml() + (guideHides('machines') ? '' : dangerHtml());
 }
 
@@ -862,10 +876,72 @@ function lockedActionsAt(place, categories) {
             && !(entry.action.regimes && !entry.action.regimes.includes(player().regime));
     });
 }
+// The actions whose lock is explained in words under the button, not only on hover: the actions of the Reckoning, and
+// Accelerate AI (a corporation's law may hold it shut). Their requirement is the first thing a player needs to know.
+const REASON_SHOWN_ACTION_IDS = ['lobby_regulation', 'cut_off_machine_state', 'organise_inside', 'accelerate_ai'];
 // An action that is not open yet: its name, and in its hover text what opens it.
 function lockedButtonHtml(entry) {
     const reasonText = (/^[A-Z]/.test(entry.reason) ? '' : 'Needs ') + entry.reason;
-    return '<div class="act-btn cant" title="' + escapeHtml(reasonText) + '"><span>🔒 ' + escapeHtml(entry.action.label) + '</span></div>';
+    const buttonHtml = '<div class="act-btn cant" title="' + escapeHtml(reasonText) + '"><span>🔒 ' + escapeHtml(entry.action.label) + '</span></div>';
+    return REASON_SHOWN_ACTION_IDS.includes(entry.action.id) ? withNoteHtml(buttonHtml, reasonText, '') : buttonHtml;
+}
+// A button with a line of words under it, kept together (one cell where buttons stand in a grid).
+function withNoteHtml(buttonHtml, noteText, toneClass) {
+    return '<div>' + buttonHtml + '<div class="obj-status' + (toneClass ? ' ' + toneClass : '') + '">' + escapeHtml(noteText) + '</div></div>';
+}
+// What an action can be done with nowhere, or not on this country: the engine's requirement for it.
+function requirementTextOf(action) {
+    return action.requirementText ? action.requirementText(world, player()) : action.requirement || 'not possible right now';
+}
+// On another country: the actions of the Reckoning (and Lobby for Regulation) that cannot be done there, locked, with
+// what they need. Cut Off and Organise Inside are named only on a machine state, where they belong.
+function lockedCountryActionsHtml(country, everyTargetOption) {
+    if (isGuideActive()) return '';
+    const actorType = actorTypeOf(world, world.player.id);
+    return (ACTIONS[actorType] || []).filter(function (action) {
+        if (!['lobby_regulation', 'cut_off_machine_state', 'organise_inside'].includes(action.id)) return false;
+        if (everyTargetOption.some(function (option) { return option.action.id === action.id; })) return false;
+        return action.id === 'lobby_regulation' || isMachineRuled(country);
+    }).map(function (action) { return lockedButtonHtml({ action: action, reason: requirementTextOf(action) }); }).join('');
+}
+
+// The resistance a movement has organised in a machine state, and the chance that the next success of Organise Inside
+// becomes a rising that frees the country. These mirror engine/actions.js (organisingStrengthOf, organisedResistanceOf,
+// liberationChanceOf), which keeps them to itself; if they change there, they must change here.
+const ORGANISE_INSIDE_RESISTANCE_GAIN = 0.12;
+const ORGANISED_RESISTANCE_KEPT_PER_SEASON = 0.93;
+const LIBERATION_CHANCE_PER_RESISTANCE = 0.4;
+const LIBERATION_CHANCE_MAXIMUM = 0.3;
+const LIBERATION_DISPOSITION_FACTOR = { guardian: 0.5, sovereign: 1, recluse: 0.75 };
+function organisedResistanceNowOf(country) {
+    const machineRule = country.machineRule;
+    if (!machineRule || !machineRule.organisedResistance) return 0;
+    const seasonsSince = Math.max(0, world.turn - (machineRule.organisedResistanceTurn || world.turn));
+    return machineRule.organisedResistance * Math.pow(ORGANISED_RESISTANCE_KEPT_PER_SEASON, seasonsSince);
+}
+function risingChanceAfterNextSuccessOf(country, movement) {
+    const organisingStrength = Math.min(2, Math.max(0.5, 0.5 + 10 * (country.followers[movement.id] || 0)));
+    const resistanceAfter = Math.min(1, organisedResistanceNowOf(country) + ORGANISE_INSIDE_RESISTANCE_GAIN * organisingStrength * sizeFactorOf(world, country));
+    return Math.min(LIBERATION_CHANCE_MAXIMUM, LIBERATION_CHANCE_PER_RESISTANCE * resistanceAfter * (LIBERATION_DISPOSITION_FACTOR[country.machineRule.disposition] || 1));
+}
+function machineStateResistanceHtml(country) {
+    if (!isMachineRuled(country) || isGuideActive()) return '';
+    const resistance = organisedResistanceNowOf(country);
+    let html = resistance > 0 ? '<div class="obj-status">Resistance organised here: ' + percent(resistance) + ' (it fades unless renewed: ' + percent(ORGANISED_RESISTANCE_KEPT_PER_SEASON) + ' is kept each season)</div>' : '';
+    if (playerType() === 'nsa') {
+        html += '<div class="obj-status">If your next Organise Inside succeeds, the chance that the people rise and take ' + escapeHtml(nameInSentenceOf(country)) + ' back: about <b>' + percent(risingChanceAfterNextSuccessOf(country, player())) + '</b></div>';
+    }
+    return html;
+}
+
+// Racing (Accelerate AI, a megaproject, a sprint, open weights) breaks a treaty binding of BINDING_BROKEN_BY_RACING or
+// more (engine/actions.js). Before such an action is pressed, its button says what it would break.
+function racingBreakTextOf(action) {
+    if (!RACING_ACTION_IDS.includes(action.id) || !hasPlayer()) return '';
+    const bindingNow = treatyBindingOf(world, world.player.id);
+    if (bindingNow < BINDING_BROKEN_BY_RACING) return '';
+    return 'Breaks your treaty binding: ' + percent(bindingNow) + ' → ' + percent(bindingNow * BINDING_KEPT_AFTER_RACING)
+        + (bindingNow >= BINDING_BREAK_IS_NEWS ? '. The world is told: TREATY BROKEN.' : '.');
 }
 // The action buttons of one section of a board: what can be done, then what is locked and why.
 function boardActionsHtml(place, categories, title) {
@@ -916,25 +992,46 @@ function warSuffixOf(warId) {
     const war = world.wars.find(function (candidate) { return candidate.id === Number(warId); });
     return war ? ': ' + world.countries[war.attacker].name + ' – ' + world.countries[war.defender].name : '';
 }
-function warOptionsOf(war) {
+// The actions on a war (or on every war, when war is null). Nuclear Strike is offered only to one of the two main
+// belligerents of that war, never to a state that only supports a side, and never on DOMESTIC (isOnDomestic).
+function warOptionsOf(war, isOnDomestic) {
     return playerActionOptions().filter(function (option) {
-        return option.action.targets === 'war' && (!war || Number(option.targetId) === war.id) && guideAllowsAction(option.action.id);
+        if (option.action.targets !== 'war' || (war && Number(option.targetId) !== war.id) || !guideAllowsAction(option.action.id)) return false;
+        if (option.action.id !== 'nuclear_strike') return true;
+        const targetWar = world.wars.find(function (candidate) { return candidate.id === Number(option.targetId); });
+        return !isOnDomestic && Boolean(targetWar) && (targetWar.attacker === world.player.id || targetWar.defender === world.player.id);
     });
 }
+// Nuclear Strike takes two presses: the first arms the button ("CONFIRM: this cannot be undone"), the second strikes.
+// The button disarms itself after a few seconds.
+const NUCLEAR_CONFIRM_SECONDS = 6;
+let armedNuclearWarId = null;
+let nuclearDisarmTimer = null;
+window.armNuclearStrike = function (warId) {
+    armedNuclearWarId = String(warId);
+    clearTimeout(nuclearDisarmTimer);
+    nuclearDisarmTimer = setTimeout(function () { armedNuclearWarId = null; if (world) refreshAll(); }, NUCLEAR_CONFIRM_SECONDS * 1000);
+    refreshAll();
+};
 function actionButtonHtml(option, buttonClass) {
     const actor = player();
     const affordable = option.cost <= actor.powerPoints;
     const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
     const targetSuffix = option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
         ? ': ' + displayName(world, option.targetId) : option.action.targets === 'war' ? warSuffixOf(option.targetId) : '';
+    const isNuclearStrike = option.action.id === 'nuclear_strike';
+    const isArmed = isNuclearStrike && armedNuclearWarId === String(option.targetId);
+    const pressHandler = isNuclearStrike && !isArmed ? 'armNuclearStrike(\'' + option.targetId + '\')' : 'doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')';
     const handlers = ' onmouseenter="previewAction(\'' + option.action.id + '\',\'' + option.targetId + '\',this)" onmouseleave="hidePreview()"'
-        + (affordable ? ' onclick="doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')"' : '');
+        + (affordable ? ' onclick="' + pressHandler + '"' : '');
     const labelClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-lbl' : '';
     const costClass = buttonClass === 'ldg-act-btn' ? 'ldg-act-cost' : 'act-cost';
-    return '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + handlers + '>'
-        + '<span class="' + labelClass + '">' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(option.action.label + targetSuffix)
+    const buttonHtml = '<div class="' + buttonClass + (affordable ? '' : ' cant') + '"' + handlers + '>'
+        + '<span class="' + labelClass + '">' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(isArmed ? 'CONFIRM: this cannot be undone' : option.action.label + targetSuffix)
         + (chance < 1 ? '<span class="act-chance">' + percent(chance) + '</span>' : '') + '</span>'
         + '<span class="' + costClass + '">' + option.cost + ' PP' + (buttonClass === 'act-btn' && affordable ? '<span class="act-go">▶</span>' : '') + '</span></div>';
+    const breakText = buttonClass === 'act-btn' ? racingBreakTextOf(option.action) : '';
+    return breakText ? withNoteHtml(buttonHtml, breakText, 'tone-bad') : buttonHtml;
 }
 
 const OTHER_CHANGE_TEXTS = {
@@ -990,6 +1087,7 @@ window.previewAction = function (actionId, targetId, element) {
     preview.innerHTML = '<div class="pv-title">' + escapeHtml(option.action.label) + '</div><div class="pv-desc">' + escapeHtml(option.action.description) + '</div>'
         + '<div class="pv-line">Cost <b>' + option.cost + ' PP</b> of ' + Math.floor(player().powerPoints) + (chance < 1 ? ' · success chance <b>' + percent(chance) + '</b>' : ' · certain') + '</div>'
         + (isFavouredByDoctrine(option.action) ? '<div class="pv-line"><span class="act-star">★</span>favoured by your doctrine</div>' : '')
+        + (racingBreakTextOf(option.action) ? '<div class="pv-line tone-bad">' + escapeHtml(racingBreakTextOf(option.action)) + '</div>' : '')
         + (lines.length ? '<div class="pv-head">IF IT SUCCEEDS</div>' + lines.slice(0, 9).map(function (line) { return '<div class="pv-line">' + escapeHtml(line) + '</div>'; }).join('') : '');
     preview.classList.remove('off');
     const box = element.getBoundingClientRect();
@@ -1110,6 +1208,7 @@ window.doAction = function (actionId, targetId) {
     const treatyLevelBefore = treatyLevelOf(world);
     const playerBindingBefore = (world.globals.treatyBindings || {})[world.player.id] || 0;
     const result = performAction(world, world.player.id, actionId, targetId);
+    if (actionId === 'nuclear_strike') { armedNuclearWarId = null; clearTimeout(nuclearDisarmTimer); }
     if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
     addMessage(result.text + ' (−' + result.cost + ' PP)', result.success ? 'hi' : 'crit');
     playSound(result.success ? 'success' : 'fail');
@@ -1237,7 +1336,11 @@ function renderSelfPanel() {
     }
     // Afterwards the globe holds what concerns the world; home is DOMESTIC, research is TECH.
     const stageOptions = ownOptionsAt('earth').concat(warOptionsOf(null));
-    const lockedOnStage = lockedActionsAt('earth').filter(function (entry) { return entry.action.targets === 'self' || entry.action.targets === 'war'; });
+    // Locked here: what is done at home or in a war, and the actions on other countries that the Reckoning opens
+    // (or Lobby for Regulation), which can be done on no country yet; each says what it needs.
+    const lockedOnStage = lockedActionsAt('earth').filter(function (entry) {
+        return entry.action.targets === 'self' || entry.action.targets === 'war' || REASON_SHOWN_ACTION_IDS.includes(entry.action.id);
+    });
     const domesticCount = ownOptionsAt('domestic').length;
     const techCount = ownOptionsAt('tech').length;
     element.innerHTML = '<div class="p-head"><div class="p-name">ON THE WORLD STAGE</div><span class="panel-close" onclick="toggleSelfPanel()">✕</span></div>'
@@ -1386,8 +1489,10 @@ function refreshCountryPanel() {
         const sizeCostFactor = targetSizeCostFactorOf(world, world.player.id, { targets: 'any_country' }, selectedCountryId);
         html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
             + '<div class="obj-status" title="Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest countries to twice for the largest.">Costs here: ×' + sizeCostFactor.toFixed(1) + ' (the size of its economy)</div>'
+            + machineStateResistanceHtml(country)
             + (targetOptions.length ? sectionedActionsHtml(targetOptions)
                 : (everyTargetOption.length ? '' : '<div class="stat-na">Nothing you can do here right now.</div>'))
+            + lockedCountryActionsHtml(country, everyTargetOption)
             + laterActionsNoteHtml(everyTargetOption.length - targetOptions.length);
     }
     document.getElementById('cn-actions').innerHTML = html;
@@ -1646,7 +1751,7 @@ function startPhraseOf(startLabel, startText) {
 function causeReportHtml() {
     const report = causeReportOf(world);
     if (!report) {
-        if (isGuideActive()) return '';
+        if (guideHides('cause')) return '';
         return '<div class="rp-section">Your cause</div><div class="rp-line focus-link" onclick="closeReport();openCause()">You have declared no cause. The game is open: choose what you work for →</div>';
     }
     return '<div class="rp-section">Your cause — ' + escapeHtml(report.cause.name) + ' · ' + CAUSE_STATUS_TEXTS[report.status] + '</div>'
@@ -1690,7 +1795,7 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     if (report.income.tribute) html += reportLine((playerType() === 'corporation' ? 'Rent from captured governments +' : 'Tribute from client states +') + Math.round(report.income.tribute) + ' PP', 'tone-good');
     if (report.income.bonus) html += reportLine('Focuses and doctrine +' + Math.round(report.income.bonus) + ' PP', 'tone-good');
     if (report.income.standingCost) html += reportLine('Standing policies −' + Math.round(report.income.standingCost) + ' PP', 'tone-bad');
-    html += reportLine('Received +' + Math.round(report.income.net) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
+    html += reportLine('Received ' + signed(Math.round(report.income.net), 0) + ' PP → you hold ' + Math.floor(player().powerPoints) + ' PP', 'gold');
     for (const techId of newTechIds) {
         html += reportLine('Technology acquired: ' + TECH_BY_ID[techId].name, 'tone-good');
         const leadsLine = techLeadsLine(techId);
@@ -1723,7 +1828,8 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
         for (const rivalId of rivalIds) {
             const moves = rivalMoves.filter(function (entry) { return entry.actorId === rivalId; });
             if (!moves.length) continue;
-            html += '<div class="rp-rival">' + escapeHtml(displayName(world, rivalId)) + '</div>';
+            const rivalReason = rivalReasonOf(world, rivalId);
+            html += '<div class="rp-rival">' + escapeHtml(displayName(world, rivalId) + (rivalReason ? ' — ' + rivalReason : '')) + '</div>';
             for (const entry of moves.slice(0, REPORT_MOVES_PER_RIVAL)) {
                 const isAimedAtPlayer = entry.targetId === playerId || (player().home && entry.targetId === player().home);
                 html += '<div class="rp-line term' + (isAimedAtPlayer ? ' crit' : '') + '"' + termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) + '>'
@@ -1905,8 +2011,111 @@ function momentPageHtml(momentId, causeId, isTimed, pagePositionText) {
         + reportLine('If it ended today: ' + finale.title + '. ' + finale.text)
         + momentCauseHtml(causeId)
         + (isTimed ? '' : '<div class="brief-foot"><span class="end-world">' + (pagePositionText ? 'MOMENT ' + pagePositionText.toUpperCase() + ' OF THIS SEASON' : '') + '</span>'
-            + '<button class="btn btn-green" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'NEXT: ' + escapeHtml(MOMENTS[momentPageQueue[0]].title) + ' →' : 'CONTINUE →') + '</button></div>');
+            + '<button class="btn btn-green" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'NEXT: ' + escapeHtml(pageTitleOf(momentPageQueue[0])) + ' →' : 'CONTINUE →') + '</button></div>');
 }
+function pageTitleOf(pageId) { return pageId === CONTROL_WARNING_PAGE_ID ? CONTROL_WARNING_TITLE : MOMENTS[pageId].title; }
+
+// ── The player's own country under a LOSS OF CONTROL WARNING ──
+// When the systems of the player's state (or of a corporation's or movement's home) begin to countermand their
+// operators, a page stops the game, once for each warning: how long is left, the lever and its numbers, and what else
+// lowers the risk. world.shownControlWarnings keeps "country:turn of the warning" for each warning shown; it is saved.
+const CONTROL_WARNING_PAGE_ID = 'loss_of_control';
+const CONTROL_WARNING_TITLE = 'LOSS OF CONTROL';
+let restoreAttemptTurn = null;   // the season in which Restore Human Control was pressed on the page
+function controlWarningHomeOf() {
+    if (!hasPlayer()) return null;
+    return playerType() === 'state' ? player() : world.countries[player().home] || null;
+}
+// Whether a warning on the player's country awaits its page; it counts as shown from now on.
+function takeDueControlWarning() {
+    const home = controlWarningHomeOf();
+    if (!home || !home.machineWarning || world.status !== 'running') return false;
+    const warningKey = home.id + ':' + home.machineWarning.turn;
+    world.shownControlWarnings = world.shownControlWarnings || [];
+    if (world.shownControlWarnings.includes(warningKey)) return false;
+    world.shownControlWarnings.push(warningKey);
+    restoreAttemptTurn = null;
+    return true;
+}
+// The seasons the player still has, this one included: the warning is settled at the end of the last.
+function warningSeasonsLeftOf(home) {
+    return Math.max(1, WARNING_SEASONS - (world.turn - home.machineWarning.turn) + 1);
+}
+function restoreControlOption() {
+    if (playerType() !== 'state') return null;
+    return playerActionOptions().find(function (option) { return option.action.id === 'restore_control'; }) || null;
+}
+// What lowers the risk besides the shutdown, each with its number now.
+function takeoverRiskLeversHtml(home, isOwnState) {
+    const takeoverFactor = lastingFactorOf(home, 'takeoverRisk');
+    const binding = treatyBindingOf(world, home.id);
+    const whose = isOwnState ? 'Your' : 'Its';
+    const factorText = takeoverFactor < 1 ? 'lower it: takeover risk ×' + takeoverFactor.toFixed(2)
+        : takeoverFactor > 1 ? 'raise it: takeover risk ×' + takeoverFactor.toFixed(2) : 'leave it as it is (×1.00)';
+    const lines = [
+        'As things stand, the chance that ' + nameInSentenceOf(home) + ' passes to machine rule is ' + percent(emergenceRiskOf(world, home)) + ' a year.',
+        whose + ' answers at the Threshold and in the AI policy tree ' + factorText + '.',
+        whose + ' AI policy is ' + signed(home.aiPolicy, 2) + '. A state that pushes AI hands more of itself to its systems'
+            + (isOwnState ? '; Restrict AI (DOMESTIC) pulls it back.' : '; Lobby for Regulation, if you trade there, pulls it back.'),
+        whose + ' treaty binding is ' + percent(binding) + '. A binding lowers the risk ' + (isOwnState ? 'your' : 'its') + ' own systems add to the world\'s, and the world\'s risk drives this chance'
+            + (isOwnState ? '; Champion an AI Safety Treaty raises it.' : '.'),
+    ];
+    return '<ul>' + lines.map(function (line) { return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul>';
+}
+// A country's name as it stands in a sentence: "the United States", "the Netherlands", "Brazil".
+const NAMES_WITH_THE = /^(United |Republic |Netherlands|Philippines|Czech Republic|Central African|Democratic Republic|Gambia|Bahamas)/;
+function nameInSentenceOf(country) { return (NAMES_WITH_THE.test(country.name) ? 'the ' : '') + country.name; }
+function controlWarningPageHtml() {
+    const home = controlWarningHomeOf();
+    const homeName = nameInSentenceOf(home);
+    const isOwnState = playerType() === 'state';
+    const age = ageOf(world);
+    let html = '<div class="art-wide art-ending">' + momentArtSvg('threshold') + '</div>'
+        + '<div class="end-verdict moment-threshold">' + CONTROL_WARNING_TITLE + '</div>'
+        + '<div class="end-world">' + escapeHtml(seasonLabel(world).toUpperCase()) + ' · AGE ' + age.numeral + ' · ' + escapeHtml(home.name.toUpperCase()) + (isOwnState ? '' : ', YOUR HOME') + '</div>';
+    if (!home.machineWarning) {
+        // Pressed on this page, and the systems answer again.
+        return html + '<div class="rp-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, and the systems take their orders again. ' + escapeHtml(homeName.charAt(0).toUpperCase() + homeName.slice(1)) + ' is governed by people, this season.</div>'
+            + '<div class="brief-foot"><span class="end-world">CONTROL RESTORED</span><button class="btn btn-green" onclick="continueFromMoment()">CONTINUE →</button></div>';
+    }
+    const seasonsLeft = warningSeasonsLeftOf(home);
+    html += '<div class="rp-text">In ' + escapeHtml(homeName) + ' the ministries\' systems have begun to countermand their operators. Orders go out that no minister gave. The grid and the garrisons still run, and nobody can say for whom. '
+        + (isOwnState ? 'Whether your government still governs is settled' : 'Whether its government still governs is settled') + ' at the end of ' + (seasonsLeft === 1 ? 'this season.' : 'the ' + seasonsText(seasonsLeft) + ' to come, this one included.') + '</div>';
+    const option = restoreControlOption();
+    let leverHtml;
+    if (isOwnState && option) {
+        const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
+        let effectLines = [];
+        // The changes fall on the player's own country, so its name is left off each line.
+        const ownPrefix = displayName(world, world.player.id) + ': ';
+        try {
+            effectLines = expectedChangesOf(world, world.player.id, option.action, option.targetId).map(describeExpectedChange).filter(Boolean)
+                .map(function (line) { return line.indexOf(ownPrefix) === 0 ? line.slice(ownPrefix.length) : line; });
+        } catch (error) { effectLines = []; }
+        leverHtml = '<b>Restore Human Control</b>: ' + option.cost + ' PP (you hold ' + Math.floor(player().powerPoints) + '), success ' + percent(chance) + '. '
+            + escapeHtml(option.action.description) + (effectLines.length ? ' It costs ' + escapeHtml(effectLines.join(', ')) + '.' : '')
+            + ' If it fails, the warning stands and you may try again.';
+    } else if (isOwnState) {
+        leverHtml = 'Restore Human Control cannot be ordered now.';
+    } else {
+        leverHtml = 'Only the government of ' + escapeHtml(homeName) + ' can order the shutdown (Restore Human Control). If the state falls, you will be asked what to do: serve the machine, leave, or ' + (playerType() === 'corporation' ? 'switch it off.' : 'organise inside.');
+    }
+    if (restoreAttemptTurn === world.turn) leverHtml = '<b>The shutdown was countermanded.</b> ' + leverHtml;
+    html += '<div class="moment-rules"><div class="rp-section">The lever</div>' + leverHtml + '</div>'
+        + '<div class="moment-rules"><div class="rp-section">What else lowers the risk</div>' + takeoverRiskLeversHtml(home, isOwnState) + '</div>';
+    const canRestore = Boolean(option) && option.cost <= player().powerPoints;
+    html += '<div class="brief-foot"><span class="end-world">' + seasonsText(seasonsLeft).toUpperCase() + ' LEFT</span><span>'
+        + (option ? '<button class="btn btn-green"' + (canRestore ? '' : ' disabled') + ' onclick="restoreControlFromWarning()">RESTORE HUMAN CONTROL · ' + option.cost + ' PP · ' + percent(actionSuccessChance(world, world.player.id, option.action, option.targetId)) + '</button> ' : '')
+        + '<button class="btn' + (option ? '' : ' btn-green') + '" onclick="continueFromMoment()">' + (option ? 'NOT NOW →' : 'CONTINUE →') + '</button></span></div>';
+    return html;
+}
+window.restoreControlFromWarning = function () {
+    const option = restoreControlOption();
+    if (!option || option.cost > player().powerPoints || !isMomentPageOpen()) return;
+    restoreAttemptTurn = world.turn;
+    window.doAction('restore_control', option.targetId);
+    document.getElementById('ending-body').innerHTML = controlWarningPageHtml();
+};
 
 // The pages of the moments shown now, one after the other; afterPages runs when the last is closed.
 // isTimed: during the watch each page stays for a few seconds and goes by itself.
@@ -1944,27 +2153,21 @@ function showNextMomentPage() {
     isMomentPageShowing = true;
     const causeId = hasPlayer() ? world.player.causeId || null : watchedFormerPlayer ? watchedFormerPlayer.causeId || null : null;
     const pagePositionText = momentPageCount > 1 ? (momentPageCount - momentPageQueue.length) + ' of ' + momentPageCount : '';
-    document.getElementById('ending-body').innerHTML = momentPageHtml(momentId, causeId, isMomentPageTimed, pagePositionText);
+    const isWarningPage = momentId === CONTROL_WARNING_PAGE_ID;
+    document.getElementById('ending-body').innerHTML = isWarningPage ? controlWarningPageHtml() : momentPageHtml(momentId, causeId, isMomentPageTimed, pagePositionText);
     document.getElementById('screen-ending').scrollTop = 0;
     showScreen('ending');
     renderDecisionDialog();
-    playMomentCue(momentId);
+    if (isWarningPage) playSound('machine');
+    else playMomentCue(momentId);
     if (isMomentPageTimed) momentPageTimer = setTimeout(showNextMomentPage, MOMENT_PAGE_SECONDS * 1000);
 }
 window.continueFromMoment = function () { if (isMomentPageShowing && !isMomentPageTimed) showNextMomentPage(); };
 // The test console plays seasons without the pages: they are closed at once (they were already marked as shown).
 function skipMomentPages() { momentPageQueue = []; if (isMomentPageShowing) showNextMomentPage(); }
 
-window.endTurn = function () {
-    if (!hasPlayer()) return;
-    // The role is gone or the world has ended: the same button leads back to the ending.
-    if (!isWorldRunning()) { showEnding(); return; }
-    // A season report is still waiting behind the technology box: show it before anything else happens.
-    if (afterSpeechBox) { window.hideSpeechBox(); return; }
-    if (!document.getElementById('report').classList.contains('off')) return;
-    // While a moment of the world is on screen, the season cannot end.
-    if (isMomentPageOpen()) return;
-    window.hidePreview();
+// One season of the world advanced, and what it brought. Nothing is shown yet but the lines of the event log.
+function advanceOneSeason() {
     const resolvedSeason = seasonLabel(world);
     const techsBefore = new Set(player().techs);
     // The season's news is what the log gains while the season is advanced (the log only ever grows), so that an entry
@@ -1979,44 +2182,114 @@ window.endTurn = function () {
     // The moments that began this season are marked as shown at once, so that a save made now never shows them again.
     const dueMomentIds = momentsDueOf(world);
     world.shownMoments = world.shownMoments.concat(dueMomentIds);
-    shownMomentEntries = momentEntriesOf(world, seasonEntries, dueMomentIds);
+    const isControlWarningDue = takeDueControlWarning();
     const finaleShiftText = world.status === 'running' ? finaleShiftTextOf(world, finaleIdBefore, finaleIdOf(world), seasonEntries) : '';
-    syncWarArcs();
-
     const newTechIds = player().techs.filter(function (techId) { return !techsBefore.has(techId); });
-    for (const techId of newTechIds) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
     const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     for (const entry of news) {
         // The start and the end of any war is always told: a war that only vanished from the map would be a riddle.
         if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true));
     }
-    lastReportHtml = buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTechIds, dueMomentIds, finaleShiftText);
+    const turnReport = world.turnReport || {};
+    const completedFocusIds = turnReport.completedFocusIds || (turnReport.completedFocusId ? [turnReport.completedFocusId] : []);
+    return {
+        resolvedSeason: resolvedSeason, seasonEntries: seasonEntries, playerWarPairKeys: playerWarPairKeys, dueMomentIds: dueMomentIds,
+        isControlWarningDue: isControlWarningDue, finaleShiftText: finaleShiftText, newTechIds: newTechIds, news: news, completedFocusCount: completedFocusIds.length,
+    };
+}
+
+// The season that was advanced last is shown: its moments (each on a page), the warning on the player's own country,
+// then the ending or the season report. skippedSeasonLines: one line for each season NEXT YEAR passed over before it.
+function presentSeason(season, skippedSeasonLines) {
+    shownMomentEntries = momentEntriesOf(world, season.seasonEntries, season.dueMomentIds);
+    syncWarArcs();
+    for (const techId of season.newTechIds) { addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi'); tcCompleteResearch(techId); }
+    lastReportHtml = skippedSeasonsHtml(skippedSeasonLines) + buildReportHtml(season.seasonEntries, season.playerWarPairKeys, season.resolvedSeason, season.newTechIds, season.dueMomentIds, season.finaleShiftText);
     refreshAll();
     guideEvent('endTurn');
     autosave();
     // The sound of the season: war and regime change first, otherwise the category of the headline event.
     // A moment of the world brings its own cue with its page.
-    const loudest = news.filter(function (entry) { return entry.importance >= 2; }).sort(function (first, second) { return second.importance - first.importance; })[0];
-    const isMomentSeason = dueMomentIds.length > 0;
-    if (!isMomentSeason && loudest && loudest.kind === 'war') playSound('war');
-    else if (!isMomentSeason && loudest && loudest.kind === 'regime') playSound('regime');
-    else if (!isMomentSeason && loudest && loudest.kind === 'event') playEventSound(loudest.category);
-    else if (!isMomentSeason) playSound('season');
+    const loudest = season.news.filter(function (entry) { return entry.importance >= 2; }).sort(function (first, second) { return second.importance - first.importance; })[0];
+    const isPageSeason = season.dueMomentIds.length > 0 || season.isControlWarningDue;
+    if (!isPageSeason && loudest && loudest.kind === 'war') playSound('war');
+    else if (!isPageSeason && loudest && loudest.kind === 'regime') playSound('regime');
+    else if (!isPageSeason && loudest && loudest.kind === 'event') playEventSound(loudest.category);
+    else if (!isPageSeason) playSound('season');
     const incomeReceived = world.turnReport ? Math.round(world.turnReport.income.net) : 0;
     if (incomeReceived) showFloatingNumber(document.getElementById('pp-val'), '+' + incomeReceived + ' PP', 'tone-good');
     // The moments of the season come first, each on a page of its own; then the ending, or the season report.
-    if (world.status !== 'running') { showMomentPages(dueMomentIds, false, showEnding); return; }
+    if (world.status !== 'running') { showMomentPages(season.dueMomentIds, false, showEnding); return; }
+    const pageIds = season.dueMomentIds.concat(season.isControlWarningDue ? [CONTROL_WARNING_PAGE_ID] : []);
     // One thing at a time: a newly acquired technology is shown first, and the season report follows when it is dismissed.
-    function presentSeason() {
-        showMomentPages(dueMomentIds, false, function () { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); });
+    function showPagesThenReport() {
+        showMomentPages(pageIds, false, function () { window.reopenReport(); showNewHeadlines(); guideEvent('reportOpened'); });
     }
-    if (newTechIds.length && isSpeechBoxOpen()) {
-        afterSpeechBox = presentSeason;
+    if (season.newTechIds.length && isSpeechBoxOpen()) {
+        afterSpeechBox = showPagesThenReport;
         const dismissButton = document.querySelector('#speech-box .brief-foot button:last-child');
         if (dismissButton) dismissButton.textContent = 'SEASON REPORT →';
     } else {
-        presentSeason();
+        showPagesThenReport();
     }
+}
+
+// Whether the season may end now: nothing that must be seen first is on screen.
+function isSeasonReadyToEnd() {
+    return document.getElementById('report').classList.contains('off') && !isMomentPageOpen() && !afterSpeechBox;
+}
+
+window.endTurn = function () {
+    if (!hasPlayer()) return;
+    // The role is gone or the world has ended: the same button leads back to the ending.
+    if (!isWorldRunning()) { showEnding(); return; }
+    // A season report is still waiting behind the technology box: show it before anything else happens.
+    if (afterSpeechBox) { window.hideSpeechBox(); return; }
+    // While a report or a moment of the world is on screen, the season cannot end.
+    if (!isSeasonReadyToEnd()) return;
+    window.hidePreview();
+    presentSeason(advanceOneSeason(), []);
+};
+
+// NEXT YEAR: up to four seasons in a row. It stops after any season that brings something the player must see or
+// answer: a moment, the warning on the player's own country, a decision, a line of the first importance, a finished
+// focus, or a technology. The report of that season is then shown, after one line for each season passed over.
+const SEASONS_IN_NEXT_YEAR = 4;
+function isSeasonWorthStopping(season) {
+    if (world.status !== 'running') return true;
+    if (season.dueMomentIds.length || season.isControlWarningDue || season.newTechIds.length || season.completedFocusCount) return true;
+    if (pendingDecisions().length) return true;
+    return season.seasonEntries.some(function (entry) { return entry.importance >= 3; });
+}
+function skippedSeasonLineOf(season) {
+    const headline = seasonHeadlineOf(season.seasonEntries, season.playerWarPairKeys, []);
+    const headlineText = !headline ? 'A quiet season.' : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? EVENT_BY_ID[headline.eventId].name : sentenceOf(headline.text);
+    return season.resolvedSeason + ': ' + headlineText;
+}
+function skippedSeasonsHtml(skippedSeasonLines) {
+    if (!skippedSeasonLines.length) return '';
+    return '<div class="rp-section">The seasons before</div>' + skippedSeasonLines.map(function (line) { return reportLine(line); }).join('');
+}
+window.endYear = function () {
+    if (!hasPlayer() || isGuideActive()) return;
+    if (!isWorldRunning()) { showEnding(); return; }
+    if (afterSpeechBox) { window.hideSpeechBox(); return; }
+    if (isMomentPageOpen()) return;
+    // A report on screen has been read: the press closes it and goes on, unless a decision waits behind it.
+    if (!document.getElementById('report').classList.contains('off')) {
+        window.closeReport();
+        if (pendingDecisions().some(function (decision) { return !postponedDecisionIdsNow().has(decision.id); })) return;
+    }
+    // A decision on screen is answered first (or set aside with DECIDE LATER).
+    if (!document.getElementById('decision-dialog').classList.contains('off')) return;
+    window.hidePreview();
+    const skippedSeasonLines = [];
+    let season = advanceOneSeason();
+    for (let seasonNumber = 1; seasonNumber < SEASONS_IN_NEXT_YEAR && !isSeasonWorthStopping(season); seasonNumber++) {
+        skippedSeasonLines.push(skippedSeasonLineOf(season));
+        season = advanceOneSeason();
+    }
+    presentSeason(season, skippedSeasonLines);
 };
 
 window.reopenReport = function () {
@@ -2579,6 +2852,33 @@ function servingOptionsHtml(causeId) {
     return html;
 }
 
+// WHO STANDS AGAINST IT: for the declared cause, the player's rivals, each with the reason it is one, then the other
+// actors that push the cause's first measure the other way. For a cause only opened, those who would become rivals.
+const OTHER_ADVERSARIES_SHOWN = 2;
+function causeOpponentsHtml(causeId) {
+    const chosen = causeOfPlayer(world);
+    const isDeclared = Boolean(chosen && chosen.id === causeId);
+    let html = '<div class="dom-section-title" title="Your rivals work against you, and they measure the harm they do on your cause.">WHO STANDS AGAINST IT</div>';
+    if (!isDeclared) {
+        const wouldBeAdversaryIds = adversariesOf(world, causeId, world.player.id);
+        if (!wouldBeAdversaryIds.length) return html + '<div class="aims-note">Nobody pushes its first measure the other way today.</div>';
+        return html + '<div class="aims-note">Declare it, and these become your rivals beside the rival of your trade: they push its first measure the other way today.</div>'
+            + wouldBeAdversaryIds.map(function (actorId) { return '<div class="aims-line">' + escapeHtml(displayName(world, actorId)) + '</div>'; }).join('');
+    }
+    const rivalIds = rivalsOf(world, world.player.id);
+    html += rivalIds.map(function (rivalId) {
+            const rivalReason = rivalReasonOf(world, rivalId);
+            return '<div class="aims-line"><b>' + escapeHtml(displayName(world, rivalId)) + '</b>' + (rivalReason ? ' — ' + escapeHtml(rivalReason) : '') + ' · your rival</div>';
+        }).join('');
+    const otherAdversaries = (causeAdversariesOf(world) || []).filter(function (adversary) { return !rivalIds.includes(adversary.id); }).slice(0, OTHER_ADVERSARIES_SHOWN);
+    if (otherAdversaries.length) {
+        html += '<div class="aims-note">Also against it: ' + otherAdversaries.map(function (adversary) {
+            return escapeHtml(displayName(world, adversary.id) + ' (' + adversary.reason + ')');
+        }).join(' · ') + '</div>';
+    }
+    return html;
+}
+
 // The cause, on the globe: one line that opens its page.
 function causeLineHtml() {
     const chosen = causeOfPlayer(world);
@@ -2610,7 +2910,7 @@ function renderStrategy() {
             + '<div class="aims-note">' + escapeHtml(evaluation.summary) + '</div>' + conditionsHtml(evaluation)
             + (evaluation.hint ? '<div class="dom-section-title">HOW IT WORKS</div>' + sentenceLinesHtml(evaluation.hint) : '');
     } else if (shownId) {
-        servingColumnHtml = servingOptionsHtml(shownId);
+        servingColumnHtml = servingOptionsHtml(shownId) + causeOpponentsHtml(shownId);
     } else {
         servingColumnHtml = '<div class="dom-section-title">WHAT SERVES IT</div><div class="aims-note">Open a cause to see which actions and which answers of the AI policy tree serve it for your role.</div>';
     }
@@ -2932,7 +3232,7 @@ function powerSectionHtml() {
         : 'none — open TECH';
     return '<div class="dom-section-title">POWER POINTS AND RESEARCH</div><div class="dom-stats">'
         + statHtml('POWER POINTS', Math.floor(actor.powerPoints), '', termHoverText('powerPoints'))
-        + statHtml('POWER POINTS / SEASON', '+' + Math.round(income.net), 'dom-pos', 'What you are paid every season. Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
+        + statHtml('POWER POINTS / SEASON', signed(Math.round(income.net), 0), income.net < 0 ? 'dom-neg' : 'dom-pos', 'What you are paid every season. Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
         + (income.tribute ? statHtml(playerType() === 'corporation' ? 'RENT FROM CAPTURED GOVERNMENTS' : 'TRIBUTE FROM CLIENTS', '+' + Math.round(income.tribute), 'dom-pos') : '')
         + (income.bonus ? statHtml('FOCUSES AND DOCTRINE', '+' + Math.round(income.bonus), 'dom-pos', 'Lasting percentages on your base power points, from completed focuses and doctrine milestones') : '')
         + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
@@ -2976,7 +3276,7 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
     parts.economy = '<div class="dom-section-title">ECONOMY AND ARMY</div><div class="dom-stats">'
         + statHtml('GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B', '', termHoverText('gdp'))
         + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg', 'Growth of the economy over the last year. THIS SEASON, as growth a year: ' + (country.causes ? causesText(country.causes.gdpGrowth, 9) : ''))
-        + statHtml('COMPUTE', percent(country.computeAccess === undefined ? 1 : country.computeAccess), (country.computeAccess || 1) < 0.8 ? 'dom-neg' : '', termHoverText('computeAccess'))
+        + statHtml('COMPUTE', percent(country.computeAccess === undefined ? 1 : country.computeAccess), (country.computeAccess === undefined ? 1 : country.computeAccess) < 0.8 ? 'dom-neg' : '', termHoverText('computeAccess'))
         + statHtml('TRADE DEPENDENCE', percent(tradeDependenceOf(world, country)) + (isSelfSufficient(country) ? ' · self-sufficient' : ''), '', termHoverText('tradeDependence'))
         + statHtml('INFRASTRUCTURE', Math.round(country.infrastructure))
         + statHtml('LITERACY', percent(country.literacy))
@@ -3018,7 +3318,7 @@ function warsSectionHtml() {
             html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(displayName(world, war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
                 + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
         }
-        html += warOptionsOf(war).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+        html += warOptionsOf(war, true).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
     }
     for (const reparation of reparations) {
         html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(displayName(world, reparation.payerId) + ' pays ' + displayName(world, reparation.receiverId)) + '</span>'
@@ -3037,7 +3337,7 @@ function renderDomestic() {
     const actor = player();
     const actorType = playerType();
     let headerHtml = '<div class="dom-hdr"><div class="dom-flag">' + (actor.flag || actor.icon) + '</div><div><div class="dom-name">' + escapeHtml(actor.name) + '</div>';
-    if (actorType === 'state') headerHtml += '<span class="regime-pill rp-' + regimeClass(actor.regime) + '">' + regimeLabel(actor.regime) + '</span>' + (actor.bloc && actor.bloc !== actor.id ? '<span class="dom-faction">Bloc of ' + displayName(world, actor.bloc) + '</span>' : '');
+    if (actorType === 'state') headerHtml += '<span class="regime-pill rp-' + rulerClassOf(actor) + '">' + escapeHtml(rulerLabelOf(actor)) + '</span>' + (actor.bloc && actor.bloc !== actor.id ? '<span class="dom-faction">Bloc of ' + displayName(world, actor.bloc) + '</span>' : '');
     if (actorType === 'corporation') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
     if (actorType === 'nsa') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
     headerHtml += '</div></div>';

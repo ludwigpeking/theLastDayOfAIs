@@ -23,6 +23,9 @@
         <button class="btn btn-green" onclick="enterFullScreen(); showScreen('role')">CHOOSE YOUR ROLE</button>
         <button class="btn" onclick="enterFullScreen(); openSaves()">LOAD GAME</button>
     </div>
+    <!-- the address of the game and of its author, on the title screen only (never during play) -->
+    <img id="author-qr" src="author-qr.svg" alt="QR code of rattenstadt.com, the site of the author" title="The author's site: www.rattenstadt.com">
+    <img id="site-qr" src="site-qr.svg" alt="QR code of the-last-day-of-ais.vercel.app" title="Scan to play: the-last-day-of-ais.vercel.app">
 </div>
 
 <!-- Explanation of a term under the pointer -->
@@ -176,12 +179,14 @@
             <button class="hud-btn" id="btn-skip" onclick="skipMusicTrack()" title="Next track">⏭</button>
         </div>
         <button id="btn-spin" class="spinning" onclick="toggleSpin()">⏸ STOP SPIN</button>
-        <button class="btn btn-green" id="btn-end-season" onclick="endTurn()">END SEASON →</button>
+        <!-- the two buttons that end time stay side by side, at the right end of the bar -->
+        <span class="map-key">
+            <button class="hud-btn" id="btn-next-year" onclick="endYear()" title="Up to four seasons in a row. It stops after any season with a moment of the world, a decision, great news, a finished focus or a technology, and shows that season's report.">NEXT YEAR ⏩</button>
+            <button class="btn btn-green" id="btn-end-season" onclick="endTurn()">END SEASON →</button>
+        </span>
     </div>
 
     <!-- season report -->
-    <img id="author-qr" src="author-qr.svg" alt="QR code of rattenstadt.com, the site of the author" title="The author's site: www.rattenstadt.com">
-    <img id="site-qr" src="site-qr.svg" alt="QR code of the-last-day-of-ais.vercel.app" title="Scan to play: the-last-day-of-ais.vercel.app">
     <div id="decision-dialog" class="off"></div>
     <div id="report" class="off">
         <div class="rp-body" id="report-body"></div>
