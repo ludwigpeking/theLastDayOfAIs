@@ -131,13 +131,14 @@
         <div id="panel-self" class="side-panel surface off"></div>
         <!-- a country you clicked -->
         <div id="panel-country" class="side-panel surface off">
+            <!-- the name, the regime and how it stands with you; then what you can do there; the numbers on request -->
             <div class="p-head">
                 <div class="p-name title" id="cn-name">—</div>
                 <button class="panel-close" onclick="closeCountryPanel()" title="Close">✕</button>
             </div>
-            <div><span id="cn-regime" class="regime-pill"></span></div>
-            <div id="cn-stats"></div>
+            <div class="cn-standing"><span id="cn-regime" class="regime-pill"></span><span id="cn-relation" class="secondary"></span></div>
             <div id="cn-actions"></div>
+            <details id="cn-details" ontoggle="rememberCountryDetails(this.open)"><summary class="label">Details</summary><div id="cn-stats"></div></details>
         </div>
         <div id="turn-block">
             <div id="waiting" class="surface"></div>
@@ -196,7 +197,6 @@
     <div id="board-chronicle" class="board off"><div class="brd-body" id="chronicle-body"></div></div>
 </div>
 
-<div id="dbg"></div>
 
 <script type="importmap">
 {

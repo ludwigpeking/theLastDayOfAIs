@@ -844,7 +844,6 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
 
     // ── Input ────────────────────────────────────────────────────────────────
     const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-    const dbgEl = document.getElementById('dbg');
     const hoverLabel = document.getElementById('hover-label');
 
     window.addEventListener('mousemove', function (e) {
@@ -862,7 +861,6 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         const hits = ray.intersectObject(earth, false);   // surface only — skip clouds and war arcs (earth children)
         if (hits.length) {
             const uv = hits[0].uv;
-            dbgEl.textContent = `${(uv.x*360-180).toFixed(1)}° ${(90-uv.y*180).toFixed(1)}°`;
             const id = pickId(uv.x, uv.y);
             if (earthShader) earthShader.uniforms.uHover.value = id;
             if (id && isInteractive()) {
@@ -877,8 +875,8 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
                 hoverLabel.style.top = Math.max(8, labelTop) + 'px';
             } else { hoverLabel.classList.add('off'); }
         } else {
-            dbgEl.textContent = '';
-            if (earthShader) earthShader.uniforms.uHover.value = 0;
+            if (earthShader)
+ earthShader.uniforms.uHover.value = 0;
             hoverLabel.classList.add('off');
         }
     });

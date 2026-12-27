@@ -81,12 +81,23 @@ const TC_COLUMN_STEP=TC_BOX_WIDTH+TC_COLUMN_GAP,TC_ROW_STEP=TC_BOX_HEIGHT+TC_ROW
 const TC_TREE_WIDTH=2*TC_PADDING+TC_TIER_COUNT*TC_COLUMN_STEP-TC_COLUMN_GAP;
 const TC_TREE_HEIGHT=TC_HEADER_HEIGHT+2*TC_PADDING+TC_ROW_COUNT*TC_ROW_STEP-TC_ROW_GAP;
 const TC_DPR=window.devicePixelRatio||1;
-// The colour that means "you can research this now", in the tree and in the status line above it.
-const TC_READY_COLOR='#00e69a';
-// The colour of the thread: what is still to be researched on the way to the technology in view.
-const TC_THREAD_COLOR='#ffd166';
-const TC_WALKED_COLOR='#00d4aa';
-const TC_OPENS_COLOR='#7fc0ff';
+// The tree draws its interface in the colours of the design system (style.css): read from the tokens at every drawing, so
+// that the age of the world, which changes the accent, changes the tree too. Only the colours of the lines of work
+// (TC_DOM_META) are the tree's own: they carry data. Every token colour is a six-digit hex, so that an alpha can be added.
+function tcTokenColor(tokenName){return getComputedStyle(document.body).getPropertyValue(tokenName).trim();}
+function tcColors(){
+  return {
+    ready:tcTokenColor('--color-good'),         // can be researched now
+    thread:tcTokenColor('--color-accent'),      // still to be researched on the way to the technology in view
+    researching:tcTokenColor('--color-accent'), // in research now
+    walked:tcTokenColor('--color-good'),        // the way already researched
+    opens:tcTokenColor('--color-text-secondary'),
+    text:tcTokenColor('--color-text'),
+    muted:tcTokenColor('--color-text-muted'),
+    space:tcTokenColor('--color-space'),
+    font:tcTokenColor('--font'),
+  };
+}
 // How many technologies the status line names before it says "and more".
 const TC_STATUS_CHIP_COUNT=6;
 // Every label of the tree is drawn at this size, and no text on screen is smaller than the smallest readable size.
@@ -171,6 +182,7 @@ function tcDraw(){
   if(tcWrap.clientHeight&&tcWrap.clientHeight!==tcFittedViewHeight)tcFitView();
   tcCV.width=TC_TREE_WIDTH*TC_DPR;tcCV.height=TC_TREE_HEIGHT*TC_DPR;tcCV.style.width=TC_TREE_WIDTH+'px';tcCV.style.height=TC_TREE_HEIGHT+'px';
   tcCtx.setTransform(TC_DPR,0,0,TC_DPR,0,0);tcCtx.clearRect(0,0,TC_TREE_WIDTH,TC_TREE_HEIGHT);
+  const colors=tcColors();
   const focusNode=tcFocusNode();
   const ancestors=focusNode?tcAncestorsOf(focusNode.id):new Set();
   const childIds=new Set(focusNode?tcChildrenOf(focusNode.id).map(function(node){return node.id;}):[]);
@@ -179,9 +191,9 @@ function tcDraw(){
   // The tiers: a band and a numeral for each.
   for(let tier=0;tier<TC_TIER_COUNT;tier++){
     const bandX=TC_PADDING+tier*TC_COLUMN_STEP-TC_COLUMN_GAP/2;
-    tcCtx.fillStyle=tier%2===0?'rgba(255,255,255,0.035)':'rgba(255,255,255,0.012)';
+    tcCtx.fillStyle=colors.text+(tier%2===0?'09':'03');
     tcCtx.fillRect(bandX,0,TC_COLUMN_STEP,TC_TREE_HEIGHT);
-    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='600 '+TC_LABEL_FONT_PIXELS+'px "Segoe UI",system-ui,sans-serif';tcCtx.textAlign='center';
+    tcCtx.fillStyle=colors.muted;tcCtx.font='600 '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.textAlign='center';
     tcCtx.fillText(TC_TIER_NUMERALS[tier]||String(tier+1),bandX+TC_COLUMN_STEP/2,TC_HEADER_HEIGHT-4);
   }
 
@@ -189,10 +201,10 @@ function tcDraw(){
   TECHS.forEach(function(node){node.pre.forEach(function(parentId){
     const parent=TC_NM[parentId];
     if(!parent||node.tier-parent.tier!==1||(isOnThread(node.id)&&isOnThread(parentId)))return;
-    tcStrokeEdge(parent,node,'rgba(170,190,210,0.16)',1);
+    tcStrokeEdge(parent,node,colors.muted+'44',1);
   });});
   if(focusNode){
-    tcChildrenOf(focusNode.id).forEach(function(child){tcStrokeEdge(focusNode,child,TC_OPENS_COLOR+'aa',1.5);});
+    tcChildrenOf(focusNode.id).forEach(function(child){tcStrokeEdge(focusNode,child,colors.opens+'aa',1.5);});
     // Walked lines first, the lines still to be walked on top of them.
     [true,false].forEach(function(drawsWalked){
       TECHS.forEach(function(node){
@@ -201,7 +213,7 @@ function tcDraw(){
           const parent=TC_NM[parentId];if(!parent)return;
           const isWalked=research.isResearched(parentId)&&research.isResearched(node.id);
           if(isWalked!==drawsWalked)return;
-          if(isWalked)tcStrokeEdge(parent,node,TC_WALKED_COLOR+'99',1.5);else tcStrokeEdge(parent,node,TC_THREAD_COLOR,2.5);
+          if(isWalked)tcStrokeEdge(parent,node,colors.walked+'99',1.5);else tcStrokeEdge(parent,node,colors.thread,2.5);
         });
       });
     });
@@ -215,27 +227,28 @@ function tcDraw(){
     const isDone=research.isResearched(node.id),isResearching=tcIsResearching(node.id);
     const isReady=!isDone&&!isResearching&&!isClosed&&node.pre.every(research.isResearched);
     let fill,border,borderWidth,textColor;
-    if(isClosed){fill='rgba(26,26,30,0.7)';border='rgba(90,90,90,0.45)';borderWidth=1;textColor='rgba(120,120,125,0.95)';}
-    else if(isDone){fill=domain.bg+'40';border=domain.bg+'aa';borderWidth=1;textColor='#e8eef4';}
-    else if(isResearching){fill='rgba(14,30,58,0.96)';border='#4a9eff';borderWidth=2.5;textColor='#ffffff';}
-    else if(isReady){fill=domain.bg;border=TC_READY_COLOR;borderWidth=2.5;textColor='#000000';}
-    else{fill='rgba(20,24,32,0.95)';border=domain.bg+'55';borderWidth=1;textColor=domain.bg+'cc';}
-    if(isThread&&!isDone&&!isResearching&&!isReady&&!isClosed){border=TC_THREAD_COLOR;borderWidth=2;textColor='#ffe9b0';}
-    if(isOpened&&!isDone&&!isReady&&!isClosed){border=TC_OPENS_COLOR;borderWidth=1.5;}
+    if(isClosed){fill=colors.space+'b3';border=colors.muted+'55';borderWidth=1;textColor=colors.muted;}
+    else if(isDone){fill=domain.bg+'40';border=domain.bg+'aa';borderWidth=1;textColor=colors.text;}
+    else if(isResearching){fill=colors.space+'f5';border=colors.researching;borderWidth=2.5;textColor=colors.text;}
+    else if(isReady){fill=domain.bg;border=colors.ready;borderWidth=2.5;textColor=colors.space;}
+    else{fill=colors.space+'f2';border=domain.bg+'55';borderWidth=1;textColor=domain.bg+'cc';}
+    if(isThread&&!isDone&&!isResearching&&!isReady&&!isClosed){border=colors.thread;borderWidth=2;textColor=colors.text;}
+    if(isOpened&&!isDone&&!isReady&&!isClosed){border=colors.opens;borderWidth=1.5;}
     tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.fillStyle=fill;tcCtx.fill();
     if(isResearching){
       const project=tcGetResearch(node.id),projectCost=research.costFor(node.id)||node.cost;
       const doneShare=projectCost>0?Math.min(1,project.progress/projectCost):1;
       tcCtx.save();tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.clip();
-      tcCtx.fillStyle='rgba(47,127,224,0.55)';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
+      tcCtx.fillStyle=colors.researching+'55';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
     }
     tcRoundedRect(box.x,box.y,box.w,box.h,4);
-    if(isReady){tcCtx.shadowColor=TC_READY_COLOR;tcCtx.shadowBlur=10;}
+    if(isReady){tcCtx.shadowColor=colors.ready;tcCtx.shadowBlur=10;}
     tcCtx.strokeStyle=border;tcCtx.lineWidth=borderWidth;tcCtx.stroke();tcCtx.shadowBlur=0;
-    if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle='#ffffff';tcCtx.lineWidth=2;tcCtx.stroke();}
+    if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle=colors.text;tcCtx.lineWidth=2;tcCtx.stroke();}
     // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
-    tcCtx.fillStyle=isClosed?'rgba(90,90,90,0.6)':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
-    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'600':'400')+' '+TC_LABEL_FONT_PIXELS+'px "Segoe UI",system-ui,sans-serif';tcCtx.fillStyle=textColor;
+    tcCtx.fillStyle=isClosed?colors.muted+'99':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
+    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'600':'400')+' '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.fillStyle=textColor;
+
     const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=13;
     const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+4;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+box.w/2+2,firstBaseline+index*lineHeight);});
@@ -256,20 +269,24 @@ function tcUpdateStatus(){
   const status=document.getElementById('tc-status');if(!status)return;
   status.innerHTML='';
   const project=research.currentProject(),readyTechs=tcReadyTechs();
-  const lead=tcEl('span',project?'tc-status-now':'tc-status-warn');
+  // First what is in research (a word, the name, the share done), or that nothing is; then what could be begun.
+  const word=tcEl('span','label');word.textContent=project?'In research':'Nothing in research';status.appendChild(word);
   if(project){
     const projectCost=research.costFor(project.techId)||project.cost||1;
-    lead.textContent='RESEARCHING: '+TC_NM[project.techId].name+' \u2014 '+Math.min(100,Math.round(100*project.progress/projectCost))+'%';
-    lead.dataset.tech=project.techId;lead.classList.add('tc-status-link');
-  }else lead.textContent=readyTechs.length?'\u26A0 NOTHING IN RESEARCH \u2014 PICK ONE:':'NOTHING LEFT TO RESEARCH';
-  status.appendChild(lead);
-  if(project&&readyTechs.length){const next=tcEl('span','tc-status-label');next.textContent='READY TO RESEARCH:';status.appendChild(next);}
+    const lead=tcEl('span','tc-status-now tc-status-link');
+    lead.textContent=TC_NM[project.techId].name+' \u00B7 '+Math.min(100,Math.round(100*project.progress/projectCost))+'%';
+    lead.dataset.tech=project.techId;status.appendChild(lead);
+  }else{
+    const lead=tcEl('span','tc-status-warn');lead.textContent=readyTechs.length?'Choose one: a green box, or one of these':'Nothing is left to research';status.appendChild(lead);
+  }
+  if(project&&readyTechs.length){const next=tcEl('span','label');next.textContent='Ready';status.appendChild(next);}
   readyTechs.slice(0,TC_STATUS_CHIP_COUNT).forEach(function(node){
     const chip=tcEl('button','tc-chip'+(project?'':' urgent'));
-    chip.textContent='\u25B6 '+node.name+' \u00B7 '+(research.costFor(node.id)||node.cost);
+    chip.textContent=node.name;chip.title=(research.costFor(node.id)||node.cost)+' research points';
     chip.dataset.tech=node.id;status.appendChild(chip);
   });
-  if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','tc-status-label');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more glow green in the tree';status.appendChild(more);}
+  if(readyTechs.length>TC_STATUS_CHIP_COUNT){const more=tcEl('span','muted');more.textContent='+'+(readyTechs.length-TC_STATUS_CHIP_COUNT)+' more in green';status.appendChild(more);}
+
 }
 // Keeps the tree inside the view: it cannot be dragged away, and a tree smaller than the view sits at its start.
 function tcClampView(){
@@ -294,13 +311,14 @@ function tcApplyT(){
 }
 
 function tcEl(tag,cls){const e=document.createElement(tag);if(cls)e.className=cls;return e;}
-// One pronounced number with its caption under it.
-function tcNumberTile(valueText, caption, valueColor, captionColor){
-  const tile=tcEl('div','tc-nc-num'),value=tcEl('div','tc-nc-num-val'),label=tcEl('div','tc-nc-num-lbl');
-  value.textContent=valueText;value.style.color=valueColor;label.textContent=caption;label.style.color=captionColor;
+// One pronounced number with its caption under it. toneClass: good, bad or muted (classes of the design system).
+function tcNumberTile(valueText, caption, toneClass){
+  const tile=tcEl('div','tc-nc-num'),value=tcEl('div','tc-nc-num-val'+(toneClass?' '+toneClass:'')),label=tcEl('div','tc-nc-num-lbl');
+  value.textContent=valueText;label.textContent=caption;
   tile.appendChild(value);tile.appendChild(label);return tile;
 }
-function tcSectionLabel(text, color){const label=tcEl('div','tc-nc-label');label.textContent=text;label.style.color=color;return label;}
+function tcSectionLabel(text){const label=tcEl('div','tc-nc-label');label.textContent=text;return label;}
+function tcTextLine(text,cls){const line=tcEl('div',cls);line.textContent=text;return line;}
 // A row of technology names, each a button that brings that technology into view.
 function tcTechLinks(nodes){
   const row=tcEl('div','tc-nc-links');
@@ -313,13 +331,14 @@ function tcTechLinks(nodes){
   return row;
 }
 
-// The technology in view, in the panel beside the tree: what it needs, the button to research it, what it gives and what it leads to.
+// The technology in view, in the panel beside the tree. It leads with what can be done: its name, its price and the
+// button (BEGIN RESEARCH is the screen's primary button when nothing is in research); then what it needs, what it is,
+// what it leads to and what it gives. Its line of work keeps its own colour on the tag (data); the rest is in the system.
 function tcUpdateCard(){
   if(!tcDetail)return;tcDetail.innerHTML='';
   const selectedNode=tcFocusNode();
   if(!selectedNode)return;
   const domain=TC_DOM_META[selectedNode.domain],effects=selectedNode.effects[tcCP];
-  const lightColor=domain.bg,strongColor=domain.textDark;
   const card=tcEl('div','tc-node-card');
   const inner=tcEl('div','tc-nc-inner');card.appendChild(inner);
 
@@ -329,113 +348,110 @@ function tcUpdateCard(){
   const activeProject=tcGetResearch(selectedNode.id);
   const progressPoints=activeProject?activeProject.progress:0;
   const progressPercent=researchCost>0?Math.min(100,Math.round(progressPoints/researchCost*100)):100;
-
-  const topRow=tcEl('div','tc-nc-toprow'),tag=tcEl('span','tc-nc-tag'),cost=tcEl('span','tc-nc-cost');
-  tag.textContent=domain.label+' \u00B7 tier '+(TC_TIER_NUMERALS[selectedNode.tier]||selectedNode.tier+1);tag.style.background=lightColor;tag.style.color=strongColor;
-  cost.textContent=researchCost+' research pts';cost.style.color=lightColor;
-  topRow.appendChild(tag);topRow.appendChild(cost);inner.appendChild(topRow);
-  const title=tcEl('div','tc-nc-title');title.textContent=selectedNode.name;title.style.color=lightColor;inner.appendChild(title);
-
-  // The research button comes first, so that it is never below the fold.
-  let buttonState='cant',buttonText='';
-  const missing=tcMissingBefore(selectedNode.id);
-  if(isDone){buttonState='done';buttonText='\u2713 RESEARCHED';}
-  else if(activeProject){buttonState='progress';buttonText='RESEARCHING\u2026 '+progressPercent+'% ('+Math.round(progressPoints)+'/'+researchCost+') \u2014 click to cancel';}
-  else if(access===false){buttonState='cant';buttonText='NO ACCESS FOR YOUR POLITY';}
-  else if(!hasAllPrerequisites){buttonState='cant';buttonText=missing.length+' TECHNOLOG'+(missing.length===1?'Y':'IES')+' TO RESEARCH FIRST';}
-  else{buttonState='can';buttonText='START RESEARCH ('+researchCost+')';}
   const currentProject=research.currentProject();
-  if(activeProject||isDone){
-    const bar=tcEl('div','tc-nc-progbar'),fill=tcEl('div','');
-    fill.style.cssText='width:'+(isDone?100:progressPercent)+'%;height:100%;background:'+(isDone?'#4ade80':'#4a9eff')+';';
+
+  const topRow=tcEl('div','tc-nc-toprow'),tag=tcEl('span','tc-nc-tag'),cost=tcEl('span','muted');
+  tag.textContent=domain.label+' \u00B7 tier '+(TC_TIER_NUMERALS[selectedNode.tier]||selectedNode.tier+1);tag.style.background=domain.bg;tag.style.color=domain.textDark;
+  cost.textContent=researchCost+' research points';
+  topRow.appendChild(tag);topRow.appendChild(cost);inner.appendChild(topRow);
+  inner.appendChild(tcTextLine(selectedNode.name,'title tc-nc-title'));
+
+  // What can be done about it, first, so that it is never below the fold.
+  const missing=tcMissingBefore(selectedNode.id);
+  if(isDone||activeProject){
+    const bar=tcEl('div','tc-nc-progbar'),fill=tcEl('div','tc-nc-progfill'+(isDone?' done':''));
+    fill.style.width=(isDone?100:progressPercent)+'%';
     bar.appendChild(fill);inner.appendChild(bar);
   }
-  const researchButton=tcEl('button','tc-nc-research '+buttonState);researchButton.textContent=buttonText;
-  researchButton.onclick=function(clickEvent){
-    clickEvent.stopPropagation();
-    if(buttonState==='can')tcResearch(selectedNode.id,researchCost);
-    else if(buttonState==='progress')tcCancelResearch(selectedNode.id);
-  };
-  inner.appendChild(researchButton);
-  if(buttonState==='can'&&currentProject){
-    const switchNote=tcEl('div','tc-nc-tech');switchNote.textContent='Switching abandons progress on '+TC_NM[currentProject.techId].name;switchNote.style.color='#fbbf24';inner.appendChild(switchNote);
+  if(isDone)inner.appendChild(tcTextLine('\u2713 Researched','good'));
+  else if(activeProject){
+    inner.appendChild(tcTextLine(progressPercent+'% done \u00B7 '+Math.round(progressPoints)+' of '+researchCost+' points','secondary'));
+    const stopButton=tcEl('button','button tc-nc-stop');stopButton.textContent='Stop this research';
+    stopButton.onclick=function(clickEvent){clickEvent.stopPropagation();tcCancelResearch(selectedNode.id);};
+    inner.appendChild(stopButton);
+  }else if(access===false)inner.appendChild(tcTextLine('Not open to your kind of power','bad'));
+  else if(!hasAllPrerequisites)inner.appendChild(tcTextLine(missing.length+(missing.length===1?' technology':' technologies')+' to research first','bad'));
+  else{
+    // Nothing in research: this is the thing to do, the screen's one primary button. Something in research: a quiet switch.
+    const researchButton=tcEl('button','button tc-nc-research can'+(currentProject?'':' button-primary'));
+    researchButton.textContent=currentProject?'Research this instead':'Begin research';
+    researchButton.onclick=function(clickEvent){clickEvent.stopPropagation();tcResearch(selectedNode.id,researchCost);};
+    inner.appendChild(researchButton);
+    if(currentProject)inner.appendChild(tcTextLine('Switching abandons the progress on '+TC_NM[currentProject.techId].name+'.','accent'));
   }
 
   // The thread: what stands between you and this technology, earliest first. The first of them can be begun now.
   if(!isDone&&missing.length){
-    inner.appendChild(tcSectionLabel('The way there \u2014 research in this order',TC_THREAD_COLOR));
+    inner.appendChild(tcSectionLabel('The way there, in this order'));
     inner.appendChild(tcTechLinks(missing));
   }else if(selectedNode.pre.length){
-    inner.appendChild(tcSectionLabel('Built on',lightColor+'99'));
+    inner.appendChild(tcSectionLabel('Built on'));
     inner.appendChild(tcTechLinks(selectedNode.pre.map(function(id){return TC_NM[id];}).filter(Boolean)));
   }
 
-  const description=tcEl('div','tc-nc-desc');description.textContent=selectedNode.desc;description.style.color=lightColor+'dd';inner.appendChild(description);
-
-  // What it leads to: the technologies it opens, your AI capability with it, and the rules of the game that name it.
-  const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
-  const opened=tcChildrenOf(selectedNode.id);
-  if(opened.length||(leads&&(leads.lines.length||leads.capabilityText))){
-    inner.appendChild(tcSectionLabel('Leads to',TC_OPENS_COLOR));
-    const leadList=tcEl('div','tc-nc-events');
-    function addLead(markText,text,markColor){
-      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',''),body=tcEl('span','');
-      mark.textContent=markText;mark.style.color=markColor;body.textContent=text;body.style.color=lightColor+'dd';
-      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
-    }
-    if(leads&&leads.capabilityText)addLead('AI',leads.capabilityText,'#4ade80');
-    if(leads)leads.lines.forEach(function(line){addLead('\u2192',line,'#fbbf24');});
-    if(leadList.children.length)inner.appendChild(leadList);
-    if(opened.length)inner.appendChild(tcTechLinks(opened));
-  }
+  inner.appendChild(tcTextLine(selectedNode.desc,'tc-nc-desc'));
 
   // What it gives you: three large numbers.
-  inner.appendChild(tcSectionLabel('Gives you \u2014 as '+TC_PL[tcCP],lightColor+'99'));
+  inner.appendChild(tcSectionLabel('Gives you, as '+TC_PL[tcCP]));
   const statRow=tcEl('div','tc-nc-nums');
   const statCaptions={tech_buff:'Research',gdp_buff:'Economy',mil_buff:'Military'};
   ['tech_buff','gdp_buff','mil_buff'].forEach(function(statKey){
     const statPercent=effects[statKey];
-    statRow.appendChild(tcNumberTile((statPercent>0?'+':'')+statPercent+'%',statCaptions[statKey],statPercent>0?'#4ade80':statPercent<0?'#f87171':'#777',lightColor+'99'));
+    statRow.appendChild(tcNumberTile((statPercent>0?'+':'')+statPercent+'%',statCaptions[statKey],statPercent>0?'good':statPercent<0?'bad':'muted'));
   });
   inner.appendChild(statRow);
+
+  // What it leads to: your AI capability with it, the rules of the game that name it, and the technologies it opens.
+  const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
+  const opened=tcChildrenOf(selectedNode.id);
+  if(opened.length||(leads&&(leads.lines.length||leads.capabilityText))){
+    inner.appendChild(tcSectionLabel('Leads to'));
+    const leadList=tcEl('div','tc-nc-events');
+    function addLead(markText,text,markClass){
+      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',markClass),body=tcEl('span','secondary');
+      mark.textContent=markText;body.textContent=text;
+      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
+    }
+    if(leads&&leads.capabilityText)addLead('AI',leads.capabilityText,'machine');
+    if(leads)leads.lines.forEach(function(line){addLead('\u2192',line,'muted');});
+    if(leadList.children.length)inner.appendChild(leadList);
+    if(opened.length)inner.appendChild(tcTechLinks(opened));
+  }
 
   // What it does to the world: the engine's summary, one number per tile ("AI risk +1.2" -> "+1.2" over "AI risk").
   const worldParts=String(research.mechanicsSummary(selectedNode.id)||'').split(' \u00b7 ').filter(Boolean);
   const hasWorldNumbers=worldParts.some(function(part){return /[0-9%]$/.test(part);});
-  if(worldParts.length&&!hasWorldNumbers){
-    inner.appendChild(tcSectionLabel('Does to the world',lightColor+'99'));
-    const worldText=tcEl('div','tc-nc-desc');worldText.textContent=worldParts.join(' \u00b7 ');worldText.style.color=lightColor+'dd';inner.appendChild(worldText);
-  }
-  if(hasWorldNumbers){
-    inner.appendChild(tcSectionLabel('Does to the world',lightColor+'99'));
-    const worldRow=tcEl('div','tc-nc-nums tc-nc-wrap');
-    worldParts.forEach(function(part){
-      const lastSpace=part.lastIndexOf(' ');
-      const valueText=lastSpace>0?part.slice(lastSpace+1):part,caption=lastSpace>0?part.slice(0,lastSpace):'';
-      worldRow.appendChild(tcNumberTile(valueText,caption,'#fbbf24',lightColor+'99'));
-    });
-    inner.appendChild(worldRow);
+  if(worldParts.length){
+    inner.appendChild(tcSectionLabel('Does to the world'));
+    if(!hasWorldNumbers)inner.appendChild(tcTextLine(worldParts.join(' \u00b7 '),'tc-nc-desc'));
+    else{
+      const worldRow=tcEl('div','tc-nc-nums tc-nc-wrap');
+      worldParts.forEach(function(part){
+        const lastSpace=part.lastIndexOf(' ');
+        const valueText=lastSpace>0?part.slice(lastSpace+1):part,caption=lastSpace>0?part.slice(0,lastSpace):'';
+        worldRow.appendChild(tcNumberTile(valueText,caption,''));
+      });
+      inner.appendChild(worldRow);
+    }
   }
 
   // Events it makes more likely: the three most likely, each with its yearly chance.
   const drivenEvents=research.drivenEvents(selectedNode.id).slice().sort(function(first,second){return second.probability-first.probability;});
   if(drivenEvents.length){
-    inner.appendChild(tcSectionLabel('Makes these events likelier (chance per year)',lightColor+'99'));
+    inner.appendChild(tcSectionLabel('Makes these likelier, chance a year'));
     const eventList=tcEl('div','tc-nc-events');
     const TC_SHOWN_EVENT_COUNT=3;
     drivenEvents.slice(0,TC_SHOWN_EVENT_COUNT).forEach(function(drivenEvent){
-      const row=tcEl('div','tc-nc-event'),chance=tcEl('b',''),name=tcEl('span','');
-      chance.textContent=Math.round(drivenEvent.probability*100)+'%';chance.style.color='#f87171';name.textContent=drivenEvent.name;name.style.color=lightColor+'dd';
+      const row=tcEl('div','tc-nc-event'),chance=tcEl('b','bad'),name=tcEl('span','secondary');
+      chance.textContent=Math.round(drivenEvent.probability*100)+'%';name.textContent=drivenEvent.name;
       row.appendChild(chance);row.appendChild(name);eventList.appendChild(row);
     });
-    if(drivenEvents.length>TC_SHOWN_EVENT_COUNT){const more=tcEl('div','tc-nc-event');more.textContent='+ '+(drivenEvents.length-TC_SHOWN_EVENT_COUNT)+' more';more.style.color=lightColor+'88';eventList.appendChild(more);}
+    if(drivenEvents.length>TC_SHOWN_EVENT_COUNT)eventList.appendChild(tcTextLine('+ '+(drivenEvents.length-TC_SHOWN_EVENT_COUNT)+' more','muted'));
     inner.appendChild(eventList);
   }
 
-  const technicalDetail=tcEl('div','tc-nc-tech');technicalDetail.textContent=selectedNode.tech;technicalDetail.style.color=lightColor+'88';inner.appendChild(technicalDetail);
-  const accessLine=tcEl('div','tc-nc-tech');
-  accessLine.textContent='Open to: '+['dem','auth','corp','ns'].map(function(polityKey){const polityAccess=selectedNode.access[polityKey];return TC_PL[polityKey]+' '+(polityAccess===true?'\u2713':polityAccess==='partial'?'(costlier)':'\u2717');}).join(' \u00b7 ');
-  accessLine.style.color=lightColor+'88';inner.appendChild(accessLine);
+  inner.appendChild(tcTextLine(selectedNode.tech,'tc-nc-tech muted'));
+  inner.appendChild(tcTextLine('Open to: '+['dem','auth','corp','ns'].map(function(polityKey){const polityAccess=selectedNode.access[polityKey];return TC_PL[polityKey]+' '+(polityAccess===true?'\u2713':polityAccess==='partial'?'(costlier)':'\u2717');}).join(' \u00b7 '),'tc-nc-tech muted'));
   tcDetail.appendChild(card);
 }
 // Buffs and research completion are applied by the simulation engine; kept for API compatibility.

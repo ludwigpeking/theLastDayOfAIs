@@ -102,6 +102,36 @@ function percent(value) { return Math.round(100 * value) + '%'; }
 function signed(value, digits) { const text = Number(value).toFixed(digits === undefined ? 0 : digits); return value >= 0 ? '+' + text : text; }
 function escapeHtml(text) { return String(text).replace(/[&<>"]/g, function (character) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]; }); }
 
+// ── Flags: a flag emoji is two "regional indicator" letters, and Windows draws them as two plain letters. Wherever a flag
+//    stands as an icon it is drawn as those two letters in a small bordered badge, the same on every system. Another
+//    emblem (the icon of a corporation or a movement) stays as it is, in a box of the same size. In running text the flags
+//    are left out. ──
+const REGIONAL_INDICATOR_FIRST_CODE = 0x1F1E6;
+const REGIONAL_INDICATOR_LAST_CODE = 0x1F1FF;
+const LETTER_A_CODE = 65;
+const FLAG_PATTERN = /[\u{1F1E6}-\u{1F1FF}]{2}\s?/gu;
+function flagLettersOf(symbol) {
+    const codePoints = Array.from(String(symbol || '')).map(function (character) { return character.codePointAt(0); });
+    const isFlag = codePoints.length === 2 && codePoints.every(function (code) { return code >= REGIONAL_INDICATOR_FIRST_CODE && code <= REGIONAL_INDICATOR_LAST_CODE; });
+    return isFlag ? codePoints.map(function (code) { return String.fromCharCode(LETTER_A_CODE + code - REGIONAL_INDICATOR_FIRST_CODE); }).join('') : null;
+}
+function flagBadgeHtml(symbol) {
+    if (!symbol) return '';
+    const letters = flagLettersOf(symbol);
+    return letters ? '<span class="flag-badge">' + letters + '</span>' : '<span class="flag-badge emblem-badge">' + escapeHtml(symbol) + '</span>';
+}
+function withoutFlags(text) { return String(text).replace(FLAG_PATTERN, ''); }
+// A name with its badge in front, as HTML (displayName gives the flag as text).
+function badgedNameHtml(actorId) {
+    const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
+    if (!actor) return escapeHtml(actorId);
+    return flagBadgeHtml(actor.flag || actor.icon) + ' ' + escapeHtml(actor.name);
+}
+function plainNameOf(actorId) {
+    const actor = world.countries[actorId] || world.corporations[actorId] || world.nonStateActors[actorId];
+    return actor ? actor.name : String(actorId);
+}
+
 function flavorKeyForPlayer() {
     const actorType = playerType();
     if (actorType === 'corporation') return 'corporation';
@@ -688,9 +718,9 @@ function renderWarStrip() {
         const attackerWidthPercent = Math.round(100 * attackerMorale / Math.max(1, attackerMorale + defenderMorale));
         const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
         const breakingName = attackerMorale < BREAKING_EDGE_MORALE ? attacker.name : defenderMorale < BREAKING_EDGE_MORALE ? defender.name : '';
-        return '<div class="war-row" title="' + escapeHtml(warHoverText(war)) + '"><span class="war-side">' + attacker.flag + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
+        return '<div class="war-row" title="' + escapeHtml(warHoverText(war)) + '"><span class="war-side">' + flagBadgeHtml(attacker.flag) + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
             + '<span class="war-bar"><span class="war-fill" style="width:' + attackerWidthPercent + '%"></span></span>'
-            + '<span class="war-side"><b>' + defenderMorale + '</b> ' + escapeHtml(defender.name) + ' ' + defender.flag + '</span>'
+            + '<span class="war-side"><b>' + defenderMorale + '</b> ' + escapeHtml(defender.name) + ' ' + flagBadgeHtml(defender.flag) + '</span>'
             + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + (breakingName ? ' · ⚠ ' + escapeHtml(breakingName) + ' is breaking' : '') + '</span></div>';
     }).join('');
 }
@@ -836,7 +866,7 @@ function updateHUD() {
     document.getElementById('turn-date').textContent = seasonLabel(world);
     document.getElementById('turn-count').textContent = 'season ' + (world.maxTurns ? Math.min(world.turn, world.maxTurns) + ' of ' + world.maxTurns : world.turn);
     document.getElementById('status-age').textContent = phaseOf();
-    document.getElementById('status-flag').textContent = actor.flag || actor.icon || '';
+    document.getElementById('status-flag').innerHTML = flagBadgeHtml(actor.flag || actor.icon);
     document.getElementById('role-badge').textContent = actor.name;
     const chosenCause = causeOfPlayer(world);
     document.getElementById('status-cause').textContent = chosenCause ? chosenCause.name : 'No cause declared';
@@ -860,19 +890,42 @@ function updateHUD() {
     document.getElementById('tb-tech').innerHTML = 'Technology' + (isResearchIdle ? '<span class="tab-dot"></span>' : '');
 }
 
-function addMessage(text, type, detailHtml) {
-    uiMessages.unshift({ text: text, type: type || '', turn: world ? world.turn : 1, detailHtml: detailHtml || '' });
+// kind: 'news' (a line of the world's news), 'technology' (a technology the player gained), or none (what the interface
+// says to the player). Only news and technologies are shown under THIS SEASON.
+function addMessage(text, type, detailHtml, kind) {
+    uiMessages.unshift({ text: text, type: type || '', turn: world ? world.turn : 1, detailHtml: detailHtml || '', kind: kind || '' });
     renderEventLog();
 }
 
-// THIS SEASON, bottom left: the three latest lines of news, and the way to the full report.
+// THIS SEASON, bottom left: the three latest lines of the world's news, each with a quiet word for its kind, and the way
+// to the full report. The engine's tag ("[SECURITY] World: …") becomes that word; flags are left out of the line.
 const NEWS_LINES_SHOWN = 3;
+const NEWS_TAG_PATTERN = /^\[([A-Z_ ]+)\]\s*/;
+const TECHNOLOGY_PREFIX = 'TECH ACQUIRED: ';
+function isNewsMessage(message) {
+    if (message.kind) return message.kind === 'news' || message.kind === 'technology';
+    // A message kept in a save made before messages had a kind.
+    return NEWS_TAG_PATTERN.test(message.text) || message.text.indexOf(TECHNOLOGY_PREFIX) === 0;
+}
+function newsLinePartsOf(message) {
+    let text = withoutFlags(message.text);
+    let kindWord = message.kind === 'technology' ? 'Technology' : 'News';
+    if (text.indexOf(TECHNOLOGY_PREFIX) === 0) { text = text.slice(TECHNOLOGY_PREFIX.length); kindWord = 'Technology'; }
+    const tagMatch = text.match(NEWS_TAG_PATTERN);
+    if (tagMatch) {
+        kindWord = tagMatch[1].charAt(0) + tagMatch[1].slice(1).toLowerCase().replace(/_/g, ' ');
+        text = text.slice(tagMatch[0].length).replace(/^World: /, '');
+    }
+    return { kindWord: kindWord, text: text };
+}
 function renderEventLog() {
     const element = document.getElementById('event-log');
+    const newsMessages = uiMessages.filter(isNewsMessage).slice(0, NEWS_LINES_SHOWN);
     element.innerHTML = '<div class="label">This season</div>'
-        + uiMessages.slice(0, NEWS_LINES_SHOWN).map(function (message) {
-            return '<div class="news-line ' + message.type + '"><span class="news-season">' + SEASON_NAMES[(Math.max(1, message.turn) - 1) % SEASON_NAMES.length] + '</span><span>' + escapeHtml(message.text) + '</span></div>';
-        }).join('')
+        + (newsMessages.length ? newsMessages.map(function (message) {
+            const parts = newsLinePartsOf(message);
+            return '<div class="news-line ' + message.type + '"><span class="news-kind">' + escapeHtml(parts.kindWord) + '</span><span class="news-text">' + escapeHtml(parts.text) + '</span></div>';
+        }).join('') : '<div class="secondary">A quiet season so far.</div>')
         + (lastReportHtml ? '<button class="news-more" onclick="reopenReport()">Full report →</button>' : '');
 }
 
@@ -1023,7 +1076,7 @@ function boardActionsHtml(place, categories, title) {
     const options = ownOptionsAt(place, categories);
     const locked = lockedActionsAt(place, categories);
     if (!options.length && !locked.length) return '';
-    return (title ? '<div class="act-hdr">' + title + '</div>' : '') + '<div class="dom-stats dom-actions">'
+    return (title ? '<div class="act-hdr">' + title + '</div>' : '') + '<div class="action-grid">'
         + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
@@ -1046,8 +1099,9 @@ function renderTechActions() {
     const options = ownOptionsAt('tech');
     const locked = lockedActionsAt('tech');
     element.innerHTML = options.length || locked.length
-        ? '<span class="tc-status-label">YOUR ACTIONS ON RESEARCH AND AI:</span>' + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
-            + locked.map(lockedButtonHtml).join('')
+        ? '<div class="act-hdr">Your actions on research and AI</div><div class="action-grid">' + options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+            + locked.map(lockedButtonHtml).join('') + '</div>'
+
         : '';
 }
 
@@ -1093,7 +1147,7 @@ function actionButtonHtml(option, buttonClass) {
     const affordable = option.cost <= actor.powerPoints;
     const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
     const targetSuffix = option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
-        ? ': ' + displayName(world, option.targetId) : option.action.targets === 'war' ? warSuffixOf(option.targetId) : '';
+        ? ': ' + plainNameOf(option.targetId) : option.action.targets === 'war' ? warSuffixOf(option.targetId) : '';
     const isNuclearStrike = option.action.id === 'nuclear_strike';
     const isArmed = isNuclearStrike && armedNuclearWarId === String(option.targetId);
     const pressHandler = isNuclearStrike && !isArmed ? 'armNuclearStrike(\'' + option.targetId + '\')' : 'doAction(\'' + option.action.id + '\',\'' + option.targetId + '\')';
@@ -1120,7 +1174,7 @@ const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'World tension', 
 
 // One line of an action's expected changes, in the player's words.
 function describeExpectedChange(change) {
-    const where = change.countryId && world.countries[change.countryId] ? displayName(world, change.countryId) + ': ' : '';
+    const where = change.countryId && world.countries[change.countryId] ? plainNameOf(change.countryId) + ': ' : '';
     switch (change.kind) {
         case 'param': {
             const display = PARAMETER_DISPLAY[change.key] || { label: change.key, kind: 'index' };
@@ -1135,14 +1189,14 @@ function describeExpectedChange(change) {
         case 'followers': return where + world.nonStateActors[change.key].name + ' followers ' + signed(100 * change.delta, 2) + ' pts';
         case 'world': return (WORLD_LABELS[change.key] || change.key) + ' ' + signed(change.delta, 1);
         case 'share': return where + world.corporations[change.key].name + ' market share ' + signed(change.delta, 1) + ' pts';
-        case 'softPower': return 'Your soft power in ' + (change.toId === 'all' ? 'every country' : displayName(world, change.toId)) + ' ' + signed(change.delta, 1);
+        case 'softPower': return 'Your soft power in ' + (change.toId === 'all' ? 'every country' : plainNameOf(change.toId)) + ' ' + signed(change.delta, 1);
         case 'research': return 'Research ' + signed(change.delta, 0) + ' points';
-        case 'sanction': return 'Sanctions on ' + displayName(world, change.toId) + ' for ' + Math.round(change.delta / 4) + ' years';
-        case 'dependence': return displayName(world, change.toId) + ': dependence on you ' + signed(change.delta, 0) + ' (a client at 100)';
+        case 'sanction': return 'Sanctions on ' + plainNameOf(change.toId) + ' for ' + Math.round(change.delta / 4) + ' years';
+        case 'dependence': return plainNameOf(change.toId) + ': dependence on you ' + signed(change.delta, 0) + ' (a client at 100)';
         case 'influence': return where + 'your influence up to ' + signed(change.delta, 0) + ' (captured at ' + CAPTURE_INFLUENCE + '; less in large economies, and less the more you already hold)';
         case 'powerPoints': return signed(change.delta, 0) + ' power points';
         case 'privateArmy': return 'Private army ' + signed(change.delta, 0);
-        case 'regime': return change.delta > 0 ? 'Victory may bring ' + regimeLabel(change.key) + ' to ' + displayName(world, change.countryId) : null;
+        case 'regime': return change.delta > 0 ? 'Victory may bring ' + regimeLabel(change.key) + ' to ' + plainNameOf(change.countryId) : null;
         case 'bannedCorporation': return where + world.corporations[change.key].name + ' is banned';
         case 'bannedNonState': return where + world.nonStateActors[change.key].name + ' is banned';
         default: return OTHER_CHANGE_TEXTS[change.kind] || null;
@@ -1444,26 +1498,67 @@ window.toggleSelfPanel = function () {
     renderSelfPanel();
 };
 
+// ── A country's panel: the name and the regime, one line on how it stands with you, what you can do there, and its
+//    numbers behind DETAILS (two columns, a word before every number) ──
+function statRowHtml(word, valueText, valueClass, isWide) {
+    return '<div class="stat' + (isWide ? ' wide' : '') + '"><span class="stat-k">' + escapeHtml(word) + '</span><span class="stat-v' + (valueClass ? ' ' + valueClass : '') + '">' + escapeHtml(String(valueText)) + '</span></div>';
+}
 function countryStatsHtml(country) {
-    const rows = [
-        ['Type', country.type + (country.bloc ? ' · bloc ' + displayName(world, country.bloc) : ' · independent')],
-        ['GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B (' + signed(100 * country.gdpGrowth, 1) + '%)'],
-        ['Population', Math.round(country.population) + 'M'],
-        ['AI adoption', percent(country.aiAdoption)],
-        ['Unemployment', (100 * country.unemployment).toFixed(1) + '%'],
-        ['Tradition', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + '/yr)'],
-        ['Legitimacy', isFoggedForPlayer(country) ? Math.round(reportedLegitimacyOf(country)) + ' (as reported)' : Math.round(country.legitimacy)],
-        ['Unrest', isFoggedForPlayer(country) ? Math.round(reportedUnrestOf(country)) + ' (as reported)' : Math.round(country.unrest) + ' · revolt ' + percent(revolutionProbability(country)) + '/yr'],
-        ['AI policy', country.aiPolicy.toFixed(2)],
-        ['Surveillance', Math.round(country.surveillance)],
-        ['Military', Math.round(country.military)],
-    ];
-    let html = rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + row[1] + '</span></div>'; }).join('');
+    const isFogged = isFoggedForPlayer(country);
+    let html = statRowHtml('Economy', '$' + Math.round(country.gdp).toLocaleString() + 'B')
+        + statRowHtml('Growth', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'good' : 'bad')
+        + statRowHtml('People', Math.round(country.population) + 'M')
+        + statRowHtml('Military', Math.round(country.military))
+        + statRowHtml('AI adoption', percent(country.aiAdoption))
+        + statRowHtml('Unemployment', (100 * country.unemployment).toFixed(1) + '%')
+        + statRowHtml('Legitimacy', Math.round(isFogged ? reportedLegitimacyOf(country) : country.legitimacy) + (isFogged ? ' reported' : ''))
+        + statRowHtml('Unrest', Math.round(isFogged ? reportedUnrestOf(country) : country.unrest) + (isFogged ? ' reported' : ''))
+        + statRowHtml('Revolt a year', percent(revolutionProbability(country)))
+        + statRowHtml('Tradition', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + ')')
+        + statRowHtml('AI policy', country.aiPolicy.toFixed(2))
+        + statRowHtml('Surveillance', Math.round(country.surveillance))
+        + statRowHtml('Democracy support', percent(country.politics.democracy));
+    if (isAutocracy(country)) html += statRowHtml('Regime fragility', percent(regimeFragility(country)));
+    if (country.stateCreed) html += statRowHtml('State creed', world.nonStateActors[country.stateCreed].name, '', true);
+    if (country.lowProfile) html += statRowHtml('Low profile', 'growing quietly', '', true);
     for (const war of world.wars.filter(function (candidate) { return candidate.attacker === country.id || candidate.defender === country.id; })) {
         const enemyId = war.attacker === country.id ? war.defender : war.attacker;
-        html += '<div class="stat"><span class="stat-k">⚔️ ' + (war.attacker === country.id ? 'Attacking' : 'Defending') + '</span><span class="stat-v">' + displayName(world, enemyId) + '</span></div>';
+        html += statRowHtml(war.attacker === country.id ? 'Attacking' : 'Defending against', plainNameOf(enemyId), 'bad', true);
     }
     return html;
+}
+
+// One line in plain words: how the country stands with the player.
+function relationLineOf(country) {
+    const playerId = world.player.id;
+    const parts = [];
+    const isAtWarWithPlayer = world.wars.some(function (war) {
+        return (war.attacker === country.id && war.defender === playerId) || (war.defender === country.id && war.attacker === playerId);
+    });
+    if (isAtWarWithPlayer) parts.push('At war with you');
+    else if (rivalsOf(world, playerId).includes(country.id)) parts.push('Your rival');
+    if (playerType() === 'state') {
+        const dependenceOnPlayer = (country.dependence || {})[playerId] || 0;
+        if (country.patron === playerId) parts.push('your client: it pays you tribute');
+        else if (country.patron) parts.push('client of ' + plainNameOf(country.patron));
+        else if (country.bloc === playerId) parts.push('in your bloc');
+        else if (country.bloc && country.bloc === player().bloc) parts.push('in your bloc, led by ' + plainNameOf(country.bloc));
+        else if (country.bloc && country.bloc !== country.id) parts.push('in the bloc of ' + plainNameOf(country.bloc));
+        else if (!country.bloc) parts.push('in no bloc');
+        if (dependenceOnPlayer > 0 && country.patron !== playerId) parts.push('depends on you ' + Math.round(dependenceOnPlayer) + ' of 100');
+    } else if (playerType() === 'corporation') {
+        const influence = corporateInfluenceIn(player(), country.id);
+        if (player().bannedIn[country.id]) parts.push('you are banned here');
+        parts.push('your market share ' + (player().shares[country.id] || 0).toFixed(1) + '%');
+        parts.push(influence >= CAPTURE_INFLUENCE ? 'its government is yours' : 'your influence ' + Math.round(influence) + ' of ' + CAPTURE_INFLUENCE);
+    } else {
+        parts.push('your followers ' + (100 * (country.followers[playerId] || 0)).toFixed(1) + '%');
+        if (player().bannedIn[country.id]) parts.push('banned here');
+        if (player().sanctuary === country.id) parts.push('your sanctuary');
+        if (crisisWindowFactor(world, country.id) > 1) parts.push('a crisis: your actions ×' + crisisWindowFactor(world, country.id).toFixed(1));
+    }
+    const line = parts.join(' · ');
+    return line.charAt(0).toUpperCase() + line.slice(1) + '.';
 }
 
 // A ruler who governs by fear is told what he wants to hear about his own country.
@@ -1475,55 +1570,31 @@ function isFoggedForPlayer(country) {
 function factionsHtml() {
     const factions = playerType() === 'state' ? factionsOf(world, player()) : null;
     if (!factions) return '';
-    let html = '<div class="dom-section-title">THE FACTIONS OF YOUR REGIME</div><div class="aims-note">They keep ' + percent(factionSkimOf(world, player())) + ' of your power points, and every action feeds one of them.</div><div class="dom-stats">';
+    let html = '<section class="board-section"><div class="section-label">The factions of your regime</div><div class="section-lead">They keep ' + percent(factionSkimOf(world, player())) + ' of your power points; every action feeds one of them.</div><div class="dom-stats">';
     for (const factionId of FACTION_IDS) {
         const faction = factions[factionId];
         const dangerous = faction.strength > 60 && faction.loyalty < 40;
-        html += statHtml(FACTION_NAMES[factionId].toUpperCase(), 'strength ' + Math.round(faction.strength) + ' · loyalty ' + Math.round(faction.loyalty), dangerous ? 'dom-neg' : '',
+        html += statHtml(FACTION_NAMES[factionId], 'strength ' + Math.round(faction.strength) + ' · loyalty ' + Math.round(faction.loyalty), dangerous ? 'dom-neg' : '',
             'A faction above strength 60 with loyalty under 40 moves against you. Purge it, or share the spoils.');
     }
     const fog = informationFogOf(player());
-    if (fog >= 0.05) html += statHtml('RELIABILITY OF YOUR REPORTS', percent(1 - fog), fog > 0.25 ? 'dom-neg' : '', 'Surveillance and repression make officials flatter: reported unrest is lower, reported legitimacy higher, than the truth.');
-    return html + '</div>';
-}
-
-// What ties this country to the player: client status, dependence, corporate influence, followers.
-function relationStatsHtml(country) {
-    const rows = [];
-    const playerId = world.player.id;
-    if (country.patron) rows.push(['Patron', displayName(world, country.patron)]);
-    if (isAutocracy(country)) rows.push(['Regime fragility', percent(regimeFragility(country))]);
-    rows.push(['Democracy support', percent(country.politics.democracy)]);
-    if (playerType() === 'state' && country.id !== playerId) {
-        const dependenceOnPlayer = (country.dependence || {})[playerId] || 0;
-        if (dependenceOnPlayer > 0) rows.push(['Dependence on you', Math.round(dependenceOnPlayer) + ' / 100']);
-        if (sphereMembersOf(world, playerId).some(function (member) { return member.id === country.id; })) rows.push(['In your sphere', 'yes']);
-    }
-    if (playerType() === 'corporation') {
-        rows.push(['Your market share', (player().shares[country.id] || 0).toFixed(1) + '%']);
-        rows.push(['Your influence', Math.round(corporateInfluenceIn(player(), country.id)) + ' / ' + CAPTURE_INFLUENCE + (corporateInfluenceIn(player(), country.id) >= CAPTURE_INFLUENCE ? ' — CAPTURED' : '')]);
-    }
-    if (country.stateCreed) rows.push(['State creed', world.nonStateActors[country.stateCreed].name]);
-    if (country.lowProfile) rows.push(['Low profile', 'growing quietly']);
-    if (playerType() === 'nsa') {
-        rows.push(['Your followers', (100 * (country.followers[playerId] || 0)).toFixed(1) + '%' + (player().bannedIn[country.id] ? ' (banned)' : '') + (player().sanctuary === country.id ? ' · SANCTUARY' : '')]);
-        if (crisisWindowFactor(world, country.id) > 1) rows.push(['Crisis window', 'your actions ×' + crisisWindowFactor(world, country.id).toFixed(1)]);
-    }
-    return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + row[1] + '</span></div>'; }).join('');
+    if (fog >= 0.05) html += statHtml('Reliability of your reports', percent(1 - fog), fog > 0.25 ? 'dom-neg' : '', 'Surveillance and repression make officials flatter: reported unrest is lower, reported legitimacy higher, than the truth.');
+    return html + '</div></section>';
 }
 
 // The few figures a new player is shown about a country; the full list comes with a later lesson of the guide.
 function firstStatisticsHtml(country) {
-    const rows = [
-        ['Government', regimeLabel(country.regime)],
-        ['Economy (GDP)', '$' + Math.round(country.gdp).toLocaleString() + 'B (' + signed(100 * country.gdpGrowth, 1) + '% a year)'],
-        ['Population', Math.round(country.population) + 'M'],
-        ['Legitimacy', isFoggedForPlayer(country) ? Math.round(reportedLegitimacyOf(country)) + ' (as reported)' : Math.round(country.legitimacy) + ' of 100'],
-        ['Unrest', Math.round(country.unrest) + ' of 100'],
-        ['Unemployment', (100 * country.unemployment).toFixed(1) + '%'],
-    ];
-    return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + row[0] + '</span><span class="stat-v">' + escapeHtml(row[1]) + '</span></div>'; }).join('');
+    return statRowHtml('Economy', '$' + Math.round(country.gdp).toLocaleString() + 'B')
+        + statRowHtml('Growth', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'good' : 'bad')
+        + statRowHtml('People', Math.round(country.population) + 'M')
+        + statRowHtml('Unemployment', (100 * country.unemployment).toFixed(1) + '%')
+        + statRowHtml('Legitimacy', Math.round(isFoggedForPlayer(country) ? reportedLegitimacyOf(country) : country.legitimacy) + ' of 100')
+        + statRowHtml('Unrest', Math.round(country.unrest) + ' of 100');
 }
+
+// Whether the player last left DETAILS of a country's panel open; the panel opens the same way next time.
+let isCountryDetailsOpen = false;
+window.rememberCountryDetails = function (isOpen) { if (!isGuideActive()) isCountryDetailsOpen = isOpen; };
 
 function onCountryClick(countryId, rawName) {
     // In the guided first game the globe answers clicks only once inspecting a country has been shown.
@@ -1536,7 +1607,8 @@ function onCountryClick(countryId, rawName) {
     if (!countryId || !world) {
         document.getElementById('cn-name').textContent = rawName || '?';
         document.getElementById('cn-regime').textContent = '';
-        document.getElementById('cn-stats').innerHTML = '<div class="stat-na">Not a playable power in this simulation.</div>';
+        document.getElementById('cn-relation').textContent = 'Not a power in this simulation.';
+        document.getElementById('cn-details').hidden = true;
         document.getElementById('cn-actions').innerHTML = '';
         return;
     }
@@ -1547,27 +1619,33 @@ function onCountryClick(countryId, rawName) {
 function refreshCountryPanel() {
     if (!world || !selectedCountryId || document.getElementById('panel-country').classList.contains('off')) return;
     const country = world.countries[selectedCountryId];
-    document.getElementById('cn-name').textContent = country.flag + ' ' + country.name;
+    document.getElementById('cn-name').innerHTML = flagBadgeHtml(country.flag) + ' ' + escapeHtml(country.name);
     const regimePill = document.getElementById('cn-regime');
     regimePill.textContent = rulerLabelOf(country);
-    regimePill.className = 'regime-pill rp-' + regimeClass(country.regime);
-    document.getElementById('cn-stats').innerHTML = guideHides('fullStatistics') ? firstStatisticsHtml(country) : countryStatsHtml(country) + relationStatsHtml(country);
-
+    regimePill.className = 'regime-pill rp-' + rulerClassOf(country);
     const isOwnCountry = selectedCountryId === world.player.id;
+    document.getElementById('cn-relation').textContent = isOwnCountry ? 'Your own country.' : relationLineOf(country);
+    const detailsElement = document.getElementById('cn-details');
+    detailsElement.hidden = false;
+    // In the guided first game the numbers are shown at once: the guide speaks of them.
+    const isDetailsOpenWanted = isGuideActive() || isCountryDetailsOpen;
+    if (detailsElement.open !== isDetailsOpenWanted) detailsElement.open = isDetailsOpenWanted;
+    document.getElementById('cn-stats').innerHTML = guideHides('fullStatistics') ? firstStatisticsHtml(country) : countryStatsHtml(country);
+
     let html = '';
     if (isOwnCountry) {
         const everyOwnOption = playerActionOptions().filter(function (option) {
             return option.action.targets === 'self' || option.action.targets === 'own_corporation' || option.action.targets === 'own_movement';
         });
         const ownOptions = everyOwnOption.filter(function (option) { return guideAllowsAction(option.action.id); });
-        html += '<div class="act-hdr">YOUR GOVERNMENT</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
+        html += '<div class="act-hdr">Your government</div>' + ownOptions.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('')
             + laterActionsNoteHtml(everyOwnOption.length - ownOptions.length);
     } else {
         const everyTargetOption = actionOptionsFor([selectedCountryId]).filter(function (option) { return option.action.targets !== 'self'; });
         const targetOptions = everyTargetOption.filter(function (option) { return guideAllowsAction(option.action.id); });
         const sizeCostFactor = targetSizeCostFactorOf(world, world.player.id, { targets: 'any_country' }, selectedCountryId);
-        html += '<div class="act-hdr">ACTIONS ON ' + escapeHtml(country.name.toUpperCase()) + '</div>'
-            + '<div class="obj-status" title="Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest countries to twice for the largest.">Costs here: ×' + sizeCostFactor.toFixed(1) + ' (the size of its economy)</div>'
+        html += '<div class="act-hdr act-hdr-row"><span>Actions on ' + escapeHtml(country.name) + '</span>'
+            + '<span class="act-hdr-note" title="Acting on a large economy costs more than acting on a small one: from half the listed cost for the smallest countries to twice for the largest.">costs ×' + sizeCostFactor.toFixed(1) + ' here</span></div>'
             + machineStateResistanceHtml(country)
             + (targetOptions.length ? sectionedActionsHtml(targetOptions)
                 : (everyTargetOption.length ? '' : '<div class="stat-na">Nothing you can do here right now.</div>'))
@@ -2268,7 +2346,9 @@ function advanceOneSeason() {
     const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     for (const entry of news) {
         // The start and the end of any war is always told: a war that only vanished from the map would be a riddle.
-        if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true));
+        // A decision is not news: it waits under WAITING FOR YOU.
+        if (entry.kind === 'decision') continue;
+        if (entry.importance >= 3 || entry.kind === 'war' || (entry.importance >= 2 && touchesPlayer(entry))) addMessage(entry.text, entry.importance >= 3 ? 'crit' : 'hi', eventExplanationHtml(entry, true), 'news');
     }
     const turnReport = world.turnReport || {};
     const completedFocusIds = turnReport.completedFocusIds || (turnReport.completedFocusId ? [turnReport.completedFocusId] : []);
@@ -2289,7 +2369,7 @@ function presentSeason(season, skippedSeasonLines, stopReason, isNextYear) {
     // a line of the report, like the rest of the year.
     const isTechnologyBoxShown = !isNextYear || stopReason === STOP_REASON_TECHNOLOGY;
     for (const techId of season.newTechIds) {
-        addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi');
+        addMessage(TECHNOLOGY_PREFIX + TECH_BY_ID[techId].name, 'hi', '', 'technology');
         if (isTechnologyBoxShown) tcCompleteResearch(techId);
     }
     if (!isTechnologyBoxShown) { tcDraw(); tcUpdateCard(); }
@@ -2413,7 +2493,8 @@ window.endYear = function () {
     let stopReason = stopReasonOf(season);
     for (let seasonNumber = 1; seasonNumber < SEASONS_IN_NEXT_YEAR && !stopReason; seasonNumber++) {
         skippedSeasonLines.push(skippedSeasonLineOf(season));
-        for (const techId of season.newTechIds) addMessage('TECH ACQUIRED: ' + TECH_BY_ID[techId].name, 'hi');
+        for (const techId of season.newTechIds) addMessage(TECHNOLOGY_PREFIX + TECH_BY_ID[techId].name, 'hi', '', 'technology');
+
         season = advanceOneSeason();
         stopReason = stopReasonOf(season);
     }
@@ -2823,10 +2904,10 @@ window.toggleTech = function () { showTab(activeTab === 'tech' ? 'earth' : 'tech
 //  STRATEGY BOARD
 // ═══════════════════════════════════════════
 const REACH_NOTES = {
-    state: 'How far your word carries beyond your borders. A country that depends on you enough becomes a client and pays tribute every season.',
-    corporation: 'Where your company stands. Influence in a country is built by lobbying, programs and media there. At ' + CAPTURE_INFLUENCE
-        + ' the government is captured: it pays you rent every season, it can no longer break you up or ban you, and its rules on AI loosen year by year.',
-    nsa: 'Where your movement stands. A country where you are strong can take your creed as its own, which raises what you receive every season.',
+    state: 'How far your word carries. A country that depends on you enough becomes a client and pays tribute.',
+    corporation: 'Influence comes from lobbying, programs and media. At ' + CAPTURE_INFLUENCE
+        + ' a government is captured: it pays you rent, cannot ban you, and loosens its rules on AI.',
+    nsa: 'A country where you are strong may take your creed as its own, which raises what you receive.',
 };
 // A long explanation, one sentence to a line.
 function sentenceLinesHtml(text) {
@@ -2858,13 +2939,14 @@ function treeDoctrineHtml() {
 function reachHtml() {
     const playerId = world.player.id;
     const actor = player();
-    let html = '<div class="dom-section-title">YOUR REACH</div><div class="aims-note">' + REACH_NOTES[playerType()] + '</div><div class="dom-stats">';
+    let html = '<div class="dom-section-title">Your reach</div><div class="aims-note">' + REACH_NOTES[playerType()] + '</div><div class="dom-stats">';
+
     if (playerType() === 'state') {
         const members = sphereMembersOf(world, playerId).filter(function (member) { return member.id !== playerId; });
         const clients = clientStatesOf(world, playerId);
-        html += statHtml('SPHERE (share of world economy)', (100 * sphereShareOf(world, playerId)).toFixed(1) + '%', '', 'Yourself, the members of your bloc and your client states')
-            + statHtml('BLOC AND CLIENTS', members.map(function (member) { return member.flag; }).join(' ') || '—')
-            + statHtml('CLIENT STATES (pay tribute)', clients.map(function (client) { return client.flag + ' ' + client.name; }).join(', ') || 'none')
+        html += statHtml('Sphere, of the world economy', (100 * sphereShareOf(world, playerId)).toFixed(1) + '%', '', 'Yourself, the members of your bloc and your client states')
+            + statHtml('Bloc and clients', members.length + (members.length === 1 ? ' country' : ' countries'), '', members.map(function (member) { return member.name; }).join(', '))
+            + statHtml('Client states', escapeHtml(clients.map(function (client) { return client.name; }).join(', ') || 'none'))
             + statHtml('WARS WON', actor.warsWon || 0);
         if (actor.type === 'minor') {
             const standing = blocStandingOf(world, playerId);
@@ -2875,20 +2957,22 @@ function reachHtml() {
         }
         const courted = listCountries(world).filter(function (country) { return country.patron !== playerId && ((country.dependence || {})[playerId] || 0) > 0; })
             .sort(function (first, second) { return second.dependence[playerId] - first.dependence[playerId]; }).slice(0, 6);
-        for (const country of courted) html += statHtml(escapeHtml(country.flag + ' ' + country.name.toUpperCase()) + ' — DEPENDENCE', Math.round(country.dependence[playerId]) + ' / 100');
+        for (const country of courted) html += statHtml(escapeHtml(country.name) + ': dependence', Math.round(country.dependence[playerId]) + ' of 100');
     } else if (playerType() === 'corporation') {
-        html += statHtml('YOUR FOOTPRINT, of the world economy', (100 * footprintShareOf(world, actor)).toFixed(1) + '%', '', 'Your market share times the economy, summed over every country')
-            + statHtml('ECONOMY UNDER CAPTURED GOVERNMENTS', (100 * capturedGdpShareOf(world, actor)).toFixed(1) + '%', '', 'The share of the world economy ruled by governments you hold')
-            + statHtml('GOVERNMENTS YOU HOLD', capturedCountriesOf(world, actor).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
+        html += statHtml('Your footprint, of the world economy', (100 * footprintShareOf(world, actor)).toFixed(1) + '%', '', 'Your market share times the economy, summed over every country')
+            + statHtml('Economy under captured governments', (100 * capturedGdpShareOf(world, actor)).toFixed(1) + '%', '', 'The share of the world economy ruled by governments you hold')
+            + statHtml('Governments you hold', escapeHtml(capturedCountriesOf(world, actor).map(function (country) { return country.name; }).join(', ') || 'none'));
         const influenced = Object.keys(actor.influence || {}).filter(function (countryId) { return actor.influence[countryId] >= 1 && actor.influence[countryId] < CAPTURE_INFLUENCE; })
             .sort(function (first, second) { return actor.influence[second] - actor.influence[first]; }).slice(0, 8);
-        for (const countryId of influenced) html += statHtml(escapeHtml(displayName(world, countryId).toUpperCase()) + ' — INFLUENCE', Math.round(actor.influence[countryId]) + ' / ' + CAPTURE_INFLUENCE);
+        for (const countryId of influenced) html += statHtml(escapeHtml(plainNameOf(countryId)) + ': influence', Math.round(actor.influence[countryId]) + ' of ' + CAPTURE_INFLUENCE);
     } else {
-        html += statHtml('FOLLOWERS (share of humanity)', (100 * followerShareOfWorld(world, playerId)).toFixed(2) + '%')
-            + statHtml('STRONGHOLDS (over 15%)', listCountries(world).filter(function (country) { return (country.followers[playerId] || 0) > 0.15; }).map(function (country) { return country.flag; }).join(' ') || 'none')
-            + statHtml('BANNED IN', Object.keys(actor.bannedIn).map(function (countryId) { return world.countries[countryId].flag; }).join(' ') || 'nowhere')
-            + statHtml('SANCTUARY', actor.sanctuary ? displayName(world, actor.sanctuary) : 'none')
-            + statHtml('STATES THAT HOLD YOUR CREED', creedStatesOf(world, playerId).map(function (country) { return country.flag + ' ' + country.name; }).join(', ') || 'none');
+        const strongholds = listCountries(world).filter(function (country) { return (country.followers[playerId] || 0) > 0.15; });
+        const bannedCountryIds = Object.keys(actor.bannedIn);
+        html += statHtml('Followers, of humanity', (100 * followerShareOfWorld(world, playerId)).toFixed(2) + '%')
+            + statHtml('Strongholds, over 15%', strongholds.length + (strongholds.length === 1 ? ' country' : ' countries'), '', strongholds.map(function (country) { return country.name; }).join(', '))
+            + statHtml('Banned in', bannedCountryIds.length + (bannedCountryIds.length === 1 ? ' country' : ' countries'), bannedCountryIds.length ? 'dom-neg' : '', bannedCountryIds.map(plainNameOf).join(', '))
+            + statHtml('Sanctuary', escapeHtml(actor.sanctuary ? plainNameOf(actor.sanctuary) : 'none'))
+            + statHtml('States that hold your creed', escapeHtml(creedStatesOf(world, playerId).map(function (country) { return country.name; }).join(', ') || 'none'));
         if (playerId === 'mars') {
             const stage = MARS_PROGRAM[actor.programStage || 0];
             html += statHtml('MARS PROGRAM', 'stage ' + (actor.programStage || 0) + ' of ' + MARS_PROGRAM.length)
@@ -2929,7 +3013,7 @@ function causeMeasuresHtml(causeId) {
     }).join('') + '</div>'
         + '<div class="aims-note">As the world stands today, this cause <b>' + CAUSE_STATUS_TEXTS[standing.status] + '</b>.'
         + (standing.status === 'untested' ? ' The world is not put to its test before ' + (causeId === 'human_hands' ? 'the Threshold.' : 'the Upheaval, nor before 2031.') : '')
-        + ' Green: better than at the start. Red: worse.</div>';
+        + ' Green: better than at the start; red: worse.</div>';
 }
 
 // The cause shown on the page: the one the player opened, else the declared one, else none.
@@ -2941,17 +3025,18 @@ function shownCauseIdNow() {
 function causeColumnHtml() {
     const chosen = causeOfPlayer(world);
     const shownId = shownCauseIdNow();
-    let html = '<div class="dom-section-title">YOUR CAUSE</div>'
-        + '<div class="aims-note">The game is open: no role binds you. Declare what you work for, and change it when you like. It costs nothing, and at the end the world is read against it.</div>'
+    let html = '<div class="dom-section-title">Your cause</div>'
+        + '<div class="aims-note">Declare what you work for; change it when you like. At the end the world is read against it.</div>'
         + '<div class="cause-list">' + CAUSES.map(function (cause) {
             const isChosen = Boolean(chosen && chosen.id === cause.id);
             return '<button class="hud-btn cause-btn' + (cause.id === shownId ? ' shown' : '') + (isChosen ? ' chosen' : '') + '" onclick="showCause(\'' + cause.id + '\')">' + (isChosen ? '✔ ' : '') + escapeHtml(cause.name) + '</button>';
         }).join('') + '</div>';
-    if (!shownId) return html + '<div class="cause-card"><div class="aims-note">You have declared no cause. Open one above to read what it asks, what serves it for your role, and how the world stands for it.</div></div>';
+    if (!shownId) return html + '<div class="cause-card"><div class="aims-note">No cause declared. Open one above to read what it asks and how the world stands for it.</div></div>';
     const cause = CAUSES.find(function (candidate) { return candidate.id === shownId; });
-    html += '<div class="cause-card"><div class="dom-name">' + escapeHtml(cause.name) + '</div><div class="aims-note">' + escapeHtml(cause.text) + '</div>';
-    html += chosen && chosen.id === shownId ? '<div class="doc-perk"><b>THIS IS YOUR CAUSE</b></div>'
-        : '<button class="btn btn-green cause-pick" onclick="pickCause(\'' + shownId + '\')">MAKE THIS YOUR CAUSE</button>';
+    html += '<div class="cause-card"><div class="strong">' + escapeHtml(cause.name) + '</div><div class="aims-note">' + escapeHtml(cause.text) + '</div>';
+    // Declaring a cause is the thing to do on this page while none is declared; changing one is a quiet choice.
+    html += chosen && chosen.id === shownId ? '<div class="cause-declared good">✔ This is your cause</div>'
+        : '<button class="button' + (chosen ? '' : ' button-primary') + ' cause-pick" onclick="pickCause(\'' + shownId + '\')">' + (chosen ? 'Make this your cause instead' : 'Make this your cause') + '</button>';
     return html + '</div>';
 }
 
@@ -2962,7 +3047,7 @@ function servingOptionsHtml(causeId) {
     const options = servingOptionsOf(causeId, playerType());
     if (!options) return '';
     const actorType = playerType() === 'state' ? 'state' : playerType() === 'corporation' ? 'corporation' : 'nsa';
-    let html = '<div class="dom-section-title">WHAT SERVES IT</div><div class="aims-note">' + escapeHtml(options.note) + '</div>';
+    let html = '<div class="dom-section-title">What serves it</div><div class="aims-note">' + escapeHtml(options.note) + '</div>';
     if (options.actionIds.length) {
         html += '<div class="aims-line">Actions: ' + options.actionIds.map(function (actionId) {
             const action = findActionOfType(actorType, actionId);
@@ -2993,17 +3078,17 @@ function causeOpponentsHtml(causeId) {
         const wouldBeAdversaryIds = adversariesOf(world, causeId, world.player.id);
         if (!wouldBeAdversaryIds.length) return html + '<div class="aims-note">Nobody pushes its first measure the other way today.</div>';
         return html + '<div class="aims-note">Declare it, and these become your rivals beside the rival of your trade: they push its first measure the other way today.</div>'
-            + wouldBeAdversaryIds.map(function (actorId) { return '<div class="aims-line">' + escapeHtml(displayName(world, actorId)) + '</div>'; }).join('');
+            + wouldBeAdversaryIds.map(function (actorId) { return '<div class="aims-line">' + escapeHtml(plainNameOf(actorId)) + '</div>'; }).join('');
     }
     const rivalIds = rivalsOf(world, world.player.id);
     html += rivalIds.map(function (rivalId) {
             const rivalReason = rivalReasonOf(world, rivalId);
-            return '<div class="aims-line"><b>' + escapeHtml(displayName(world, rivalId)) + '</b>' + (rivalReason ? ' — ' + escapeHtml(rivalReason) : '') + ' · your rival</div>';
+            return '<div class="aims-line"><b>' + escapeHtml(plainNameOf(rivalId)) + '</b>' + (rivalReason ? ' — ' + escapeHtml(rivalReason) : '') + ' · your rival</div>';
         }).join('');
     const otherAdversaries = (causeAdversariesOf(world) || []).filter(function (adversary) { return !rivalIds.includes(adversary.id); }).slice(0, OTHER_ADVERSARIES_SHOWN);
     if (otherAdversaries.length) {
         html += '<div class="aims-note">Also against it: ' + otherAdversaries.map(function (adversary) {
-            return escapeHtml(displayName(world, adversary.id) + ' (' + adversary.reason + ')');
+            return escapeHtml(plainNameOf(adversary.id) + ' (' + adversary.reason + ')');
         }).join(' · ') + '</div>';
     }
     return html;
@@ -3014,7 +3099,7 @@ function renderStrategy() {
     const element = document.getElementById('strategy-body');
     const playerId = world.player.id;
     renderStrategyTabs();
-    if (playerHasFocusTree() && strategySubTab === 'focuses') { element.innerHTML = ''; element.classList.remove('packed', 'aims'); return; }
+    if (playerHasFocusTree() && strategySubTab === 'focuses') { element.innerHTML = ''; element.classList.remove('board-page', 'aims'); return; }
     const actor = player();
     const evaluation = evaluateObjective(world, playerId);
     const permission = canChangeDoctrine(world, playerId);
@@ -3031,17 +3116,17 @@ function renderStrategy() {
     } else if (shownId) {
         servingColumnHtml = servingOptionsHtml(shownId) + causeOpponentsHtml(shownId);
     } else {
-        servingColumnHtml = '<div class="dom-section-title">WHAT SERVES IT</div><div class="aims-note">Open a cause to see which actions and which answers of the AI policy tree serve it for your role.</div>';
+        servingColumnHtml = '<div class="dom-section-title">What serves it</div><div class="aims-note">Open a cause to see which actions and answers serve it for your role.</div>';
     }
     servingColumnHtml += reachHtml();
     // Third column: the cause's measures (for the tradition of the role: its standing), the great events ahead, the doctrine.
     const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
     let standingHtml = shownId === 'own_side' ? scoreSectionHtml()
         : shownId ? '<div class="dom-section-title">HOW THE WORLD STANDS FOR IT</div>' + causeMeasuresHtml(shownId) : '';
-    standingHtml += '<div class="dom-section-title">TURNING POINTS AHEAD</div>'
-        + '<div class="aims-note">The great events the world is closest to, with the chance of each in a year. Each remakes the world once; none ends the game.</div>'
+    standingHtml += '<div class="dom-section-title">Turning points ahead</div>'
+        + '<div class="aims-note">The great events nearest, with their chance this year. Each remakes the world once.</div>'
         + '<div class="dom-stats paired">' + outlook.map(function (entry) {
-            return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
+            return statHtml(escapeHtml(entry.event.name), percent(entry.probability), entry.probability >= 0.05 ? 'dom-neg' : '', entry.event.desc);
         }).join('') + '</div>';
     let doctrineHtml = '';
     if (playerHasFocusTree()) {
@@ -3055,7 +3140,7 @@ function renderStrategy() {
                 return doctrineCardHtml(doctrine, playerType(), isCurrent ? 'sel locked' : 'locked', '', footer);
             }).join('') + '</div>';
     }
-    element.classList.add('packed', 'aims');
+    element.classList.add('board-page', 'aims');
     element.innerHTML = '<div class="aims-grid"><div class="aims-column">' + wantsHtml + '</div><div class="aims-column">' + servingColumnHtml + '</div><div class="aims-column">' + standingHtml + '</div></div>' + doctrineHtml;
 }
 
@@ -3160,8 +3245,13 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
     }).join('');
     const doneCount = entries.filter(function (entry) { return entry.status === 'done' || entry.campaignsDone > 0; }).length;
     const tree = focusTrackTreeOf(world, world.player.id, trackId);
-    return '<div class="focus-column' + (trackId === 'aiPolicy' ? ' narrow' : '') + '"><div class="focus-tree-title" title="' + escapeHtml(tree.situation) + '">' + FOCUS_TRACK_NAMES[trackId]
-        + ' <span>' + doneCount + ' of ' + entries.length + ' done</span></div>'
+    // Over each tree, what it is doing now: the focus under way, or, when nothing is, that a choice waits.
+    const currentEntry = entries.find(function (entry) { return entry.status === 'current'; });
+    const isIdle = !currentEntry && entries.some(function (entry) { return entry.status === 'available'; });
+    const stateHtml = currentEntry ? '<span class="focus-tree-state">Under way: ' + escapeHtml(currentEntry.focus.name) + ' · ' + seasonsText(currentEntry.seasonsLeft) + ' left</span>'
+        : isIdle ? '<span class="focus-tree-state idle">Nothing under way · choose a focus with a white border</span>' : '';
+    return '<div class="focus-column' + (trackId === 'aiPolicy' ? ' narrow' : '') + '"><div class="focus-tree-title" title="' + escapeHtml(tree.situation) + '"><span class="label">' + FOCUS_TRACK_NAMES[trackId]
+        + '</span><span class="muted">' + doneCount + ' of ' + entries.length + ' done</span>' + stateHtml + '</div>'
         + '<div class="focus-tree' + (isDense ? ' dense' : '') + '">' + rowLabelsHtml
         + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + walkedLinesSvg + selectedLinesSvg + '</svg>' + crossesHtml + nodesHtml + '</div></div>';
 }
@@ -3171,10 +3261,11 @@ function renderStrategyTabs() {
 }
 function strategySubTabsHtml() {
     return '<div class="sub-tab-bar">'
-        + '<button class="sub-tab' + (strategySubTab === 'focuses' ? ' active' : '') + '" onclick="showStrategyTab(\'focuses\')">THE TWO FOCUS TREES</button>'
-        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">YOUR CAUSE AND STANDING</button>'
+        + '<button class="sub-tab' + (strategySubTab === 'focuses' ? ' active' : '') + '" onclick="showStrategyTab(\'focuses\')">The two focus trees</button>'
+        + '<button class="sub-tab' + (strategySubTab === 'aims' ? ' active' : '') + '" onclick="showStrategyTab(\'aims\')">Your cause and standing</button>'
         + '</div>';
 }
+
 
 function renderFocus() {
     const element = document.getElementById('focus-body');
@@ -3209,28 +3300,32 @@ function renderFocus() {
         .map(function (otherId) { return entryById[otherId].focus.name; });
     const campaignsDone = selected.campaignsDone || 0;
     const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: campaignsDone ? 'COMPLETED ×' + campaignsDone + ' — OPEN AGAIN' : 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
+    // The card leads with what can be done: the name, what it takes, and BEGIN. BEGIN is the screen's primary button when
+    // nothing is under way in its tree; when something is, beginning this one abandons that, and the button is quiet.
     let cardHtml = '<div class="focus-card-head"><div class="focus-card-icon ' + selected.status + '">' + focusIconHtml(focus) + '</div><div><div class="focus-card-status ' + selected.status + '">' + FOCUS_TRACK_NAMES[selectedTrackId] + ' · ' + statusTexts[selected.status] + '</div>'
         + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div></div></div>'
-        + '<div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
-        + '<div class="dom-section-title">WHAT IT DOES WHEN COMPLETE</div>' + focusEffectLinesHtml(focus, 'focus-card-line')
-        + '<div class="dom-section-title">WHAT IT TAKES</div><div class="focus-card-line tone-neutral">' + seasonsText(focus.seasons) + (focus.cost ? ' and ' + focus.cost + ' power points' : ', no power points') + '</div>';
-    if (campaignsDone) cardHtml += '<div class="focus-card-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
-    if (closedNames.length && selected.status !== 'closed') {
-        cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
+        + '<div class="stat"><span class="stat-k">It takes</span><span class="stat-v">' + seasonsText(focus.seasons) + (focus.cost ? ' · ' + focus.cost + ' power points' : ' · no power points') + '</span></div>';
+    if (selected.status === 'available') {
+        const isAffordable = actor.powerPoints >= (focus.cost || 0);
+        const isPrimary = !current;
+        cardHtml += '<div class="focus-card-foot"><button class="button' + (isPrimary ? ' button-primary' : '') + '" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">'
+            + (campaignsDone ? 'Begin again' : isPrimary ? 'Begin' : 'Begin instead') + '</button>'
+            + (isAffordable ? '' : '<span class="focus-card-line tone-bad">Needs ' + focus.cost + ' power points.</span>')
+            + (current && isAffordable ? '<span class="focus-card-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</span>' : '') + '</div>';
+    } else if (selected.status === 'current') {
+        cardHtml += '<div class="focus-card-foot"><button class="button" onclick="focusAbandon(\'' + selectedTrackId + '\')">Abandon</button><span class="focus-card-line tone-neutral">Abandoning loses the seasons already spent.</span></div>';
     }
     // A box that waits only for the world says what it waits for: a moment of the world, or a year, whichever comes first.
     const reasonText = selected.status === 'locked' && selected.waitsFor ? 'Opens with ' + selected.waitsFor + ', whichever comes first' : selected.reason;
     if (reasonText) cardHtml += '<div class="focus-card-line tone-bad">' + escapeHtml(reasonText.charAt(0).toUpperCase() + reasonText.slice(1)) + '</div>';
     if (selected.status === 'locked' && focus.requiresAnyTech && selected.reason.startsWith('needs: ')) {
-        cardHtml += '<div class="focus-card-foot"><button class="hud-btn" onclick="openTechnology(\'' + focus.requiresAnyTech[0] + '\')">SHOW IT IN THE TECH TREE →</button></div>';
+        cardHtml += '<div class="focus-card-foot"><button class="button" onclick="openTechnology(\'' + focus.requiresAnyTech[0] + '\')">Show it in the technology tree →</button></div>';
     }
-    if (selected.status === 'available') {
-        const isAffordable = actor.powerPoints >= (focus.cost || 0);
-        cardHtml += '<div class="focus-card-foot"><button class="btn btn-green" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">' + (campaignsDone ? 'BEGIN AGAIN' : 'BEGIN') + '</button>'
-            + (isAffordable ? '' : '<span class="focus-card-line tone-bad">needs ' + focus.cost + ' power points</span>')
-            + (current && isAffordable ? '<span class="focus-card-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</span>' : '') + '</div>';
-    } else if (selected.status === 'current') {
-        cardHtml += '<div class="focus-card-foot"><button class="hud-btn" onclick="focusAbandon(\'' + selectedTrackId + '\')">ABANDON</button><span class="focus-card-line tone-neutral">Abandoning loses the seasons already spent.</span></div>';
+    cardHtml += '<div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
+        + '<div class="section-label">When complete</div>' + focusEffectLinesHtml(focus, 'focus-card-line');
+    if (campaignsDone) cardHtml += '<div class="focus-card-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
+    if (closedNames.length && selected.status !== 'closed') {
+        cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
     }
 
     const courseTree = focusTrackTreeOf(world, playerId, 'course');
@@ -3238,7 +3333,7 @@ function renderFocus() {
     element.innerHTML = '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, courseTree.rowLabels || FOCUS_ROW_LABELS, courseTree.columnCount || FOCUS_COLUMN_COUNT)
         + focusTreeHtml('aiPolicy', entriesByTrack.aiPolicy, aiPolicyTree.rowLabels, aiPolicyTree.columnCount)
         + '<div class="focus-card">' + cardHtml + '</div></div>'
-        + '<div class="focus-foot-note">One focus of each tree is under way at a time. Boxes joined by ✕ close each other for good. Later rows open at a moment of the world or in a given year, whichever comes first.</div>';
+        + '<div class="focus-foot-note muted">One focus of each tree at a time. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>';
 }
 
 window.focusSelect = function (focusId) { selectedFocusId = focusId; playSound('select'); renderFocus(); };
@@ -3264,42 +3359,77 @@ window.openTechnology = function (techId) { showTab('tech'); tcSelectTech(techId
 //  CHRONICLE: the history as it unfolded
 // ═══════════════════════════════════════════
 let chronicleSubTab = 'history';
+// Which entries of the history are shown: every one, the player's, the wars, the changes of regime, or the events.
+let chronicleFilter = 'all';
+const CHRONICLE_FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'yours', label: 'Yours' },
+    { id: 'events', label: 'Events' },
+    { id: 'wars', label: 'Wars' },
+    { id: 'regimes', label: 'Regimes' },
+];
 window.showChronicleTab = function (subTab) { chronicleSubTab = subTab; playSound('select'); renderChronicle(); };
+window.filterChronicle = function (filterId) { chronicleFilter = filterId; playSound('select'); renderChronicle(); };
+function segmentedHtml(options, activeId, pressFunctionName) {
+    return '<div class="sub-tab-bar">' + options.map(function (option) {
+        return '<button class="sub-tab' + (option.id === activeId ? ' active' : '') + '" onclick="' + pressFunctionName + '(\'' + option.id + '\')">' + escapeHtml(option.label) + '</button>';
+    }).join('') + '</div>';
+}
 function renderChronicle() {
-    document.getElementById('chronicle-body').innerHTML = '<div class="sub-tab-bar">'
-        + '<button class="sub-tab' + (chronicleSubTab === 'history' ? ' active' : '') + '" onclick="showChronicleTab(\'history\')">THE HISTORY</button>'
-        + '<button class="sub-tab' + (chronicleSubTab === 'acts' ? ' active' : '') + '" onclick="showChronicleTab(\'acts\')">THE LAST SEASONS — EVERY ACT</button>'
+    const element = document.getElementById('chronicle-body');
+    element.classList.add('board-page', 'chronicle-page');
+    element.innerHTML = '<div class="board-bar">'
+        + segmentedHtml([{ id: 'history', label: 'The history' }, { id: 'acts', label: 'Every act of the last seasons' }], chronicleSubTab, 'showChronicleTab')
+        + (chronicleSubTab === 'history' ? segmentedHtml(CHRONICLE_FILTERS, chronicleFilter, 'filterChronicle') : '')
         + '</div>' + (chronicleSubTab === 'history' ? chronicleHistoryHtml() : actionLogHtml());
 }
+const CHRONICLE_KIND_LABELS = { event: 'Event', regime: 'Regime', war: 'War', diplomacy: 'Diplomacy', ending: 'End', milestone: 'Milestone', doctrine: 'Doctrine', focus: 'Focus' };
+function isInChronicleFilter(entry) {
+    if (chronicleFilter === 'yours') return touchesPlayer(entry) && entry.targetId !== 'world';
+    if (chronicleFilter === 'events') return entry.kind === 'event';
+    if (chronicleFilter === 'wars') return entry.kind === 'war';
+    if (chronicleFilter === 'regimes') return entry.kind === 'regime';
+    return true;
+}
 function chronicleHistoryHtml() {
-    const kindLabels = { event: 'EVENT', regime: 'REGIME', war: 'WAR', diplomacy: 'DIPLOMACY', ending: 'END', milestone: 'MILESTONE', doctrine: 'DOCTRINE', focus: 'FOCUS' };
-    const entries = world.log.filter(function (entry) {
-        if (!kindLabels[entry.kind]) return false;
+    const everyEntry = world.log.filter(function (entry) {
+        if (!CHRONICLE_KIND_LABELS[entry.kind]) return false;
         if (entry.kind === 'event') return entry.importance >= 2 || touchesPlayer(entry);
         return entry.importance >= 2 || entry.actorId === world.player.id;
     });
-    let html = '<div class="dom-hdr"><div><div class="dom-name">THE CHRONICLE</div><span class="dom-faction">The history of the transition as it has unfolded in this world, ' + entries.length + ' entries. Yours are highlighted.</span></div></div>';
+    const entries = everyEntry.filter(isInChronicleFilter);
+    let html = '<div class="chronicle-head"><div class="title">The chronicle</div><div class="secondary">The history of the transition in this world: ' + entries.length + (entries.length === 1 ? ' entry' : ' entries') + ', the newest first. Yours are marked.</div></div>';
     let currentYear = null;
     for (let index = entries.length - 1; index >= 0; index--) {
         const entry = entries[index];
         if (entry.year !== currentYear) { currentYear = entry.year; html += '<div class="chron-year">' + currentYear + '</div>'; }
         const gameEvent = entry.kind === 'event' ? EVENT_BY_ID[entry.eventId] : null;
         const withArt = gameEvent && (gameEvent.scope === 'world' || gameEvent.category === 'terminal' || touchesPlayer(entry)) && entries.length - index <= 60;
-        html += '<div class="chron-item">' + (withArt ? '<div class="art-wide art-thumb">' + eventArtSvg(gameEvent) + '</div>' : '')
-            + '<div class="chron-kind">' + (gameEvent ? escapeHtml(gameEvent.category) : kindLabels[entry.kind]) + '<br>' + SEASON_NAMES[entry.season || 0] + '</div>'
-            + '<div><div class="chron-text' + (touchesPlayer(entry) && entry.targetId !== 'world' ? ' you' : '') + '">' + escapeHtml(entry.text.replace(/^\[[A-Z]+\] /, '')) + '</div>'
-            + (gameEvent ? '<div class="chron-desc">' + escapeHtml(gameEvent.desc) + (gameEvent.basis ? ' <span class="tone-neutral">Grounded in: ' + escapeHtml(gameEvent.basis) + '</span>' : '') + '</div><div class="chron-desc tone-neutral">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>' : '')
+        const isYours = touchesPlayer(entry) && entry.targetId !== 'world';
+        const kindWord = gameEvent ? gameEvent.category.charAt(0).toUpperCase() + gameEvent.category.slice(1) : CHRONICLE_KIND_LABELS[entry.kind];
+        html += '<div class="chron-item' + (isYours ? ' you' : '') + '"><div class="chron-side"><div class="label">' + escapeHtml(kindWord) + ' · ' + SEASON_NAMES[entry.season || 0] + '</div>'
+            + (withArt ? '<div class="art-wide art-thumb">' + eventArtSvg(gameEvent) + '</div>' : '') + '</div>'
+            + '<div class="chron-body"><div class="chron-text">' + escapeHtml(withoutFlags(entry.text.replace(NEWS_TAG_PATTERN, '').replace(/^World: /, ''))) + '</div>'
+            + (gameEvent ? '<div class="chron-desc"' + (gameEvent.basis ? ' title="' + escapeHtml('Grounded in: ' + gameEvent.basis) + '"' : '') + '>' + escapeHtml(gameEvent.desc) + '</div><div class="chron-effects">' + escapeHtml(eventEffectsText(gameEvent)) + '</div>' : '')
             + '</div></div>';
     }
-    return html + (entries.length ? '' : '<div class="empty-state">Nothing has happened yet. End a season.</div>');
+    return html + (entries.length ? '' : '<div class="empty-state">' + (everyEntry.length ? 'Nothing of this kind yet.' : 'Nothing has happened yet. End a season.') + '</div>');
 }
 
-function statHtml(label, value, className, tooltip) {
-    return '<div class="dom-stat"' + (tooltip ? ' title="' + escapeHtml(tooltip) + '"' : '') + '><span class="dom-k">' + label + '</span><span class="dom-v' + (className ? ' ' + className : '') + '">' + value + '</span></div>';
+// A label written in capitals is read in sentence case; the names of things that are written in capitals stay so.
+const KEPT_CAPITALS = ['AI', 'GDP', 'UBI', 'PP', 'EU', 'UN', 'USA', 'UK', 'CEO', 'AGI', 'II', 'III', 'IV', 'VI'];
+function sentenceCaseOf(text) {
+    const lowered = String(text).replace(/\b[A-Z][A-Z]+\b/g, function (word) { return KEPT_CAPITALS.includes(word) ? word : word.toLowerCase(); });
+    return lowered.charAt(0).toUpperCase() + lowered.slice(1);
 }
-function barRowHtml(icon, name, share) {
-    return '<tr><td>' + icon + '</td><td>' + escapeHtml(name) + '</td><td class="ldg-num">' + percent(share) + '</td>'
-        + '<td><div class="ldg-bar"><div class="ldg-bar-fill" style="width:' + Math.min(100, 100 * share).toFixed(1) + '%"></div></div></td></tr>';
+// One number of a board: a word, then the number, on one line.
+function statHtml(label, value, className, tooltip) {
+    return '<div class="dom-stat"' + (tooltip ? ' title="' + escapeHtml(tooltip) + '"' : '') + '><span class="dom-k">' + sentenceCaseOf(label) + '</span><span class="dom-v' + (className ? ' ' + className : '') + '">' + value + '</span></div>';
+}
+// iconHtml: a badge (already HTML), or nothing.
+function barRowHtml(iconHtml, name, share) {
+    return '<tr><td class="ldg-flag">' + iconHtml + '</td><td>' + escapeHtml(name) + '</td><td class="ldg-num">' + percent(share) + '</td>'
+        + '<td class="ldg-bar-cell"><div class="ldg-bar"><div class="ldg-bar-fill" style="width:' + Math.min(100, 100 * share).toFixed(1) + '%"></div></div></td></tr>';
 }
 
 const INDICATOR_LABELS = {
@@ -3327,18 +3457,20 @@ function scoreSectionHtml() {
 function powerSectionHtml() {
     const actor = player();
     const income = incomeOf(world, world.player.id);
-    const project = actor.research.techId
-        ? TECH_BY_ID[actor.research.techId].name + ' ' + Math.round(actor.research.progress) + '/' + researchCostForActor(world, world.player.id, actor.research.techId)
-        : 'none — open TECH';
-    return '<div class="dom-section-title">POWER POINTS AND RESEARCH</div><div class="dom-stats">'
-        + statHtml('POWER POINTS', Math.floor(actor.powerPoints), '', termHoverText('powerPoints'))
-        + statHtml('POWER POINTS / SEASON', signed(Math.round(income.net), 0), income.net < 0 ? 'dom-neg' : 'dom-pos', 'What you are paid every season. Base ' + Math.round(income.gross) + ' PP before tribute, bonuses and standing costs')
-        + (income.tribute ? statHtml(playerType() === 'corporation' ? 'RENT FROM CAPTURED GOVERNMENTS' : 'TRIBUTE FROM CLIENTS', '+' + Math.round(income.tribute), 'dom-pos') : '')
-        + (income.bonus ? statHtml('FOCUSES AND DOCTRINE', '+' + Math.round(income.bonus), 'dom-pos', 'Lasting percentages on your base power points, from completed focuses and doctrine milestones') : '')
-        + (income.standingCost ? statHtml('STANDING POLICIES', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
-        + statHtml('RESEARCH', escapeHtml(project), '', '+' + Math.round(researchOutputOf(world, world.player.id)) + ' research points per season')
-        + statHtml('TECHNOLOGIES', actor.techs.length)
-        + '</div>';
+    const projectText = actor.research.techId
+        ? TECH_BY_ID[actor.research.techId].name + ' · ' + Math.round(actor.research.progress) + ' of ' + researchCostForActor(world, world.player.id, actor.research.techId)
+        : 'none: open Technology';
+    // Where the power points of a season come from: the base, then what is added and taken.
+    return '<section class="board-section"><div class="dom-section-title">Power points and research</div><div class="dom-stats">'
+        + statHtml('Base, a season', '+' + Math.round(income.gross), '', 'What your economy, people or followers pay you every season')
+        + (income.tribute ? statHtml(playerType() === 'corporation' ? 'Rent from captured governments' : 'Tribute from clients', '+' + Math.round(income.tribute), 'dom-pos') : '')
+        + (income.bonus ? statHtml('Focuses and doctrine', '+' + Math.round(income.bonus), 'dom-pos', 'Lasting percentages on your base power points, from completed focuses and doctrine milestones') : '')
+        + (income.standingCost ? statHtml('Standing policies', '−' + Math.round(income.standingCost), 'dom-neg', 'Welfare and surveillance cost PP every season') : '')
+        + statHtml('Net, a season', signed(Math.round(income.net), 0), income.net < 0 ? 'dom-neg' : 'dom-pos')
+        + statHtml('Research points, a season', '+' + Math.round(researchOutputOf(world, world.player.id)))
+        + statHtml('In research', escapeHtml(projectText), actor.research.techId ? '' : 'dom-neg')
+        + statHtml('Technologies held', actor.techs.length)
+        + '</div></section>';
 }
 
 // actionsOf(categories, title): the action buttons of a section, on the player's own DOMESTIC board only.
@@ -3357,7 +3489,7 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
     const takeoverRisk = emergenceRiskOf(world, country);
     const capabilityPresent = capabilityPresentIn(world, country);
     const parts = {};
-    parts.society = '<div class="dom-section-title">SOCIETY — THE AI TRANSITION</div><div class="dom-stats">'
+    parts.society = '<section class="board-section"><div class="dom-section-title">Society and the AI transition</div><div class="dom-stats">'
         + statHtml('AI ADOPTION', percent(country.aiAdoption), '', termHoverText('aiAdoption'))
         + statHtml('UNEMPLOYMENT', (100 * country.unemployment).toFixed(1) + '%', country.unemployment > 0.1 ? 'dom-neg' : '', termHoverText('unemployment'))
         + statHtml('INEQUALITY', country.inequality.toFixed(2))
@@ -3371,9 +3503,9 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
         + statHtml('ALIENATION', Math.round(country.alienation || 0), (country.alienation || 0) > 50 ? 'dom-neg' : '', termHoverText('alienation'))
         + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
             'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the capability of the AI at work here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
-        + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' / yr', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
-        + '</div>' + sectionActions(['society'], 'WHAT YOU CAN DO');
-    parts.economy = '<div class="dom-section-title">ECONOMY AND ARMY</div><div class="dom-stats">'
+        + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' a year', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
+        + '</div>' + sectionActions(['society'], 'What you can do') + '</section>';
+    parts.economy = '<section class="board-section"><div class="dom-section-title">Economy and army</div><div class="dom-stats">'
         + statHtml('GDP', '$' + Math.round(country.gdp).toLocaleString() + 'B', '', termHoverText('gdp'))
         + statHtml('GROWTH', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'dom-pos' : 'dom-neg', 'Growth of the economy over the last year. THIS SEASON, as growth a year: ' + (country.causes ? causesText(country.causes.gdpGrowth, 9) : ''))
         + statHtml('COMPUTE', percent(country.computeAccess === undefined ? 1 : country.computeAccess), (country.computeAccess === undefined ? 1 : country.computeAccess) < 0.8 ? 'dom-neg' : '', termHoverText('computeAccess'))
@@ -3382,26 +3514,26 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
         + statHtml('LITERACY', percent(country.literacy))
         + statHtml('MILITARY', Math.round(country.military))
         + statHtml('POPULATION', Math.round(country.population) + 'M')
-        + '</div>' + sectionActions(['economy'], 'THE ECONOMY — WHAT YOU CAN DO') + sectionActions(['military'], 'THE ARMY — WHAT YOU CAN DO');
-    parts.policies = '<div class="dom-section-title">STANDING POLICIES</div><div class="aims-note">The settings of the state. In brackets: what the ideology in power would set.</div><div class="dom-stats">'
+        + '</div>' + sectionActions(['economy'], 'The economy: what you can do') + sectionActions(['military'], 'The army: what you can do') + '</section>';
+    parts.policies = '<section class="board-section"><div class="dom-section-title">Standing policies</div><div class="section-lead">In brackets: what the ideology in power would set.</div><div class="dom-stats">'
         + statHtml('AI POLICY', country.aiPolicy.toFixed(2) + ' (' + ideal.aiPolicy + ')', '', termHoverText('aiPolicy'))
         + statHtml('WELFARE / UBI', country.welfare.toFixed(2) + ' (' + ideal.welfare + ')')
         + statHtml('SURVEILLANCE', Math.round(country.surveillance) + ' (' + ideal.surveillance + ')', '', termHoverText('surveillance'))
         + statHtml('INTERNET OPENNESS', country.internetOpenness.toFixed(2) + ' (' + ideal.internetOpenness + ')')
-        + '</div>' + sectionActions(['policy'], 'WHAT YOU CAN DO');
-    parts.beliefs = '<div class="dom-section-title">WHAT PEOPLE BELIEVE</div><table class="ldg-table"><tbody>'
+        + '</div>' + sectionActions(['policy'], 'What you can do') + '</section>';
+    parts.beliefs = '<section class="board-section"><div class="dom-section-title">What people believe</div><table class="ldg-table ldg-compact"><tbody>'
         + Object.keys(country.politics).sort(function (first, second) { return country.politics[second] - country.politics[first]; })
-            .map(function (ideology) { return barRowHtml('🗳️', regimeLabel(ideology), country.politics[ideology]); }).join('')
+            .map(function (ideology) { return barRowHtml('', regimeLabel(ideology), country.politics[ideology]); }).join('')
         + Object.keys(country.followers).filter(function (nonStateId) { return country.followers[nonStateId] >= 0.005; })
             .sort(function (first, second) { return country.followers[second] - country.followers[first]; })
-            .map(function (nonStateId) { return barRowHtml(world.nonStateActors[nonStateId].icon, world.nonStateActors[nonStateId].name, country.followers[nonStateId]); }).join('')
-        + '</tbody></table>';
+            .map(function (nonStateId) { return barRowHtml(flagBadgeHtml(world.nonStateActors[nonStateId].icon), world.nonStateActors[nonStateId].name, country.followers[nonStateId]); }).join('')
+        + '</tbody></table></section>';
     const outlook = eventOutlookForCountry(world, gameData.events, country.id).slice(0, 4);
     parts.outlook = '';
     if (outlook.length) {
-        parts.outlook = '<div class="dom-section-title" title="Events the technologies here make possible, with the chance of each in a year.">WHAT THE TECHNOLOGIES HERE MAKE LIKELY THIS YEAR</div><div class="dom-stats">'
-            + outlook.map(function (entry) { return statHtml(escapeHtml(entry.event.name.toUpperCase()), percent(entry.probability), entry.event.category === 'tribulation' ? 'dom-neg' : '', entry.event.desc); }).join('')
-            + '</div>';
+        parts.outlook = '<section class="board-section"><div class="dom-section-title" title="Events the technologies here make possible, with the chance of each in a year.">Likely this year, from the technologies here</div><div class="dom-stats">'
+            + outlook.map(function (entry) { return statHtml(escapeHtml(entry.event.name), percent(entry.probability), entry.event.category === 'tribulation' ? 'dom-neg' : '', entry.event.desc); }).join('')
+            + '</div></section>';
     }
     return parts;
 }
@@ -3409,85 +3541,121 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
 function warsSectionHtml() {
     const reparations = world.reparations || [];
     if (!world.wars.length && !reparations.length) return '';
-    let html = '<div class="dom-section-title" title="Select one of the two belligerents on the globe to act on a war: embargo it, lend to it, or enter the war beside it.">ACTIVE CONFLICTS</div><div class="dom-stats">';
+    let html = '<section class="board-section"><div class="dom-section-title" title="Select one of the two belligerents on the globe to act on a war: embargo it, lend to it, or enter the war beside it.">Wars and reparations</div><div class="dom-stats">';
     for (const war of world.wars) {
-        html += '<div class="dom-stat dom-wide dom-war" title="' + escapeHtml(warHoverText(war)) + '"><span class="dom-k">⚔️ ' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + (war.reason ? ' — ' + escapeHtml(war.reason) : '') + '</span>'
+        html += '<div class="dom-stat dom-wide dom-war" title="' + escapeHtml(warHoverText(war)) + '"><span class="dom-k">' + escapeHtml(plainNameOf(war.attacker)) + ' against ' + escapeHtml(plainNameOf(war.defender)) + (war.reason ? ', ' + escapeHtml(war.reason) : '') + '</span>'
             + '<span class="dom-v">morale ' + Math.round(war.attackerMorale) + ' / ' + Math.round(war.defenderMorale) + '</span></div>';
         for (const side of ['attacker', 'defender']) {
             const morale = side === 'attacker' ? war.attackerMorale : war.defenderMorale;
-            html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(displayName(world, war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
+            html += '<div class="dom-stat dom-wide"><span class="dom-k">' + escapeHtml(plainNameOf(war[side])) + ': ' + escapeHtml(moraleCausesText(war, side)) + '</span>'
                 + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
         }
         html += warOptionsOf(war, true).map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
     }
     for (const reparation of reparations) {
-        html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(displayName(world, reparation.payerId) + ' pays ' + displayName(world, reparation.receiverId)) + '</span>'
+        html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(plainNameOf(reparation.payerId) + ' pays ' + plainNameOf(reparation.receiverId)) + '</span>'
             + '<span class="dom-v">' + Math.round(reparation.annualPayment) + ' PP a year until ' + (world.year + Math.ceil((reparation.endTurn - world.turn) / 4)) + '</span></div>';
     }
-    return html + '</div>';
+    return html + '</div></section>';
+
 }
 
 function domesticColumnsHtml(columns, layoutClass) {
     return '<div class="dom-columns' + (layoutClass ? ' ' + layoutClass : '') + '">' + columns.map(function (columnHtml) { return '<div class="dom-column">' + columnHtml + '</div>'; }).join('') + '</div>';
 }
 
+// ── DOMESTIC: one line of what matters most, then the sections in columns, each with its numbers and, under them, what
+//    you can do about them ──
+// A figure of a board's head: a word, then the number.
+function figureHtml(word, valueText, valueClass, hoverText) {
+    return '<div class="figure"' + (hoverText ? ' title="' + escapeHtml(hoverText) + '"' : '') + '><span class="figure-word">' + escapeHtml(word) + '</span>'
+        + '<span class="figure-value' + (valueClass ? ' ' + valueClass : '') + '">' + escapeHtml(String(valueText)) + '</span></div>';
+}
+function boardHeadHtml(emblemSymbol, nameText, subtitleHtml, figuresHtml) {
+    return '<div class="board-head"><div class="board-name">' + flagBadgeHtml(emblemSymbol) + '<div><div class="title">' + escapeHtml(nameText) + '</div>'
+        + '<div class="board-subtitle">' + subtitleHtml + '</div></div></div><div class="figures">' + figuresHtml + '</div></div>';
+}
+function powerFiguresHtml(actor) {
+    const income = Math.round(incomeOf(world, world.player.id).net);
+    const project = actor.research && actor.research.techId ? actor.research : null;
+    const researchText = project ? percent(Math.min(1, project.progress / researchCostForActor(world, world.player.id, project.techId))) : 'none';
+    return figureHtml('Power points', Math.floor(actor.powerPoints), '', termHoverText('powerPoints'))
+        + figureHtml('A season', signed(income, 0), income >= 0 ? 'good' : 'bad', 'Power points gained every season, after tribute, bonuses and standing costs')
+        + figureHtml('Research', researchText, project ? '' : 'bad', project ? TECH_BY_ID[project.techId].name : 'Nothing in research: open TECHNOLOGY');
+}
 function renderDomestic() {
     const element = document.getElementById('dom-body');
     if (!world) { element.innerHTML = '<p class="dom-empty">Start the simulation first.</p>'; return; }
     const actor = player();
     const actorType = playerType();
-    let headerHtml = '<div class="dom-hdr"><div class="dom-flag">' + (actor.flag || actor.icon) + '</div><div><div class="dom-name">' + escapeHtml(actor.name) + '</div>';
-    if (actorType === 'state') headerHtml += '<span class="regime-pill rp-' + rulerClassOf(actor) + '">' + escapeHtml(rulerLabelOf(actor)) + '</span>' + (actor.bloc && actor.bloc !== actor.id ? '<span class="dom-faction">Bloc of ' + displayName(world, actor.bloc) + '</span>' : '');
-    if (actorType === 'corporation') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.sector) + ' · home ' + displayName(world, actor.home) + '</span>';
-    if (actorType === 'nsa') headerHtml += '<span class="dom-faction">' + escapeHtml(actor.goal) + '</span>';
-    headerHtml += '</div></div>';
-    element.classList.add('packed', 'aims');
+    element.classList.add('board-page');
     if (actorType === 'state') {
+        const takeoverRisk = emergenceRiskOf(world, actor);
+        const subtitleHtml = '<span class="regime-pill rp-' + rulerClassOf(actor) + '">' + escapeHtml(rulerLabelOf(actor)) + '</span>'
+            + (actor.bloc && actor.bloc !== actor.id ? ' <span class="secondary">in the bloc of ' + escapeHtml(plainNameOf(actor.bloc)) + '</span>' : '');
+        const figuresHtml = powerFiguresHtml(actor)
+            + figureHtml('Legitimacy', Math.round(actor.legitimacy), actor.legitimacy < 35 ? 'bad' : '', termHoverText('legitimacy'))
+            + figureHtml('Unrest', Math.round(actor.unrest), actor.unrest > 50 ? 'bad' : '', termHoverText('unrest'))
+            + figureHtml('Growth', signed(100 * actor.gdpGrowth, 1) + '%', actor.gdpGrowth >= 0 ? 'good' : 'bad')
+            + figureHtml('Unemployment', (100 * actor.unemployment).toFixed(1) + '%', actor.unemployment > 0.1 ? 'bad' : '', termHoverText('unemployment'))
+            + figureHtml('Machine takeover', world.thresholdTurn ? percent(takeoverRisk) + ' a year' : 'not yet', takeoverRisk > 0.03 ? 'bad' : '', 'The chance each year that the machines of your country take over its government. Nothing before the Threshold.');
         const DOMESTIC_PLACE_CATEGORIES = ['society', 'economy', 'military', 'policy', 'regime'];
         const otherCategories = Object.keys(CATEGORY_TITLES).filter(function (category) { return !DOMESTIC_PLACE_CATEGORIES.includes(category); });
         const parts = countrySectionPartsOf(actor, world.player.ideology, function (categories, title) { return boardActionsHtml('domestic', categories, title); });
-        element.innerHTML = domesticColumnsHtml([
+        element.innerHTML = boardHeadHtml(actor.flag, actor.name, subtitleHtml, figuresHtml) + domesticColumnsHtml([
             // The state and those who hold it.
-            headerHtml + powerSectionHtml() + factionsHtml() + boardActionsHtml('domestic', ['regime'], 'THE REGIME — WHAT YOU CAN DO'),
+            powerSectionHtml() + factionsHtml() + boardActionsHtml('domestic', ['regime'], 'The regime: what you can do') + warsSectionHtml(),
             // The people.
             parts.society + parts.outlook,
             // What the country makes and what it can fight with.
-            parts.economy + boardActionsHtml('domestic', otherCategories, 'ALSO AT HOME') + warsSectionHtml(),
+            parts.economy + boardActionsHtml('domestic', otherCategories, 'Also at home'),
             // The settings of the state, and what the people make of them.
             parts.policies + parts.beliefs
-                + '<button class="hud-btn dom-ledger-link" title="To regulate, nationalize or ban one corporation or movement in your country, open its row in the LEDGER" onclick="showTab(\'ledger\')">CORPORATIONS AND MOVEMENTS HERE → LEDGER</button>',
+                + '<button class="button dom-ledger-link" title="To regulate, nationalize or ban one corporation or movement in your country, open its row in the LEDGER" onclick="showTab(\'ledger\')">Corporations and movements here → Ledger</button>',
         ]);
         return;
     }
-    const homeHtml = headerHtml + powerSectionHtml()
-        + '<div class="dom-section-title">' + (actorType === 'corporation' ? 'THE COMPANY' : 'THE MOVEMENT') + ' — WHAT YOU CAN DO AT HOME</div>'
-        + '<div class="aims-note">To act in a country, click it on EARTH.</div>'
-        + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>')
-        + warsSectionHtml();
+    let subtitleHtml;
+    let figuresHtml = powerFiguresHtml(actor);
     let listHtml = '';
     if (actorType === 'corporation') {
         const markets = Object.keys(actor.shares).filter(function (countryId) { return actor.shares[countryId] >= 0.3; })
             .map(function (countryId) { return { country: world.countries[countryId], share: actor.shares[countryId], revenue: actor.shares[countryId] / 100 * world.countries[countryId].gdp }; })
             .sort(function (first, second) { return second.revenue - first.revenue; });
-        listHtml = '<div class="dom-section-title">YOUR MARKETS — footprint $' + Math.round(corporationFootprint(world, actor)).toLocaleString() + 'B · private army ' + actor.privateArmy + '</div>'
-            + '<div class="aims-note">Your share of each market, what it is worth, and how loose the rules on AI are there. A row opens the country in the LEDGER.</div>'
-            + '<div class="dom-list"><table class="ldg-table"><thead><tr><th></th><th>COUNTRY</th><th class="ldg-num">SHARE</th><th class="ldg-num">WORTH $B</th><th class="ldg-num">YOUR INFLUENCE</th><th class="ldg-num">AI POLICY</th><th>STATUS</th></tr></thead><tbody>'
+        subtitleHtml = '<span class="secondary">' + escapeHtml(actor.sector) + ' · based in ' + escapeHtml(plainNameOf(actor.home)) + '</span>';
+        figuresHtml += figureHtml('Footprint', '$' + Math.round(corporationFootprint(world, actor)).toLocaleString() + 'B', '', termHoverText('footprint'))
+            + figureHtml('Markets', markets.length)
+            + figureHtml('Governments held', capturedCountriesOf(world, actor).length)
+            + figureHtml('Private army', actor.privateArmy)
+            + figureHtml('Technologies', actor.techs.length);
+        listHtml = '<section class="board-section board-section-fill"><div class="section-label">Your markets</div>'
+            + '<div class="section-lead">Your share of each market, what it is worth, and how loose its rules on AI are. A row opens the country.</div>'
+            + '<div class="dom-list"><table class="ldg-table"><thead><tr><th></th><th>Country</th><th class="ldg-num">Share</th><th class="ldg-num">Worth $B</th><th class="ldg-num">Your influence</th><th class="ldg-num">AI policy</th><th>Status</th></tr></thead><tbody>'
             + markets.map(function (market) {
                 const influence = corporateInfluenceIn(actor, market.country.id);
-                return '<tr class="ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + market.country.id + '\')"><td>' + market.country.flag + '</td><td>' + market.country.name + '</td><td class="ldg-num">' + market.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(market.revenue) + '</td>'
-                    + '<td class="ldg-num">' + Math.round(influence) + ' / ' + CAPTURE_INFLUENCE + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td>'
-                    + '<td class="ldg-dim">' + (actor.bannedIn[market.country.id] ? 'BANNED' : influence >= CAPTURE_INFLUENCE ? 'CAPTURED' : '') + '</td></tr>';
-            }).join('') + '</tbody></table></div>';
+                return '<tr class="ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + market.country.id + '\')"><td class="ldg-flag">' + flagBadgeHtml(market.country.flag) + '</td><td>' + escapeHtml(market.country.name) + '</td><td class="ldg-num">' + market.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(market.revenue).toLocaleString() + '</td>'
+                    + '<td class="ldg-num">' + Math.round(influence) + ' of ' + CAPTURE_INFLUENCE + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td>'
+                    + '<td class="ldg-dim">' + (actor.bannedIn[market.country.id] ? '<span class="bad">banned</span>' : influence >= CAPTURE_INFLUENCE ? '<span class="good">captured</span>' : '') + '</td></tr>';
+            }).join('') + '</tbody></table></div></section>';
     } else {
-        listHtml = '<div class="dom-section-title">YOUR FOLLOWERS — ' + Math.round(globalFollowers(world, actor.id)).toLocaleString() + ' million worldwide</div>'
-            + '<div class="aims-note">The share of each people that follows you. Your agenda: AI stance ' + actor.aiStance + ', tradition stance ' + actor.traditionStance + ', militancy ' + actor.militancy + '.</div>'
-            + '<div class="dom-list"><table class="ldg-table"><tbody>'
-            + listCountries(world).filter(function (country) { return (country.followers[actor.id] || 0) >= 0.005; })
-                .sort(function (first, second) { return second.followers[actor.id] * second.population - first.followers[actor.id] * first.population; })
-                .map(function (country) { return barRowHtml(country.flag, country.name + (actor.bannedIn[country.id] ? ' (banned)' : ''), country.followers[actor.id]); }).join('')
-            + '</tbody></table></div>';
+        const followedCountries = listCountries(world).filter(function (country) { return (country.followers[actor.id] || 0) >= 0.005; })
+            .sort(function (first, second) { return second.followers[actor.id] * second.population - first.followers[actor.id] * first.population; });
+        subtitleHtml = '<span class="secondary">' + escapeHtml(actor.kind) + ' · ' + escapeHtml(actor.goal) + '</span>';
+        figuresHtml += figureHtml('Followers', Math.round(globalFollowers(world, actor.id)).toLocaleString() + 'M')
+            + figureHtml('Strongholds', listCountries(world).filter(function (country) { return (country.followers[actor.id] || 0) > 0.15; }).length, '', 'Countries where more than 15% follow you')
+            + figureHtml('Banned in', Object.keys(actor.bannedIn).length, Object.keys(actor.bannedIn).length ? 'bad' : '')
+            + figureHtml('Technologies', actor.techs.length);
+        listHtml = '<section class="board-section board-section-fill"><div class="section-label">Your followers</div>'
+            + '<div class="section-lead">The share of each people that follows you. Your agenda: AI stance ' + actor.aiStance + ', tradition stance ' + actor.traditionStance + ', militancy ' + actor.militancy + '.</div>'
+            + '<div class="dom-list"><table class="ldg-table"><thead><tr><th></th><th>Country</th><th class="ldg-num">Followers</th><th class="ldg-bar-cell"></th></tr></thead><tbody>'
+            + followedCountries.map(function (country) { return barRowHtml(flagBadgeHtml(country.flag), country.name + (actor.bannedIn[country.id] ? ' (banned)' : ''), country.followers[actor.id]); }).join('')
+            + '</tbody></table></div></section>';
     }
-    element.innerHTML = domesticColumnsHtml([homeHtml, listHtml], 'wide-right');
+    const homeHtml = '<section class="board-section"><div class="section-label">' + (actorType === 'corporation' ? 'The company' : 'The movement') + ': what you can do</div>'
+        + '<div class="section-lead">To act in a country, click it on Earth.</div>'
+        + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>') + '</section>'
+        + powerSectionHtml() + warsSectionHtml();
+    element.innerHTML = boardHeadHtml(actor.flag || actor.icon, actor.name, subtitleHtml, figuresHtml) + domesticColumnsHtml([homeHtml, listHtml], 'wide-right');
 }
 
 // ═══════════════════════════════════════════
@@ -3505,17 +3673,18 @@ const ledgerSorting = {
 
 function renderLedger() {
     const element = document.getElementById('ledger-body');
-    element.innerHTML = '<div class="sub-tab-bar">'
-        + '<button class="sub-tab" id="lst-countries" onclick="showLedgerTab(\'countries\')">COUNTRIES</button>'
-        + '<button class="sub-tab" id="lst-corps" onclick="showLedgerTab(\'corps\')">CORPORATIONS</button>'
-        + '<button class="sub-tab" id="lst-nonstates" onclick="showLedgerTab(\'nonstates\')">MOVEMENTS</button>'
-        + '<button class="sub-tab" id="lst-terms" onclick="showLedgerTab(\'terms\')">WHAT THE NUMBERS MEAN</button>'
-        + '</div><div id="ldg-content"></div>';
+    element.innerHTML = '<div class="board-bar"><div class="sub-tab-bar">'
+        + '<button class="sub-tab" id="lst-countries" onclick="showLedgerTab(\'countries\')">Countries</button>'
+        + '<button class="sub-tab" id="lst-corps" onclick="showLedgerTab(\'corps\')">Corporations</button>'
+        + '<button class="sub-tab" id="lst-nonstates" onclick="showLedgerTab(\'nonstates\')">Movements</button>'
+        + '<button class="sub-tab" id="lst-terms" onclick="showLedgerTab(\'terms\')">What the numbers mean</button>'
+        + '</div><span id="ldg-note" class="muted"></span></div><div id="ldg-content"></div>';
     if (ledgerDetail) renderLedgerDetail();
     else showLedgerTab(ledgerSubTab);
 }
 
-function youTagHtml(isYou) { return isYou ? ' <span class="ldg-you-tag">▶ YOU</span>' : ''; }
+function youTagHtml(isYou) { return isYou ? ' <span class="ldg-you-tag">You</span>' : ''; }
+
 function numberCell(text) { return '<td class="ldg-num">' + text + '</td>'; }
 
 // The rows and columns of one table of the ledger. A column that has a sortValue can be ranked by a click on its header.
@@ -3525,33 +3694,33 @@ function ledgerTableOf(subTab) {
             detailType: 'country',
             rows: listCountries(world).map(function (country) { return { id: country.id, country: country }; }),
             columns: [
-                { id: 'flag', label: '', cellHtml: function (row) { return '<td>' + row.country.flag + '</td>'; } },
-                { id: 'name', label: 'NATION', sortValue: function (row) { return row.country.name; },
+                { id: 'flag', label: '', cellHtml: function (row) { return '<td class="ldg-flag">' + flagBadgeHtml(row.country.flag) + '</td>'; } },
+                { id: 'name', label: 'Nation', sortValue: function (row) { return row.country.name; },
                     cellHtml: function (row) { return '<td>' + row.country.name + youTagHtml(row.id === world.player.id) + '</td>'; } },
-                { id: 'regime', label: 'REGIME', sortValue: function (row) { return rulerLabelOf(row.country); },
+                { id: 'regime', label: 'Regime', sortValue: function (row) { return rulerLabelOf(row.country); },
                     cellHtml: function (row) { return '<td><span class="regime-pill rp-' + rulerClassOf(row.country) + '">' + escapeHtml(rulerLabelOf(row.country)) + '</span></td>'; } },
-                { id: 'gdp', label: 'GDP $B', termId: 'gdp', sortValue: function (row) { return row.country.gdp; },
+                { id: 'gdp', label: 'GDP $B', isNumber: true, termId: 'gdp', sortValue: function (row) { return row.country.gdp; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.gdp).toLocaleString()); } },
-                { id: 'population', label: 'PEOPLE M', hover: 'Population in millions.', sortValue: function (row) { return row.country.population; },
+                { id: 'population', label: 'People M', isNumber: true, hover: 'Population in millions.', sortValue: function (row) { return row.country.population; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.population).toLocaleString()); } },
-                { id: 'military', label: 'MILITARY', hover: 'Military strength. It grows with the economy and with what is spent on it; wars are decided by it.', sortValue: function (row) { return row.country.military; },
+                { id: 'military', label: 'Military', isNumber: true, hover: 'Military strength. It grows with the economy and with what is spent on it; wars are decided by it.', sortValue: function (row) { return row.country.military; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.military)); } },
-                { id: 'aiAdoption', label: 'AI', termId: 'aiAdoption', sortValue: function (row) { return row.country.aiAdoption; },
+                { id: 'aiAdoption', label: 'AI adoption', isNumber: true, termId: 'aiAdoption', sortValue: function (row) { return row.country.aiAdoption; },
                     cellHtml: function (row) { return numberCell(percent(row.country.aiAdoption)); } },
-                { id: 'unemployment', label: 'UNEMP.', termId: 'unemployment', sortValue: function (row) { return row.country.unemployment; },
+                { id: 'unemployment', label: 'Unemployment', isNumber: true, termId: 'unemployment', sortValue: function (row) { return row.country.unemployment; },
                     cellHtml: function (row) { return numberCell((100 * row.country.unemployment).toFixed(1) + '%'); } },
-                { id: 'tradition', label: 'TRADITION', termId: 'tradition', sortValue: function (row) { return row.country.tradition; },
+                { id: 'tradition', label: 'Tradition', isNumber: true, termId: 'tradition', sortValue: function (row) { return row.country.tradition; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.tradition)); } },
-                { id: 'legitimacy', label: 'LEGIT.', termId: 'legitimacy', sortValue: function (row) { return row.country.legitimacy; },
+                { id: 'legitimacy', label: 'Legitimacy', isNumber: true, termId: 'legitimacy', sortValue: function (row) { return row.country.legitimacy; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.legitimacy)); } },
-                { id: 'unrest', label: 'UNREST', termId: 'unrest', sortValue: function (row) { return row.country.unrest; },
+                { id: 'unrest', label: 'Unrest', isNumber: true, termId: 'unrest', sortValue: function (row) { return row.country.unrest; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.unrest)); } },
-                { id: 'aiPolicy', label: 'AI POLICY', termId: 'aiPolicy', sortValue: function (row) { return row.country.aiPolicy; },
+                { id: 'aiPolicy', label: 'AI policy', isNumber: true, termId: 'aiPolicy', sortValue: function (row) { return row.country.aiPolicy; },
                     cellHtml: function (row) { return numberCell(row.country.aiPolicy.toFixed(2)); } },
-                { id: 'surveillance', label: 'SURVEIL.', termId: 'surveillance', sortValue: function (row) { return row.country.surveillance; },
+                { id: 'surveillance', label: 'Surveillance', isNumber: true, termId: 'surveillance', sortValue: function (row) { return row.country.surveillance; },
                     cellHtml: function (row) { return numberCell(Math.round(row.country.surveillance)); } },
-                { id: 'bloc', label: 'BLOC', sortValue: function (row) { return row.country.bloc || '~'; },
-                    cellHtml: function (row) { return '<td class="ldg-dim">' + (row.country.bloc ? row.country.bloc : '—') + (row.country.patron ? ' · client of ' + row.country.patron : '') + '</td>'; } },
+                { id: 'bloc', label: 'Bloc', sortValue: function (row) { return row.country.bloc || '~'; },
+                    cellHtml: function (row) { return '<td class="ldg-dim">' + escapeHtml((row.country.bloc ? plainNameOf(row.country.bloc) : '—') + (row.country.patron ? ' · client of ' + plainNameOf(row.country.patron) : '')) + '</td>'; } },
             ],
         };
     }
@@ -3565,21 +3734,21 @@ function ledgerTableOf(subTab) {
                 };
             }),
             columns: [
-                { id: 'icon', label: '', cellHtml: function (row) { return '<td>' + row.corporation.icon + '</td>'; } },
-                { id: 'name', label: 'CORPORATION', sortValue: function (row) { return row.corporation.name; },
+                { id: 'icon', label: '', cellHtml: function (row) { return '<td class="ldg-flag">' + flagBadgeHtml(row.corporation.icon) + '</td>'; } },
+                { id: 'name', label: 'Corporation', sortValue: function (row) { return row.corporation.name; },
                     cellHtml: function (row) { return '<td>' + row.corporation.name + youTagHtml(row.id === world.player.id) + '</td>'; } },
-                { id: 'sector', label: 'SECTOR', sortValue: function (row) { return row.corporation.sector; },
+                { id: 'sector', label: 'Sector', sortValue: function (row) { return row.corporation.sector; },
                     cellHtml: function (row) { return '<td class="ldg-dim">' + row.corporation.sector + '</td>'; } },
-                { id: 'footprint', label: 'FOOTPRINT $B', termId: 'footprint', sortValue: function (row) { return row.footprint; },
+                { id: 'footprint', label: 'Footprint $B', isNumber: true, termId: 'footprint', sortValue: function (row) { return row.footprint; },
                     cellHtml: function (row) { return numberCell(Math.round(row.footprint).toLocaleString()); } },
-                { id: 'markets', label: 'MARKETS', hover: 'Countries where the corporation holds at least 1% of the market and is not banned.', sortValue: function (row) { return row.marketCount; },
+                { id: 'markets', label: 'Markets', isNumber: true, hover: 'Countries where the corporation holds at least 1% of the market and is not banned.', sortValue: function (row) { return row.marketCount; },
                     cellHtml: function (row) { return numberCell(row.marketCount); } },
-                { id: 'techs', label: 'TECHS', hover: 'Technologies the corporation holds.', sortValue: function (row) { return row.corporation.techs.length; },
+                { id: 'techs', label: 'Technologies', isNumber: true, hover: 'Technologies the corporation holds.', sortValue: function (row) { return row.corporation.techs.length; },
                     cellHtml: function (row) { return numberCell(row.corporation.techs.length); } },
-                { id: 'army', label: 'ARMY', hover: 'Private armed force of the corporation.', sortValue: function (row) { return row.corporation.privateArmy; },
+                { id: 'army', label: 'Army', isNumber: true, hover: 'Private armed force of the corporation.', sortValue: function (row) { return row.corporation.privateArmy; },
                     cellHtml: function (row) { return numberCell(row.corporation.privateArmy); } },
-                { id: 'banned', label: 'BANNED IN', sortValue: function (row) { return Object.keys(row.corporation.bannedIn).length; },
-                    cellHtml: function (row) { return '<td class="ldg-dim">' + (Object.keys(row.corporation.bannedIn).join(' ') || '—') + '</td>'; } },
+                { id: 'banned', label: 'Banned in', sortValue: function (row) { return Object.keys(row.corporation.bannedIn).length; },
+                    cellHtml: function (row) { return '<td class="ldg-dim">' + escapeHtml(Object.keys(row.corporation.bannedIn).map(plainNameOf).join(', ') || '—') + '</td>'; } },
             ],
         };
     }
@@ -3592,31 +3761,58 @@ function ledgerTableOf(subTab) {
             };
         }),
         columns: [
-            { id: 'icon', label: '', cellHtml: function (row) { return '<td>' + row.nonStateActor.icon + '</td>'; } },
-            { id: 'name', label: 'MOVEMENT', sortValue: function (row) { return row.nonStateActor.name; },
+            { id: 'icon', label: '', cellHtml: function (row) { return '<td class="ldg-flag">' + flagBadgeHtml(row.nonStateActor.icon) + '</td>'; } },
+            { id: 'name', label: 'Movement', sortValue: function (row) { return row.nonStateActor.name; },
                 cellHtml: function (row) { return '<td>' + row.nonStateActor.name + youTagHtml(row.id === world.player.id) + '</td>'; } },
-            { id: 'kind', label: 'TYPE', sortValue: function (row) { return row.nonStateActor.kind; },
+            { id: 'kind', label: 'Type', sortValue: function (row) { return row.nonStateActor.kind; },
                 cellHtml: function (row) { return '<td class="ldg-dim">' + row.nonStateActor.kind + '</td>'; } },
-            { id: 'followers', label: 'FOLLOWERS', termId: 'followers', sortValue: function (row) { return row.followers; },
+            { id: 'followers', label: 'Followers', isNumber: true, termId: 'followers', sortValue: function (row) { return row.followers; },
                 cellHtml: function (row) { return numberCell(Math.round(row.followers).toLocaleString() + 'M'); } },
-            { id: 'strongholds', label: 'STRONGHOLDS (&gt;15%)', hover: 'Countries where more than 15% of the people follow the movement.', sortValue: function (row) { return row.strongholds.length; },
-                cellHtml: function (row) { return '<td class="ldg-dim">' + (row.strongholds.join(' ') || '—') + '</td>'; } },
-            { id: 'aiStance', label: 'AI STANCE', hover: 'From -1 (against AI) to +1 (for AI): what the movement pushes governments toward.', sortValue: function (row) { return row.nonStateActor.aiStance; },
+            { id: 'strongholds', label: 'Strongholds', hover: 'Countries where more than 15% of the people follow the movement.', sortValue: function (row) { return row.strongholds.length; },
+                cellHtml: function (row) { return '<td class="ldg-dim">' + escapeHtml(row.strongholds.map(plainNameOf).join(', ') || '—') + '</td>'; } },
+            { id: 'aiStance', label: 'AI stance', isNumber: true, hover: 'From -1 (against AI) to +1 (for AI): what the movement pushes governments toward.', sortValue: function (row) { return row.nonStateActor.aiStance; },
                 cellHtml: function (row) { return numberCell(row.nonStateActor.aiStance); } },
-            { id: 'techs', label: 'TECHS', hover: 'Technologies the movement holds.', sortValue: function (row) { return row.nonStateActor.techs.length; },
+            { id: 'techs', label: 'Technologies', isNumber: true, hover: 'Technologies the movement holds.', sortValue: function (row) { return row.nonStateActor.techs.length; },
                 cellHtml: function (row) { return numberCell(row.nonStateActor.techs.length); } },
         ],
     };
 }
 
-// The table of definitions: every number of the game, what it is and what it does.
+// WHAT THE NUMBERS MEAN: first the three gauges of the world in plain words, with the numbers under them; then every
+// number of the game, what it is and what moves it.
+// The gauges of the main screen are named for what they do; the numbers under them keep their names in the table.
+const GAUGE_NAMES_OF_TERMS = { agiProgress: 'Road to the Threshold', aiRisk: 'Machine danger', globalTension: 'Danger of war' };
+function worldGaugeCardHtml(gaugeName, nowText, plainText, numbersText) {
+    return '<div class="gauge-card"><div class="strong">' + escapeHtml(gaugeName) + '</div><div class="gauge-card-now"><span class="label">Now</span> ' + escapeHtml(nowText) + '</div>'
+        + '<div class="secondary">' + escapeHtml(plainText) + '</div><div class="muted">' + escapeHtml(numbersText) + '</div></div>';
+}
+function worldGaugesHtml() {
+    const leadingProgressPercent = Math.round(world.globals.agiProgress);
+    const aiRisk = Math.round(world.globals.aiRisk);
+    const tension = Math.round(world.globals.globalTension);
+    const dangerFactor = machineDangerFactorOf(world.globals.aiRisk);
+    const warLevel = warDangerLevelOf(world.globals.globalTension);
+    return '<section class="board-section"><div class="section-label">The world, in three gauges</div><div class="gauge-cards">'
+        + worldGaugeCardHtml('Road to the Threshold', world.thresholdTurn ? 'crossed in ' + yearOfTurnNumber(world.thresholdTurn) : leadingProgressPercent + '%',
+            'How capable the best AI in the world is. At 100% one system improves itself: the Threshold. From then on, machines can take over states.',
+            'In the numbers: Leading AI, ' + leadingProgressPercent + ' of 100. It never falls.')
+        + worldGaugeCardHtml('Machine danger', world.thresholdTurn ? machineDangerWordOf(dangerFactor) + ', ×' + dangerFactor.toFixed(1) : 'not yet',
+            'How carelessly AI is built. It does nothing before the Threshold. After it, it multiplies every state\'s chance of losing control to its machines: ×1 is ordinary, ×3 the worst.',
+            'In the numbers: World AI risk, ' + aiRisk + ' of 100. ' + AI_RISK_OF_ORDINARY_DANGER + ' is ordinary (×1); below ' + Math.round(0.75 * AI_RISK_OF_ORDINARY_DANGER) + ' low, from ' + Math.round(1.25 * AI_RISK_OF_ORDINARY_DANGER) + ' high, from ' + 2 * AI_RISK_OF_ORDINARY_DANGER + ' severe.')
+        + worldGaugeCardHtml('Danger of war', warLevel.word + '. ' + warsNowText(warLevel),
+            'How close the powers are to fighting. It raises the chance that a crisis breaks out, that it turns into a war, and that great powers join in.',
+            'In the numbers: World tension, ' + tension + ' of 100. Low below 35, rising to 55, high to 75, extreme above. It rests at 25 in a world at peace.')
+        + '</div></section>';
+}
 function termsTableHtml() {
     const rows = Object.keys(TERMS).map(function (termId) {
         const term = TERMS[termId];
-        return '<tr><td class="ldg-term-name">' + escapeHtml(term.name) + '</td><td>' + escapeHtml(term.meaning) + ' <span class="ldg-dim">' + escapeHtml(term.scale) + '</span></td>'
+        const gaugeName = GAUGE_NAMES_OF_TERMS[termId];
+        return '<tr><td class="ldg-term-name">' + escapeHtml(term.name) + (gaugeName ? '<div class="muted">shown as ' + escapeHtml(gaugeName) + '</div>' : '') + '</td><td>' + escapeHtml(term.meaning) + ' <span class="ldg-dim">' + escapeHtml(term.scale) + '</span></td>'
             + '<td>' + escapeHtml(term.rises) + '</td><td>' + escapeHtml(term.falls) + '</td><td>' + escapeHtml(term.matters) + '</td></tr>';
     }).join('');
-    return '<table class="ldg-table ldg-terms"><thead><tr><th>NUMBER</th><th>WHAT IT IS</th><th>▲ GOES UP WITH</th><th>▼ GOES DOWN WITH</th><th>WHAT IT DOES</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    return worldGaugesHtml() + '<section class="board-section"><div class="section-label">Every number of the game</div>'
+        + '<table class="ldg-table ldg-terms"><thead><tr><th>Number</th><th>What it is</th><th>▲ Goes up with</th><th>▼ Goes down with</th><th>What it does</th></tr></thead><tbody>' + rows + '</tbody></table></section>';
 }
 
 window.sortLedgerBy = function (columnId) {
@@ -3640,6 +3836,8 @@ window.showLedgerTab = function (subTab) {
     if (button) button.classList.add('active');
     const element = document.getElementById('ldg-content');
     if (!element || !world) return;
+    const noteElement = document.getElementById('ldg-note');
+    if (noteElement) noteElement.textContent = subTab === 'terms' ? '' : 'Click a row to act on it. Click a column to sort by it.';
     if (subTab === 'terms') { element.innerHTML = termsTableHtml(); return; }
     const table = ledgerTableOf(subTab);
     const sorting = ledgerSorting[subTab];
@@ -3655,16 +3853,16 @@ window.showLedgerTab = function (subTab) {
         if (!column.sortValue) return '<th>' + column.label + '</th>';
         const isActive = column.id === sortColumn.id;
         const hover = (column.termId ? termHoverText(column.termId) : column.hover || '') + ' Click to rank by this column.';
-        return '<th class="ldg-sort' + (isActive ? ' active' : '') + '" title="' + escapeHtml(hover.trim()) + '" onclick="sortLedgerBy(\'' + column.id + '\')">'
-            + column.label + ' <span class="ldg-arrow">' + (isActive ? (sorting.isDescending ? '▼' : '▲') : '↕') + '</span></th>';
+        return '<th class="ldg-sort' + (isActive ? ' active' : '') + (column.isNumber ? ' ldg-num' : '') + '" title="' + escapeHtml(hover.trim()) + '" onclick="sortLedgerBy(\'' + column.id + '\')">'
+            + column.label + '<span class="ldg-arrow">' + (isActive ? (sorting.isDescending ? '▼' : '▲') : '') + '</span></th>';
     }).join('');
     const rowsHtml = table.rows.map(function (row, rowIndex) {
         return '<tr class="' + (row.id === world.player.id ? 'ldg-you ' : '') + 'ldg-clickable" onclick="showLedgerDetail(\'' + table.detailType + '\',\'' + row.id + '\')">'
             + '<td class="ldg-num ldg-dim">' + (rowIndex + 1) + '</td>'
             + table.columns.map(function (column) { return column.cellHtml(row); }).join('') + '</tr>';
     }).join('');
-    element.innerHTML = '<p class="ldg-note">Click a row to open it: its numbers, and what you can do to it. Click a column title to rank by it; click again to turn the order round. Hold the pointer on a title to read what the number means, or open WHAT THE NUMBERS MEAN.</p>'
-        + '<table class="ldg-table"><thead><tr>' + headerHtml + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+    element.innerHTML = '<table class="ldg-table ldg-main"><thead><tr>' + headerHtml + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+
 };
 
 window.showLedgerDetail = function (detailType, detailId) {
@@ -3676,46 +3874,54 @@ window.showLedgerDetail = function (detailType, detailId) {
 // What the player can do to a corporation or a movement of the ledger.
 function ledgerEntryActionsHtml(entryId) {
     const options = actionOptionsFor([entryId]).filter(function (option) { return guideAllowsAction(option.action.id); });
-    if (!options.length) return '';
-    return '<div class="ldg-actions"><div class="ldg-act-hdr">ACTIONS</div><div class="ldg-act-row">' + options.map(function (option) { return actionButtonHtml(option, 'ldg-act-btn'); }).join('') + '</div></div>';
+    if (!options.length) return '<div class="stat-na">Nothing you can do to it right now.</div>';
+    return options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('');
+}
+// One entry of the ledger, opened: its head, its numbers in columns, and beside them what you can do to it.
+function ledgerDetailLayoutHtml(headHtml, mainHtml, actionsHtml) {
+    return '<button class="button button-quiet ldg-back" onclick="showLedgerTab(\'' + ledgerSubTab + '\')">← Back to the table</button>' + headHtml
+        + '<div class="ldg-det-layout"><div class="ldg-det-main">' + mainHtml + '</div>'
+        + '<div class="ldg-det-side"><div class="section-label">What you can do</div>' + actionsHtml + '</div></div>';
 }
 function renderLedgerDetail() {
     const element = document.getElementById('ldg-content');
     if (!element) return;
-    const back = '<button class="ldg-back" onclick="showLedgerTab(\'' + ledgerSubTab + '\')">← BACK</button>';
+    const noteElement = document.getElementById('ldg-note');
+    if (noteElement) noteElement.textContent = '';
     if (ledgerDetail.type === 'country') {
         const country = world.countries[ledgerDetail.id];
         const isOwnCountry = country.id === world.player.id;
         const options = isOwnCountry ? [] : actionOptionsFor([country.id]).filter(function (option) { return option.action.targets !== 'self' && guideAllowsAction(option.action.id); });
         const corporations = Object.values(world.corporations).filter(function (corporation) { return (corporation.shares[country.id] || 0) >= 0.5; })
             .sort(function (first, second) { return second.shares[country.id] - first.shares[country.id]; });
-        element.innerHTML = back + '<div class="ldg-det-layout"><div class="ldg-det-main">'
-            + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + country.flag + '</span><div><div class="ldg-det-name">' + country.name + '</div>'
-            + '<span class="regime-pill rp-' + rulerClassOf(country) + '">' + escapeHtml(rulerLabelOf(country)) + '</span></div></div>'
-            + countrySectionsHtml(country, country.regime)
-            + '<div class="ldg-det-section">CORPORATIONS OPERATING HERE</div><table class="ldg-table"><tbody>'
-            + corporations.map(function (corporation) { return '<tr><td>' + corporation.icon + '</td><td>' + corporation.name + (corporation.bannedIn[country.id] ? ' (banned)' : '') + '</td><td class="ldg-num">' + corporation.shares[country.id].toFixed(1) + '%</td></tr>'; }).join('')
-            + '</tbody></table></div>'
-            + '<div class="ldg-det-side"><div class="ldg-actions"><div class="ldg-act-hdr">ACTIONS</div><div class="ldg-act-row">'
-            + (isOwnCountry ? '<button class="hud-btn" onclick="showTab(\'domestic\')">YOUR COUNTRY — ACT IN DOMESTIC</button>'
-                : options.map(function (option) { return actionButtonHtml(option, 'ldg-act-btn'); }).join('') || '<div class="stat-na">Nothing you can do here right now.</div>') + '</div></div></div></div>';
+        const parts = countrySectionPartsOf(country, country.regime);
+        const corporationsHtml = '<section class="board-section"><div class="section-label">Corporations here</div><table class="ldg-table ldg-compact"><tbody>'
+            + (corporations.map(function (corporation) { return '<tr><td class="ldg-flag">' + flagBadgeHtml(corporation.icon) + '</td><td>' + escapeHtml(corporation.name) + (corporation.bannedIn[country.id] ? ' <span class="bad">banned</span>' : '') + '</td><td class="ldg-num">' + corporation.shares[country.id].toFixed(1) + '%</td></tr>'; }).join('') || '<tr><td class="ldg-dim">none</td></tr>')
+            + '</tbody></table></section>';
+        const headHtml = boardHeadHtml(country.flag, country.name,
+            '<span class="regime-pill rp-' + rulerClassOf(country) + '">' + escapeHtml(rulerLabelOf(country)) + '</span> <span class="secondary">' + escapeHtml(isOwnCountry ? 'Your own country.' : relationLineOf(country)) + '</span>',
+            figureHtml('Economy', '$' + Math.round(country.gdp).toLocaleString() + 'B') + figureHtml('Growth', signed(100 * country.gdpGrowth, 1) + '%', country.gdpGrowth >= 0 ? 'good' : 'bad')
+                + figureHtml('People', Math.round(country.population) + 'M') + figureHtml('Legitimacy', Math.round(country.legitimacy)) + figureHtml('Unrest', Math.round(country.unrest)));
+        const actionsHtml = isOwnCountry ? '<button class="button" onclick="showTab(\'domestic\')">Your country: act in Domestic</button>'
+            : options.map(function (option) { return actionButtonHtml(option, 'act-btn'); }).join('') || '<div class="stat-na">Nothing you can do here right now.</div>';
+        element.innerHTML = ledgerDetailLayoutHtml(headHtml, '<div class="ldg-det-columns"><div>' + parts.society + parts.outlook + '</div><div>' + parts.economy + parts.policies + '</div><div>' + parts.beliefs + corporationsHtml + '</div></div>', actionsHtml);
     } else if (ledgerDetail.type === 'corp') {
         const corporation = world.corporations[ledgerDetail.id];
         const rows = Object.keys(corporation.shares).filter(function (countryId) { return corporation.shares[countryId] >= 0.3; })
             .map(function (countryId) { return { country: world.countries[countryId], share: corporation.shares[countryId] }; })
             .sort(function (first, second) { return second.share * second.country.gdp - first.share * first.country.gdp; })
-            .map(function (entry) { return '<tr><td>' + entry.country.flag + '</td><td>' + entry.country.name + '</td><td class="ldg-num">' + entry.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(entry.share / 100 * entry.country.gdp) + '</td></tr>'; }).join('');
-        element.innerHTML = back + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + corporation.icon + '</span><div><div class="ldg-det-name">' + corporation.name + '</div>'
-            + '<span class="ldg-dim">' + corporation.sector + ' · home ' + displayName(world, corporation.home) + ' · ' + corporation.techs.length + ' techs</span></div></div>'
-            + ledgerEntryActionsHtml(corporation.id)
-            + '<table class="ldg-table"><thead><tr><th></th><th>COUNTRY</th><th class="ldg-num">SHARE</th><th class="ldg-num">$B</th></tr></thead><tbody>' + rows + '</tbody></table>';
+            .map(function (entry) { return '<tr><td class="ldg-flag">' + flagBadgeHtml(entry.country.flag) + '</td><td>' + escapeHtml(entry.country.name) + '</td><td class="ldg-num">' + entry.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(entry.share / 100 * entry.country.gdp).toLocaleString() + '</td></tr>'; }).join('');
+        const headHtml = boardHeadHtml(corporation.icon, corporation.name, '<span class="secondary">' + escapeHtml(corporation.sector + ' · based in ' + plainNameOf(corporation.home)) + '</span>',
+            figureHtml('Footprint', '$' + Math.round(corporationFootprint(world, corporation)).toLocaleString() + 'B') + figureHtml('Technologies', corporation.techs.length) + figureHtml('Private army', corporation.privateArmy));
+        element.innerHTML = ledgerDetailLayoutHtml(headHtml, '<section class="board-section"><div class="section-label">Its markets</div><table class="ldg-table ldg-compact"><thead><tr><th></th><th>Country</th><th class="ldg-num">Share</th><th class="ldg-num">Worth $B</th></tr></thead><tbody>' + rows + '</tbody></table></section>', ledgerEntryActionsHtml(corporation.id));
     } else {
         const nonStateActor = world.nonStateActors[ledgerDetail.id];
         const rows = listCountries(world).filter(function (country) { return (country.followers[nonStateActor.id] || 0) >= 0.005; })
             .sort(function (first, second) { return second.followers[nonStateActor.id] - first.followers[nonStateActor.id]; })
-            .map(function (country) { return barRowHtml(country.flag, country.name, country.followers[nonStateActor.id]); }).join('');
-        element.innerHTML = back + '<div class="ldg-det-hdr"><span class="ldg-det-flag">' + nonStateActor.icon + '</span><div><div class="ldg-det-name">' + nonStateActor.name + '</div>'
-            + '<span class="ldg-dim">' + escapeHtml(nonStateActor.goal) + '</span></div></div>' + ledgerEntryActionsHtml(nonStateActor.id) + '<table class="ldg-table"><tbody>' + rows + '</tbody></table>';
+            .map(function (country) { return barRowHtml(flagBadgeHtml(country.flag), country.name, country.followers[nonStateActor.id]); }).join('');
+        const headHtml = boardHeadHtml(nonStateActor.icon, nonStateActor.name, '<span class="secondary">' + escapeHtml(nonStateActor.goal) + '</span>',
+            figureHtml('Followers', Math.round(globalFollowers(world, nonStateActor.id)).toLocaleString() + 'M') + figureHtml('Technologies', nonStateActor.techs.length));
+        element.innerHTML = ledgerDetailLayoutHtml(headHtml, '<section class="board-section"><div class="section-label">Its followers</div><table class="ldg-table ldg-compact"><thead><tr><th></th><th>Country</th><th class="ldg-num">Followers</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></section>', ledgerEntryActionsHtml(nonStateActor.id));
     }
 }
 
@@ -3732,12 +3938,13 @@ function actionLogHtml() {
         });
         if (!entries.length) continue;
         const firstEntry = entries[0];
-        html += '<div class="dom-section-title">' + SEASON_NAMES[firstEntry.season || 0] + ' ' + firstEntry.year + '</div><table class="ldg-table"><tbody>';
+        html += '<section class="board-section"><div class="section-label">' + SEASON_NAMES[firstEntry.season || 0] + ' ' + firstEntry.year + '</div><table class="ldg-table ldg-acts"><tbody>';
         html += entries.map(function (entry) {
             const isYours = entry.actorId === world.player.id || entry.targetId === world.player.id;
-            return '<tr class="' + (isYours ? 'ldg-you' : '') + '"' + (entry.kind === 'action' && entry.actionId ? termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) : '') + '><td class="ldg-dim">' + (kindLabels[entry.kind] || entry.kind) + '</td><td>' + escapeHtml(entry.text) + (entry.changeLines && entry.changeLines.length ? '<div class="rp-sub">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>' : '') + eventExplanationHtml(entry) + '</td></tr>';
+            return '<tr class="' + (isYours ? 'ldg-you' : '') + '"' + (entry.kind === 'action' && entry.actionId ? termAttributes(actorTypeOf(world, entry.actorId), entry.actionId) : '') + '><td class="label ldg-kind">' + (kindLabels[entry.kind] || entry.kind) + '</td><td>' + escapeHtml(withoutFlags(entry.text.replace(NEWS_TAG_PATTERN, ''))) + (entry.changeLines && entry.changeLines.length ? '<div class="muted">' + escapeHtml(entry.changeLines.join(' · ')) + '</div>' : '') + eventExplanationHtml(entry) + '</td></tr>';
         }).join('');
-        html += '</tbody></table>';
+        html += '</tbody></table></section>';
+
     }
     return html || '<div class="empty-state">Nothing has happened yet. End a season.</div>';
 }
@@ -3878,7 +4085,7 @@ function mapViewOf(country) {
     if (activeMapView === 'bloc') {
         const leaderId = blocLeaderOf(country);
         const isLeader = leaderId === country.id;
-        const text = !leaderId ? 'non-aligned' : isLeader ? 'leads its own bloc' : (country.patron ? 'client of ' : 'in the bloc of ') + displayName(world, leaderId);
+        const text = !leaderId ? 'non-aligned' : isLeader ? 'leads its own bloc' : (country.patron ? 'client of ' : 'in the bloc of ') + plainNameOf(leaderId);
         // A client or bloc member shows how far it leans on its leader: dependence as grains of the leader's colour.
         const dependenceShare = !leaderId ? 0 : isLeader ? 1 : Math.max(0.5, Math.min(1, ((country.dependence || {})[leaderId] || 0) / 100));
         const components = leaderId ? [{ color: blocViewColor(leaderId), share: dependenceShare }] : [];
@@ -3913,7 +4120,7 @@ function mapLegendHtml() {
     if (activeMapView === 'bloc') {
         const leaderIds = [];
         for (const country of listCountries(world)) { const leaderId = blocLeaderOf(country); if (leaderId && !leaderIds.includes(leaderId)) leaderIds.push(leaderId); }
-        return leaderIds.map(function (leaderId) { return swatchHtml(blocViewColor(leaderId), displayName(world, leaderId)); }).join('') + swatchHtml(UNALIGNED_VIEW_COLOR, 'Non-aligned')
+        return leaderIds.map(function (leaderId) { return swatchHtml(blocViewColor(leaderId), plainNameOf(leaderId)); }).join('') + swatchHtml(UNALIGNED_VIEW_COLOR, 'Non-aligned')
             + '<span class="map-note">a leader is all its own colour; a member shows grains of its leader\'s colour by how far it depends on it</span>';
     }
     if (activeMapView === 'adoption') {
@@ -4156,7 +4363,8 @@ initGlobe({
         const country = world ? world.countries[countryId] : gameData.countries.find(function (candidate) { return candidate.id === countryId; });
         if (!country) return fallback || '?';
         const viewText = world && activeMapView !== 'natural' ? mapViewOf(country).text : world ? rulerLabelOf(country) : regimeLabel(country.regime);
-        return country.flag + ' ' + country.name + ' · ' + viewText;
+        return country.name + ' · ' + viewText;
+
     },
     resolveCountry: resolveGeoName,
 });
