@@ -4,8 +4,9 @@
 // A country, corporation or movement has at most one event a calendar year; the world at most two.
 // Cooldowns in the data are in years. An event fires at most twice a game in the whole world, and at most once
 // for each country, corporation or movement, so that no story is told until it is stale. A country or actor event that
-// raises AI adoption, AI policy or world AI risk keeps only the limit per target: such events are how the world comes
-// to run on its machines, and capping them would slow the coming of the machine states.
+// raises AI adoption, AI policy or world AI risk may fire up to four times a game (still once per target): such events
+// are how the world comes to run on its machines, and a cap of two would slow the coming of the machine states.
+// The stories written for the machine states (isMachineStory) keep the ordinary limit of two.
 // Machine rule: a country under machine rule draws only the events written for it (`machineDisposition` names the
 // dispositions it fits); every other country event skips it. Conditions may also read the number of machine states
 // in the world (`machineStates`, or `machineStates.guardian` / `.sovereign` / `.recluse`). Once the first machine state
@@ -28,6 +29,7 @@ const MAXIMUM_PROBABILITY = 0.5;
 const COUNTRY_EVENT_SCALE = 0.65;
 const MAXIMUM_WORLD_EVENTS_PER_YEAR = 2;
 const MAXIMUM_FIRINGS_PER_GAME = 2;          // of one event, in the whole world
+const MAXIMUM_FIRINGS_PER_GAME_OF_AI_DRIFT = 4;   // of a country or actor event that raises AI adoption, AI policy or world AI risk
 const MAXIMUM_FIRINGS_PER_TARGET = 1;        // of one event, for one country, corporation or movement
 const MACHINE_STATES_PARAMETER = 'machineStates';
 const EARLIER_STORY_FACTOR_IN_RECKONING = 0.1;    // chance factor, in the Reckoning, of a country or actor event not written for the machine states
@@ -367,8 +369,9 @@ function isCoolingDown(world, event, targetId) {
     const eventId = event.id;
     if (world.turningPoints && world.turningPoints[eventId] !== undefined) return true;   // a turning point happens once
     const tally = firingTallyOf(world);
-    const keepsOnlyLimitPerTarget = raisesAiUseOrRisk(event) && event.scope !== 'world';
-    if (!keepsOnlyLimitPerTarget && (tally.countByEvent[eventId] || 0) >= MAXIMUM_FIRINGS_PER_GAME) return true;
+    const carriesAiDrift = raisesAiUseOrRisk(event) && event.scope !== 'world' && !isMachineStory(event);
+    const firingLimit = carriesAiDrift ? MAXIMUM_FIRINGS_PER_GAME_OF_AI_DRIFT : MAXIMUM_FIRINGS_PER_GAME;
+    if ((tally.countByEvent[eventId] || 0) >= firingLimit) return true;
     const targets = tally.targetsByEvent[eventId];
     if (targetId !== 'world' && targets && (targets[targetId] || 0) >= MAXIMUM_FIRINGS_PER_TARGET) return true;
     const availableTurn = world.eventCooldowns[eventId + '|' + targetId];

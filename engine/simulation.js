@@ -604,7 +604,12 @@ export function endTurn(world, gameData, options) {
         if (world.countries[actorId] && world.countries[actorId].machineRule) continue;   // machine states follow their own rules (machines.js)
         playTurnForActor(world, actorId, 'npc');
     }
-    if (world.status !== 'running') return world;
+    // The player's role can end during the moves of the others (a coup, a revolution): the season stops here, and the
+    // market shares those moves added are still kept within the whole.
+    if (world.status !== 'running') {
+        keepCountryTotalsWithinBounds(world);
+        return world;
+    }
     reportRivalMoves(world, resolvedTurn);
 
     updateResearch(world);

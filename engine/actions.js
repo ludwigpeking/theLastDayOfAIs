@@ -652,11 +652,13 @@ const STATE_ACTIONS = [
     {
         id: 'nuclear_strike', label: 'Nuclear Strike', category: 'military', targets: 'war',
         description: 'Use nuclear weapons on the enemy in a war you are fighting. It breaks their will — and they, or a great power beside them, will probably answer in kind.',
-        requirementText: function () { return 'You must hold nuclear weapons and be a belligerent in the war.'; },
+        requirementText: function () { return 'You must hold nuclear weapons and be one of the two sides of the war, its attacker or its defender.'; },
         cost: function () { return 60; },
+        // Only a main belligerent may strike: a supporter of either side cannot (the same rule for every actor).
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            return Boolean(war) && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id));
+            const isMainBelligerent = Boolean(war) && (war.attacker === actor.id || war.defender === actor.id);
+            return isMainBelligerent && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id));
         },
         changes: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });

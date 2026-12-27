@@ -200,7 +200,9 @@ Events are data (`data/world_events.json` and `data/future_history.json`, 183 ev
   `terminal` events are **turning points** (14.4): each happens once and changes the world; none ends it.
 - **Each event fires at most twice a game, and at most once for one country, corporation or movement**
   (`world.eventFirings`, rebuilt from the record for older saves). A country or actor event that raises AI adoption,
-  AI policy or world AI risk keeps only the once-per-target limit, so the machines keep spreading through the stories.
+  AI policy or world AI risk may fire up to four times a game (`MAXIMUM_FIRINGS_PER_GAME_OF_AI_DRIFT`), still once per
+  target, so the machines keep spreading through the stories. The stories written for the machine states keep the
+  limit of two.
 - **Machine states and events**: a country under machine rule draws only the events written for its disposition
   (`machineDisposition`); every other country event passes it by. From the first machine state on, the older country
   and actor events fire at one tenth of their chance (`EARLIER_STORY_FACTOR_IN_RECKONING`); world events and turning
@@ -371,7 +373,7 @@ The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 - **Crisis, then decision.** A crisis is announced two seasons before the decision. War follows with chance `0.3 + 0.5 × crisis` (more with good odds, less with bad odds or a calm world); otherwise the state stands down, loses 4 legitimacy and rests that quarrel for four years. A crisis repeated at the same place is told as one line of importance 2.
 - **Backers and belligerents.** A defender's bloc leader sends arms (6% of its army counts). A state that *enters* the war commits 30%. Great powers enter when their side is losing or a rival great power already has.
 - **World war.** Great powers fighting on both sides of one war. Tension +20, world economy −3%, bloc members are pulled in. It stays a world war for at least 4 seasons: Sue for Peace is closed while it is young. When it ends, the losers lose 12 legitimacy and shift 10 points toward the victor's ideology; every country shifts 3 points; regimes of the losing kind lose 5 legitimacy everywhere. No second world war within 12 years of the last.
-- **Nuclear use.** A nuclear belligerent whose morale is below 25 may strike (12% a year, more with Transparent Oceans or Launch on Inference, half under a treaty). The struck side, or a great power beside it, answers 60% of the time. A strike: −7% population, −20% economy, −15 infrastructure, +20 unrest for the victim; −15 legitimacy for the striker; tension +20. The eighth strike is the Ruin (19.1). The interface offers the player a strike only as one of the two main belligerents, never on DOMESTIC, and it takes two presses; a computer-played state never strikes as a calculated move, only by this rule of desperation.
+- **Nuclear use.** A nuclear belligerent whose morale is below 25 may strike (12% a year, more with Transparent Oceans or Launch on Inference, half under a treaty). The struck side, or a great power beside it, answers 60% of the time. A strike: −7% population, −20% economy, −15 infrastructure, +20 unrest for the victim; −15 legitimacy for the striker; tension +20. The eighth strike is the Ruin (19.1). Only the attacker or the defender of the war may use Nuclear Strike; supporters cannot. In the interface it is never on DOMESTIC and it takes two presses; a computer-played state never strikes as a calculated move, only by this rule of desperation.
 - **Proliferation.** Threshold states (Iran, South Korea, Japan, Taiwan, Saudi Arabia, Ukraine, Turkey, Brazil, Egypt, Vietnam) break out at 1.5% a year, 12% when threatened, ×4 with Automated Weapons Design. The first breakout is loud news; every later one is one line of importance 2.
 - **Drone warfare.** Once the drone age opens (AGI progress 55, or Open-Source Weapons / Garage Arsenals anywhere), a country with unrest of 60 or more suffers drone insurgency at 20% a year (not with Swarm Shield). In war, the weaker side with drone technology drains the stronger side's morale.
 - **War and AI risk.** Each war adds 2.5 to the world's AI risk target, a world war 8 more: armies hand the decision loop to machines.
@@ -788,26 +790,27 @@ the pointer does not bring down the menu bar of macOS.
 
 ### 19.8 Targets (`tools/historytest.mjs`, 20 worlds without a player)
 
-Last run: the committed tree after W4-E, 20 seeds. All 12 checks pass.
+Last run: the committed tree after W4-G, 20 seeds. All 12 checks pass.
 
 | Check | Needs | Last run |
 |---|---|---|
-| Threshold in 2036–2044 | 16 of 20 | 17 |
-| First machine state within 6 years of the Threshold | 14 of 20 | 16 |
+| Threshold in 2036–2044 | 16 of 20 | 19 |
+| First machine state within 6 years of the Threshold | 14 of 20 | 18 |
 | Ends in a named finale by 2055 | 20 of 20 | 20 |
-| A strait war breaks out | 12 of 20 | 16 |
+| A strait war breaks out | 12 of 20 | 15 |
 | At most two world wars | 20 of 20 | 20 |
 | No war without a reason | 20 of 20 | 20 |
-| World economy under 12-fold | 20 of 20 | 20 (mean 3.2-fold at the end) |
+| World economy under 12-fold | 20 of 20 | 20 (mean 3.1-fold at the end) |
 | No errors | 20 of 20 | 20 |
-| No finale in more than 40% of worlds | the most common in 8 or fewer | the most common in 5 |
-| At least 4 different finales | 4 | 6 |
+| No finale in more than 40% of worlds | the most common in 8 or fewer | the most common in 7 |
+| At least 4 different finales | 4 | 7 |
 | World wars per history, mean | 1.2 or fewer | 0.80 |
 | World growth in the first five years | 4–9% a year | 4.6% |
 
-- **Finales:** THE DIVIDED WORLD 5, THE ACCORD 4, THE LAST DAY 4, THE GARDEN 3, THE SILENCE 2, THE FREE WORLD 2.
-- **War endings:** unconditional capitulation 55, reparations 49, ceasefire 2.
-- **Games with an idle player** (no actions, focuses chosen automatically), year of the Threshold: USA seed 5 2040,
+- **Finales:** THE DIVIDED WORLD 7, THE GARDEN 5, THE SILENCE 4, THE ACCORD 1, THE LAST DAY 1, THE FREE WORLD 1,
+  THE GLASS WORLD 1.
+- **War endings:** unconditional capitulation 65, reparations 51, ceasefire 6.
+- **Games with an idle player** (no actions, focuses chosen automatically; measured after W4-E), year of the Threshold: USA seed 5 2040,
   USA seed 11 2040, China seed 23 2044, OpenAI seed 5 2036, Google seed 11 2040, Catholic Church seed 23 2037. Both
   USA games lost their government to their machines (seasons 80 and 62).
 
