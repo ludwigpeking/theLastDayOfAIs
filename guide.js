@@ -37,9 +37,9 @@ const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
         const roleLine = context.actorType === 'corporation' ? 'You run <b>' + context.playerName + '</b>.' : 'You lead <b>' + context.playerName + '</b>.';
         return roleLine + ' One turn is one season of the year.<br><br>This guide shows one thing at a time. The rest of the screen appears as you learn it.<br><br>If you know the game, press <b>DISMISS THE GUIDE</b> and everything is on screen at once.';
     } };
-const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#panel-objective'],
+const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#status-block'],
     title: 'Where the world stands',
-    text: function () { return 'There is nothing to win. The world passes through <b>three ages</b> and ends, by 2055, in one of nine ways. This panel shows the age and the events that have begun. You are free to push the world wherever you want.'; } };
+    text: function () { return 'There is nothing to win. The world passes through <b>three ages</b> and ends, by 2055, in one of nine ways. Top left: the date, the age, and <b>how the world stands</b>. Rest the pointer on a gauge to read its number. You are free to push the world wherever you want.'; } };
 const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
     title: 'Power points',
     text: function () { return 'Everything you do costs <b>power points</b>. You receive more every season; the small number shows how many.'; } };
@@ -49,20 +49,20 @@ const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts', '#hud-pp']
 const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], clickTargets: ['#tb-tech'], waitsFor: 'techOpened',
     title: 'Technology',
     text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
-    waitText: 'Click TECH at the top.' };
+    waitText: 'Click TECHNOLOGY at the top right.' };
 const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card'], clickTargets: ['.tc-nc-research'], keepsClear: ['#tc-status'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
     text: function () { return 'Each box is a technology. Boxes that <b>glow green</b> can be researched now. The ones you have are dim, with a ✓; the dark ones need an earlier technology first.<br><br>The card on the right already shows one that can be begun. <b>Click a glowing box</b> to read another, then press <b>START RESEARCH</b> on the card.'; },
     waitText: 'Press START RESEARCH on the card, or choose another box first.', helpLabel: 'SHOW ME THE CHEAPEST', help: 'showAvailableTechnology' };
 const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], clickTargets: ['#tb-earth'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
     title: 'Research is running',
-    text: function () { return 'The top bar now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told; the next one may be begun for you at once. You can change it on TECH whenever you like.'; },
-    waitText: 'Click EARTH at the top left to go back.' };
+    text: function () { return 'The block at the top left now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told; the next one may be begun for you at once. You can change it on TECHNOLOGY whenever you like.'; },
+    waitText: 'Click EARTH at the top right to go back.' };
 // Only for a player who has a focus tree (see engine/focusTrees.js).
 const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, reveals: ['focus'], targets: ['#focus-body .focus-card', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-strategy'], keepsClear: ['#focus-body .focus-card', '#focus-body .focus-node.available', '#focus-body .focus-node.current', '#focus-body .focus-node.done'], labelSide: 'below', waitsFor: 'focusStarted',
     title: 'Your own problems',
     text: function (context) { return '<b>' + context.playerName + '</b> has problems no one else has. Each box is a course of a few seasons that leaves something lasting; <b>boxes joined by ✕ close each other for good</b>. Beside it, <b>AI POLICY</b>: what you do about the machines. One focus of each tree can run at a time.'; },
-    waitText: 'Open STRATEGY at the top, click a box in the top row of YOUR COURSE, press BEGIN.' };
+    waitText: 'Open STRATEGY at the top right, click a box in the top row of YOUR COURSE, press BEGIN.' };
 // The game is open: the cause is the player's own, and the guide shows where it is chosen. Nothing has to be chosen.
 const STEP_CHOOSE_CAUSE = { id: 'chooseCause', reveals: ['cause'], targets: ['#strategy-body .cause-list', '#strategy-body .aims-column:nth-child(2) .dom-section-title', '#strategy-body .aims-column:nth-child(2) .aims-note'], ringsTogether: true,
     keepsClear: ['#strategy-body .aims-column:first-child'], entersWith: 'openCausePage', afterwards: 'showEarth',
@@ -77,15 +77,15 @@ const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#b
     waitText: 'Press END SEASON.' };
 const STEP_REPORT = { id: 'report', reveals: ['log', 'reportButton', 'decisions'], targets: ['#report'], clickTargets: ['#report .rp-foot .btn'], appearsWith: '#report', waitsFor: 'reportClosed', resumeAt: 'layers',
     title: 'The season report',
-    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Often the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The news is kept in the log at the bottom left.'; },
+    text: function () { return 'After every season: the main event, <b>what changed for you</b>, and the power points you received. You do not need to read every line.<br><br>Often the world puts a <b>decision</b> to you. It comes in a box of its own after the report: pick an answer, or leave it and the one marked default is taken.<br><br>The latest news stays at the bottom left, under THIS SEASON.'; },
     waitText: 'Press CONTINUE in the report.' };
-const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], keepsClear: ['#map-legend', '#hud-bot'], waitsFor: 'mapView',
+const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-buttons'], clickTargets: ['#map-view-ideology'], keepsClear: ['#map-legend', '#turn-block'], waitsFor: 'mapView',
     title: 'Read the world: the map tags',
     text: function () { return 'These tags change what the globe shows: who rules, which company leads, who stands with whom.'; },
     waitText: 'Click IDEOLOGY.' };
 const STEP_TABS = { id: 'tabs', reveals: ['tabs'], targets: ['#tb-strategy', '#tb-chronicle'],
-    title: 'The tags at the top',
-    text: function (context) { return '<b>EARTH</b>: the world, and what you do to other countries. <b>STRATEGY</b>: your course. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ', and what you do at home. <b>TECH</b>: research. <b>LEDGER</b>: every power in one table. <b>CHRONICLE</b>: the history so far, and every act of the last seasons.'; } };
+    title: 'The tabs at the top right',
+    text: function (context) { return '<b>EARTH</b>: the world, and what you do to other countries. <b>STRATEGY</b>: your course. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ', and what you do at home. <b>TECHNOLOGY</b>: research. <b>LEDGER</b>: every power in one table. <b>CHRONICLE</b>: the history so far, and every act of the last seasons.'; } };
 const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
     title: 'You know the basics',
     text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>' + actionCountTextOf(context.actorType) + ' <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
@@ -156,10 +156,10 @@ const STATE_LESSONS = [
         text: 'Roads, schools and laboratories pay back slowly but for good. Automation brings growth and takes jobs; retraining helps the people it hits. Unemployment feeds unrest, and unrest eats your legitimacy.', hasMilestoneNote: true,
         actionIds: ['invest_infrastructure', 'invest_education', 'fund_research', 'automate_economy', 'retraining_program', 'cut_welfare'] },
     { title: 'Information and order', reveals: ['race'],
-        text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
+        text: 'How much your people may see and say. Openness helps the economy and your standing abroad; control keeps a shaky government in place, at a price.<br><br>Also new on STRATEGY: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['restrict_internet', 'expand_surveillance', 'reduce_surveillance', 'preserve_culture', 'national_address', 'propaganda', 'crackdown'] },
     { title: 'The machines', reveals: ['machines'],
-        text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, and the dangers of the age on the left. Late in the game a state can pass to machine rule.',
+        text: 'How fast your country takes up artificial intelligence, and how tightly it is held. Speed brings wealth and risk together.<br><br>Also new, top left: <b>Road to the Threshold</b> and <b>Machine danger</b>. Late in the game a state can pass to machine rule.',
         actionIds: ['restrict_ai', 'restore_control', 'ai_safety_treaty', 'sabotage_machine'] },
     { title: 'Friends and leverage abroad', reveals: ['fullStatistics'],
         text: 'Click a country to use these. Pacts and support win allies; export controls and spies weaken rivals without a war.<br><br>The country panel now shows all its figures. Rest the pointer on a name you do not know to have it explained.',
@@ -176,13 +176,13 @@ const CORPORATION_LESSONS = [
         text: 'A market is easier to hold when its government and its public are on your side. Lobbying moves a government toward lighter rules on AI; a social program buys goodwill where your machines take jobs.<br><br>The country panel now shows all its figures, your own share among them.', hasMilestoneNote: true,
         actionIds: ['lobby_government', 'fund_social_program', 'research_sprint', 'open_source_release'] },
     { title: 'Rivals and reach', reveals: ['race'],
-        text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
+        text: 'Other corporations want the same markets. You can buy out a weaker rival where you both sell, and tie customers to you with products they do not want to leave.<br><br>Also new on STRATEGY: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['acquire_rival', 'ai_companions', 'bundle_ecosystem', 'license_frontier_model'] },
     { title: 'Power beyond the market', reveals: ['machines', 'wars'],
-        text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>Road to the Threshold</b> and <b>Machine danger</b> top left, and the wars of the world at the top of the globe.',
         actionIds: ['revolving_door', 'private_army', 'corporate_takeover'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
-        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECH</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
 ];
 
 const MOVEMENT_LESSONS = [
@@ -190,13 +190,13 @@ const MOVEMENT_LESSONS = [
         text: 'Followers are your strength; these actions spend that strength on a government. Protests and lobbying move its policy toward your cause, an endorsement trades the votes of your followers, and a sanctuary gives you one state as a safe base.<br><br>The country panel now shows all its figures, your own following among them.', hasMilestoneNote: true,
         actionIds: ['protest', 'lobby', 'endorsement', 'seek_sanctuary'] },
     { title: 'Growing the cause', reveals: ['race'],
-        text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on the left: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
+        text: 'Larger steps: a gathering that raises your following in many countries at once, technology bought in the shadows, and a ruler won over to your creed.<br><br>Also new on STRATEGY: <b>the forks</b>, the seven questions at which the world turns, with the way each leans now, and how the world would end today.',
         actionIds: ['great_gathering', 'acquire_tech', 'convert_ruler', 'mars_program'] },
     { title: 'The hard road', reveals: ['machines', 'wars'],
-        text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>Leading AI</b> and world AI risk in the top bar, the dangers of the age on the left, and the wars of the world at the top of the globe.',
+        text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>Road to the Threshold</b> and <b>Machine danger</b> top left, and the wars of the world at the top of the globe.',
         actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'war_embargo', 'lend_lease', 'direct_support'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
-        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECH</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
 ];
 
 function playerActorType() { const world = worldNow(); return actorTypeOf(world, world.player.id); }
@@ -206,7 +206,7 @@ function tourStepsNow() {
 }
 function lessonsNow() { const actorType = playerActorType(); return actorType === 'state' ? STATE_LESSONS : actorType === 'corporation' ? CORPORATION_LESSONS : MOVEMENT_LESSONS; }
 
-const MILESTONE_NOTE = '<br><br>Also new on the left: your <b>doctrine</b> and its three milestones, bonus goals that pay power points.';
+const MILESTONE_NOTE = '<br><br>Also new on STRATEGY: your <b>doctrine</b> and its three milestones, bonus goals that pay power points.';
 
 const LAYOUT_INTERVAL_MILLISECONDS = 250;
 const CARD_GAP_PIXELS = 16;
@@ -430,7 +430,7 @@ window.guideHelp = function () {
 window.guideEnd = function () {
     if (!guideStateNow()) return;
     finishGuide();
-    hooks.tell('The guide is dismissed. Everything is on screen: where the world stands on the left, the tech tree at the top, and a click on a country to act on it.');
+    hooks.tell('The guide is dismissed. Everything is on screen: where the world stands at the top left, the tabs at the top right, and a click on a country to act on it.');
 };
 
 function hideCard() {

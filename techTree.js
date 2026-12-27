@@ -181,7 +181,7 @@ function tcDraw(){
     const bandX=TC_PADDING+tier*TC_COLUMN_STEP-TC_COLUMN_GAP/2;
     tcCtx.fillStyle=tier%2===0?'rgba(255,255,255,0.035)':'rgba(255,255,255,0.012)';
     tcCtx.fillRect(bandX,0,TC_COLUMN_STEP,TC_TREE_HEIGHT);
-    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='700 '+TC_LABEL_FONT_PIXELS+'px "Space Mono",monospace';tcCtx.textAlign='center';
+    tcCtx.fillStyle='rgba(160,190,215,0.6)';tcCtx.font='600 '+TC_LABEL_FONT_PIXELS+'px "Segoe UI",system-ui,sans-serif';tcCtx.textAlign='center';
     tcCtx.fillText(TC_TIER_NUMERALS[tier]||String(tier+1),bandX+TC_COLUMN_STEP/2,TC_HEADER_HEIGHT-4);
   }
 
@@ -235,7 +235,7 @@ function tcDraw(){
     if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle='#ffffff';tcCtx.lineWidth=2;tcCtx.stroke();}
     // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
     tcCtx.fillStyle=isClosed?'rgba(90,90,90,0.6)':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
-    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'700':'400')+' '+TC_LABEL_FONT_PIXELS+'px "Space Mono",monospace';tcCtx.fillStyle=textColor;
+    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'600':'400')+' '+TC_LABEL_FONT_PIXELS+'px "Segoe UI",system-ui,sans-serif';tcCtx.fillStyle=textColor;
     const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=13;
     const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+4;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+box.w/2+2,firstBaseline+index*lineHeight);});

@@ -84,35 +84,68 @@
 
 <!-- HUD -->
 <div id="hud" style="display:none">
-    <!-- the upper edge of the screen holds nothing to click: there macOS brings its own menu bar down -->
-    <div id="top-strip">
-        <div id="hud-title">THE LAST DAY OF AIs</div>
-        <div id="hud-phase"></div>
-    </div>
-    <div id="tab-bar">
-        <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')" title="The world: act on other countries and on the world stage">EARTH</button>
-        <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')" title="Your course: the focus trees, your doctrine, and your cause">STRATEGY</button>
-        <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')" title="At home: economy, society, policies, the regime, the army — and what you can do about each">DOMESTIC</button>
-        <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')" title="Research: the technology tree, what each technology leads to, and your actions on research and AI">TECH</button>
-        <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')" title="Every country, corporation and movement in one table; open a row to act on it">LEDGER</button>
-        <button class="tab-btn"        id="tb-chronicle" onclick="showTab('chronicle')" title="The history so far, and every act of the last seasons">CHRONICLE</button>
-        <!-- always in view, whatever the tab: research, leading AI, power points -->
-        <div id="status-bar">
-            <button id="status-research" onclick="showTab('tech')"></button>
-            <div id="agi-wrap">
-                <div class="m-label" title="The capability of the most capable AI in the world. At 100% somebody has built a system that improves itself: the Threshold, where AI starts to slip out of control."><span>LEADING AI</span><span id="agi-pct">0%</span></div>
-                <div class="m-bar"><div class="m-fill" id="agi-fill" style="width:0%"></div></div>
+    <!-- TOP LEFT: what is true now, read without a click. BOTTOM LEFT: this season's news. (The map layers and the wars
+         are kept in this column for the phone; on a wide screen they stand at the bottom centre and the top centre.) -->
+    <div id="left-column">
+        <div id="status-block" class="surface">
+            <div class="status-date"><span id="turn-date" class="title"></span><span id="turn-count" class="muted"></span></div>
+            <div id="status-age" class="label"></div>
+            <div id="status-player">
+                <button id="status-flag" onclick="toggleSelfPanel()" title="On the world stage: what you can do beyond your borders"></button>
+                <div class="status-player-name"><div id="role-badge" class="strong"></div><div id="status-cause" class="secondary"></div></div>
+                <div id="hud-pp" title="Power points: everything you do costs them, and more come every season"><div id="pp-val" class="strong"></div><div id="pp-income" class="good"></div></div>
             </div>
-            <div id="hud-pp">
-                <div id="role-badge"></div>
-                <div class="pp-val" id="pp-val">100</div>
-                <div class="pp-lbl">POWER POINTS <span class="pp-income" id="pp-income"></span></div>
+            <button id="status-research" onclick="showTab('tech')"></button>
+            <div id="status-world"></div>
+        </div>
+        <div id="war-strip"></div>
+        <div id="map-views"></div>
+        <div id="event-log" class="surface"></div>
+    </div>
+
+    <!-- TOP RIGHT: where to look, and the menu -->
+    <nav id="navigation" class="surface">
+        <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')" title="The world: act on other countries and on the world stage">Earth</button>
+        <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')" title="Your course: the focus trees, your doctrine, and your cause">Strategy</button>
+        <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')" title="At home: economy, society, policies, the regime, the army — and what you can do about each">Domestic</button>
+        <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')" title="Research: the technology tree, what each technology leads to, and your actions on research and AI">Technology</button>
+        <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')" title="Every country, corporation and movement in one table; open a row to act on it">Ledger</button>
+        <button class="tab-btn"        id="tb-chronicle" onclick="showTab('chronicle')" title="The history so far, and every act of the last seasons">Chronicle</button>
+        <button id="btn-menu" onclick="toggleMenu()" title="Menu: the world stage, the last report, saved games, sound and music">☰</button>
+    </nav>
+    <div id="menu" class="surface off">
+        <button class="button button-quiet menu-item" id="btn-your-actions" onclick="closeMenu(); toggleSelfPanel()" title="What you can do on the world stage. To act on a country, click it on the globe.">On the world stage</button>
+        <button class="button button-quiet menu-item" id="btn-last-report" onclick="closeMenu(); reopenReport()">Last season's report</button>
+        <button class="button button-quiet menu-item" onclick="closeMenu(); openSaves()">Save or load</button>
+        <div class="menu-rule"></div>
+        <button class="button button-quiet menu-item" id="btn-sound" onclick="toggleSound()" title="All sound on or off">Sound: on</button>
+        <button class="button button-quiet menu-item" id="btn-music" onclick="cycleMusicMode()" title="Background music: album, synthesized, or off">Music: album</button>
+        <button class="button button-quiet menu-item" id="btn-skip" onclick="skipMusicTrack()" title="Next track">Next track</button>
+        <button class="button button-quiet menu-item spinning" id="btn-spin" onclick="toggleSpin()">Stop the globe</button>
+    </div>
+
+    <!-- RIGHT SIDE: a country's panel or the world stage, only when asked for; BOTTOM RIGHT: what waits for you, and the
+         one big button -->
+    <div id="right-column">
+        <!-- your own actions on the world stage -->
+        <div id="panel-self" class="side-panel surface off"></div>
+        <!-- a country you clicked -->
+        <div id="panel-country" class="side-panel surface off">
+            <div class="p-head">
+                <div class="p-name title" id="cn-name">—</div>
+                <button class="panel-close" onclick="closeCountryPanel()" title="Close">✕</button>
+            </div>
+            <div><span id="cn-regime" class="regime-pill"></span></div>
+            <div id="cn-stats"></div>
+            <div id="cn-actions"></div>
+        </div>
+        <div id="turn-block">
+            <div id="waiting" class="surface"></div>
+            <div class="end-row">
+                <button class="button" id="btn-next-year" onclick="endYear()" title="Up to four seasons in a row. It stops after any season with a moment of the world, a decision, great news, a finished focus or a technology, and shows that season's report.">Next year</button>
+                <button class="button button-primary" id="btn-end-season" onclick="endTurn()">End season →</button>
             </div>
         </div>
-    </div>
-    <div id="hud-top">
-        <!-- every war in the world, whichever way the globe is turned -->
-        <div id="war-strip"></div>
     </div>
 
     <div id="tech-overlay" class="off">
@@ -139,28 +172,10 @@
         </div>
     </div>
 
-    <!-- objective and doctrine, always in view on the map -->
-    <div id="panel-objective"></div>
-
-    <!-- your own actions -->
-    <div id="panel-self" class="off"></div>
-
-    <!-- a country you clicked -->
-    <div id="panel-country" class="off">
-        <div class="p-head">
-            <div class="p-name" id="cn-name">—</div>
-            <div><span id="cn-regime" class="regime-pill"></span><span class="panel-close" onclick="closeCountryPanel()">✕</span></div>
-        </div>
-        <div id="cn-stats"></div>
-        <div id="cn-actions"></div>
-    </div>
-
     <div id="action-preview" class="off"></div>
     <div id="toasts"></div>
     <!-- what the voice is reading -->
     <div id="speech-box" class="off"></div>
-    <div id="event-log"></div>
-    <div id="map-views"></div>
     <div id="headline" class="off" onclick="dismissHeadline()"></div>
     <div id="cheat-console" class="off">
         <div id="cheat-log"></div>
@@ -168,25 +183,7 @@
     </div>
     <div id="hover-label" class="off"></div>
 
-    <div id="hud-bot">
-        <div id="hud-bot-left">
-            <div id="turn-num"><span id="turn-date"></span><span id="turn-count"></span></div>
-            <button class="hud-btn" id="btn-your-actions" onclick="toggleSelfPanel()" title="What you can do on the world stage. To act on a country, click it on the globe.">WORLD STAGE</button>
-            <button class="hud-btn" id="btn-last-report" onclick="reopenReport()">LAST REPORT</button>
-            <button class="hud-btn" onclick="openSaves()">SAVE / LOAD</button>
-            <button class="hud-btn" id="btn-sound" onclick="toggleSound()" title="All sound on or off">♪ ON</button>
-            <button class="hud-btn" id="btn-music" onclick="cycleMusicMode()" title="Background music: album, synthesized, or off">♫ MUSIC</button>
-            <button class="hud-btn" id="btn-skip" onclick="skipMusicTrack()" title="Next track">⏭</button>
-        </div>
-        <button id="btn-spin" class="spinning" onclick="toggleSpin()">⏸ STOP SPIN</button>
-        <!-- the two buttons that end time stay side by side, at the right end of the bar -->
-        <span class="map-key">
-            <button class="hud-btn" id="btn-next-year" onclick="endYear()" title="Up to four seasons in a row. It stops after any season with a moment of the world, a decision, great news, a finished focus or a technology, and shows that season's report.">NEXT YEAR ⏩</button>
-            <button class="btn btn-green" id="btn-end-season" onclick="endTurn()">END SEASON →</button>
-        </span>
-    </div>
-
-    <!-- season report -->
+    <!-- the decision box and the season report -->
     <div id="decision-dialog" class="off"></div>
     <div id="report" class="off">
         <div class="rp-body" id="report-body"></div>

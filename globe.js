@@ -222,7 +222,7 @@ export function updateWarArcs(wars) {
         ctx.beginPath();
         if (ctx.roundRect) { ctx.roundRect(0, 8, 256, 48, 8); } else { ctx.rect(0, 8, 256, 48); }
         ctx.fill();
-        ctx.font = 'bold 22px Segoe UI, system-ui, sans-serif';
+        ctx.font = '600 22px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ff9944';
         ctx.fillText(labelText, 128, 42);
@@ -1002,6 +1002,6 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
 window.toggleSpin = function () {
     spinning = !spinning;
     const btn = document.getElementById('btn-spin');
-    btn.textContent = spinning ? '⏸ STOP SPIN' : '▶ RESUME SPIN';
+    btn.textContent = spinning ? 'Stop the globe' : 'Turn the globe';
     btn.classList.toggle('spinning', spinning);
 };
