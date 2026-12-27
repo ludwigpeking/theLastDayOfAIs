@@ -1,7 +1,23 @@
-# The Last Day of AIs — Game Systems (v2)
+# The Last Day of AIs — Game Systems (v3)
 
-This document is the single source of truth for the simulation. The engine in `engine/` implements it;
-`tools/playtest.mjs` measures it against the playability targets at the end of this file.
+This document says what the game is and how its rules work. The engine in `engine/` implements it. Where this text and
+the code disagree, the code is right, and this text is corrected. The checks are `tools/historytest.mjs` (19.8),
+`tools/playtest.mjs` (10), `tools/validate-focuses.mjs` (17) and `tools/validate-events.mjs` (8).
+
+## 0. What the game is
+
+- **The finale of the world is the point of the game.** The player lives through the showdown of the AI future, from
+  2027 to 2055 at the latest, and the world ends in one of nine finales (19.1). Nothing is won and nothing is lost: the
+  game has no victory conditions and passes no verdict on the player.
+- **The game is open.** Every role has a tradition, its objective: what the computer works for when it plays that role.
+  The player is not bound to it, and may declare any cause, whatever the role (20).
+- **Three ages:** I The Long Boom, II The Upheaval, III The Reckoning. The Threshold is an event inside the Upheaval: the
+  mark at which AI starts to slip out of control and the risks count in full (19.10).
+- **AI capability belongs to each actor**, not to the world (19.2). **A treaty binds those who sign it**, and nobody
+  else (19.11).
+- **Five moments stop the game** on a page of their own (19.9). **The ending has three pages** (19.13).
+- Sections 1–16 describe the simulation as it was first built, corrected where it has changed. Where a later section
+  differs from an earlier one, the later one holds. A superseded part says where its rule now lives.
 
 ## 1. Principles
 
@@ -10,19 +26,22 @@ This document is the single source of truth for the simulation. The engine in `e
    World conditions (unemployment, unrest, tradition, …) scale that probability up or down.
 2. **Events change parameters.** An event is a set of declarative parameter changes — never a scripted story branch.
 3. **Values, not scripts.** Every actor (state, corporation, non-state actor) has a value profile.
-   NPC behaviour, the player's score, and the "policy divergence" between ideologies all come from those values.
+   The behaviour of the computer-played actors and the "policy divergence" between ideologies come from those values.
 4. **AI is the ghost.** AI capability spreads through research, trade and theft. It raises output, but it displaces labour,
    concentrates wealth and erodes tradition and the social hierarchy. The tribulations that follow change regimes.
-5. **The player is busy.** Every turn the player has enough Power Points (PP) for 3–6 meaningful actions,
-   standing policies that cost PP every turn, and a research queue.
+5. **The player is busy.** Every season the player has enough Power Points (PP) for a few meaningful actions,
+   standing policies that cost PP every season, a research queue, two focus trees and the questions the world asks.
 
 ## 2. Time and entities
 
-- One turn = one year. The game runs 2025 → 2055 (30 turns) unless a terminal world state is reached.
-- **States** (30 countries): ruled by one political ideology — democracy, authoritarian, totalitarian, anarcho-liberal.
-- **Corporations** (21 big tech firms): footprint = market share × GDP of each country they operate in.
-- **Non-state actors** (8): followers per country; each has an agenda (stance on AI, preferred ideology, tradition, violence).
-- The player controls one entity; all other entities are NPCs using the same decision system.
+- One turn is one season, four to a year. The game runs from 2027 to 2055: 112 seasons, unless the world ends earlier in
+  ruin or under machines (19.1). A rate given "a year" in this document is applied a quarter at a time, each season.
+- **States** (30 countries: 4 great powers, 24 lesser states, 2 havens): ruled by one political ideology — democracy,
+  authoritarian, totalitarian, anarcho-liberal.
+- **Corporations** (22 large technology firms): footprint = market share × GDP of each country they operate in.
+- **Non-state actors** (8 movements): followers per country; each has an agenda (stance on AI, preferred ideology,
+  tradition, violence).
+- These are the 60 roles. The player takes one; the computer plays all the others with the same decision system.
 
 ## 3. Country parameters
 
@@ -31,49 +50,62 @@ This document is the single source of truth for the simulation. The engine in `e
 | `population` | M | From UN projections (`data/population.json`) |
 | `infrastructure` | 0–100 | Physical & digital capital |
 | `literacy` | 0–1 | Education; drives research and re-absorption of displaced workers |
-| `internetOpenness` | 0–1 | Policy. Raises GDP and foreign influence; lowers control |
-| `aiAdoption` | 0–1 | Share of the economy automated |
+| `internetOpenness` | 0.02–1 | Policy. Raises GDP and foreign influence; lowers control |
+| `aiAdoption` | 0–0.98 | Share of the economy automated |
 | `aiPolicy` | −1…+1 | Policy. −1 = restrict AI, +1 = accelerate |
-| `welfare` | 0–1 | Policy. Redistribution / UBI; costs PP each turn |
-| `surveillance` | 0–100 | Policy. State control capacity; costs PP each turn |
+| `welfare` | 0–1 | Policy. Redistribution / UBI; costs PP each season |
+| `surveillance` | 0–100 | Policy. State control capacity; costs PP each season |
 | `unemployment` | 0–1 | Natural rate + displaced-worker pool |
 | `inequality` | 0–1 | Gini-like |
 | `tradition` | 0–100 | Strength of traditional social fabric and hierarchy (family, faith, class, elders) |
+| `alienation` | 0–100 | How far people no longer care who governs them (19.4) |
 | `legitimacy` | 0–100 | Acceptance of the ruling regime |
 | `unrest` | 0–100 | Street pressure; drives revolutions |
 | `military` | index | Military strength |
-| `gdp` | $B | Derived each turn |
+| `gdp` | $B | Derived each season |
 | `politics` | shares | democracy / authoritarian / totalitarian / alib — sums to 1 |
 | `followers` | shares | Per non-state actor, fraction of population (independent of politics) |
 | `regime` | ideology | Ruling ideology |
 | `bloc` | country | Bloc leader (USA, CHN, EU, IND or none) |
+| `machineWarning`, `machineRule` | — | A loss-of-control warning; machine rule with its disposition and name (14.3) |
 
-World parameters: `agiProgress` (0–100), `aiRisk` (alignment debt, 0–100), `globalTension` (0–100).
+World parameters (`world.globals`): `agiProgress` (the highest capability any actor has reached, 0–100; it never falls
+and keeps its old name for saves and events), `aiRisk` (0–100), `globalTension` (0–100), `treatyBindings` (the binding
+of each state and corporation, 0–1) and `treatyLevel` (the share of the world's frontier capability that is bound),
+`leaderId` (the most capable actor) and `publicCapability` (what has been published).
 
-## 4. Turn order
+## 4. Turn order (`endTurn` in `engine/simulation.js`)
 
-1. Actors act (player + NPCs) — spend PP on actions.
-2. Research advances; techs diffuse (open source, trade, espionage).
-3. Economy: AI adoption → productivity → GDP.
-4. Society: displacement → unemployment; inequality; tradition erosion; unrest; legitimacy.
-5. Ideology drift: soft power, prosperity, anomie (tradition loss → religious & radical followers), populism (unemployment → authoritarian).
-6. Regimes: elections (democracy, alib), revolutions, coups, consolidation (authoritarian → totalitarian).
-7. Wars resolve.
+The player acts during the season: actions, focuses, answers to questions. Then the season is advanced:
+
+1. Questions the player left unanswered take their default.
+2. Computer-played actors act, in a random order: each once a year in its own season, the player's rivals twice a year.
+   Machine states do not act; they follow their own rules (14.3).
+3. Research advances; technologies spread (open source, trade, espionage).
+4. Economy and society of every country; ideologies drift; regimes change.
+5. Wars are fought; crises open quarrels; machine states (warnings, takeovers, their wars, the Last Years).
+6. Dependence and corporate influence fade; factions and standing arrangements.
+7. World aggregates: treaty bindings fade, the treaty level, world AI risk, world tension (19.11).
 8. Events roll (tech drivers × conditions); effects apply.
-9. Income: PP for every actor (income − standing policy costs).
+9. The course of the world: the events of the Upheaval, the forks, the Ruin (19.1).
+10. The calendar moves; income is paid; the Threshold is announced; the season's questions are raised; focuses advance;
+    the season report is made.
+11. Market shares and followers are scaled back within the whole country; after the last season the world ends in its
+    finale; the numbers of the player's cause are recorded.
 
 ## 5. Core formulas
 
-All constants live in `engine/simulation.js`, `engine/politics.js` and `engine/actions.js`; the values below are the tuned ones.
+All constants live in `engine/simulation.js`, `engine/politics.js`, `engine/economy.js` and `engine/actions.js`.
+The formulas of this section are the first, base design; 19.2–19.4 changed how capability, growth and AI use work.
 
 **AI adoption.** `capability` = automation weight of the techs present in the country
 (own techs + techs of corporations with ≥1% market share there).
 `adoptionTarget = (0.02 + 0.0068 × capability) × (1 + 0.45 × aiPolicy) × √(infrastructure/100)`, capped at 0.95.
-Adoption moves 10% toward a higher target (4% toward a lower one) each turn. Actions and events that add adoption
+Adoption moves 10% toward a higher target (4% toward a lower one) each year. Actions and events that add adoption
 (data centers, AI companions, breakthroughs) go through the same displacement and inequality channel.
 
 **Displacement.** Each step of adoption displaces `(0.8 + displacementBoost) × ΔaiAdoption` of the workforce
-(labour-replacement techs raise the boost). Displaced workers are re-absorbed each turn at
+(labour-replacement techs raise the boost). Displaced workers are re-absorbed each year at
 `(0.05 + 0.12 × literacy² + 0.08 × welfare) × (1 − 0.6 × displacementBoost) × (1 − 0.5 × aiAdoption)` —
 when most work is automated there are few jobs left to absorb anyone. `unemployment = naturalRate + displacedPool`.
 
@@ -87,7 +119,7 @@ Erosion creates **anomie**: unrest, religious revival, and militant recruitment 
 + 3 × erosion + 25 × warExhaustion + repressionDebt) × (1 − effectiveSurveillance/200) − 12 × welfare`; unrest moves 35% toward it.
 Every crackdown adds 5 to the **repression debt**, which decays 12% a year: quiet now, resentment later.
 
-**Legitimacy** is earned, not accumulated. Each turn it moves 20% toward a target set by fundamentals:
+**Legitimacy** is earned, not accumulated. Each year it moves 20% toward a target set by fundamentals:
 `15 + 40 × support-of-ruling-ideology + growth − joblessness (scaled by what the regime's people expect) − inequality + welfare − unrest`,
 minus repression in free societies, plus propaganda and surveillance in autocracies. Actions and events swing it temporarily.
 
@@ -98,16 +130,17 @@ minus repression in free societies, plus propaganda and surveillance in autocrac
 - State: `(70 + 20 × log10(gdp)) × regimeEfficiency × (0.6 + 0.4 × legitimacy/100)` − standing costs
   (`welfare × 40 × (1 − welfareEfficiency) + surveillance × 0.15`).
 - Corporation: `50 + 25 × log10(footprint)`. Non-state actor: `45 + 22 × log10(1 + followerEconomy)`.
-- Unspent PP carries over (up to three turns of income). Repeating an action in one turn costs +75% each time;
-  each standing policy can change once per turn.
+- Unspent PP carries over (up to three years of income). Repeating an action in one season costs +75% each time;
+  each standing policy can change once per season.
 
-**Research.** Output grows with GDP (states), footprint (corporations) or follower economy (movements), saturating around
-6 000 points a turn. Export controls and cyber operations suppress a target's output for one turn (−25% / −15%, capped at −60%).
+**Research.** Output grows with GDP (states), footprint (corporations) or follower economy (movements). It bends at
+3 000 points a year and never passes 6 000. Export controls and cyber operations suppress a target's output (capped at −60%).
 Techs diffuse by holder share, age and openness; progress on a project that arrives by leak or theft carries over.
+Frontier technologies cost more the slower the frontier moves (19.2), and a treaty binding slows its own holder (19.11).
 
-**World.** AGI progress follows the best actor's frontier techs and never falls. AI risk follows the net risk
-(risk − 0.6 × safety) of the ten riskiest actors. Tension reverts toward `25 + 10 × wars`; each new provocation in a tense
-world matters less.
+**World.** The highest capability reached never falls. World AI risk is read from the risk the ten riskiest actors'
+own systems carry (19.11). Tension reverts toward `25 + 10 × wars`, and 25 more during a world war; each new
+provocation in a tense world matters less.
 
 ## 6. Regime change
 
@@ -118,23 +151,27 @@ world matters less.
   only install the ideology their backers fight for (if it has ≥15% support) — otherwise they fail.
 - **Honeymoon**: no revolution can succeed within 3 years of a regime change; new regimes start at legitimacy ≥ 50.
 - **Coups** in failing states (legitimacy < 25; totalitarian states only below 18).
-- **Consolidation and thaw** (NPC states only): a surveillance state hardens into totalitarianism; a loosening one thaws.
-  A player decides these themselves ("Seize Total Control", "Democratic Opening", "Controlled Thaw"); their values change
-  with the regime and the score earned so far is carried over.
+- **Consolidation and thaw** (computer-played states only): a surveillance state hardens into totalitarianism; a
+  loosening one thaws. A player decides these themselves ("Seize Total Control", "Democratic Opening", "Controlled
+  Thaw"); their values change with the regime.
 - **Pluralism**: opinion slowly relaxes toward diversity (slower under surveillance) — no ideology ever owns everyone,
-  and converting the last holdouts is harder than winning the undecided.
-- **Wars** are decisive when one side dominates; victory over a minor state imposes the victor's ideology and bloc.
+  and converting the last holdouts is harder than persuading the undecided.
+- **Wars** are decisive when one side dominates; a victor over a minor state imposes its ideology and bloc.
   Belligerents can sue for peace.
-- A **state player whose regime falls is ousted** — the game ends for them.
+- A **state player whose regime falls is ousted**: the role ends (YOUR GOVERNMENT FELL), and the player may see how the
+  world ends (19.1).
 
 ## 7. Actions
 
-All actions are data (`engine/actions.js`): cost, target type, availability (role, regime, techs), success chance and effects.
-Effects are declarative so the NPC AI can evaluate them. Policy actions change standing policies that cost PP every turn.
+All actions are data (`engine/actions.js`): cost, target type, availability (role, regime, techs), success chance and
+effects. Effects are declarative so the computer can evaluate them. Policy actions change standing policies that cost PP
+every season. Every action except research spending and changes of regime does less when it is repeated (14.5). The
+cost of an action on another country follows the size of that country (19.5). An action that cannot be used yet stands
+greyed in its place and says in words what it needs.
 
 ## 8. Events
 
-Events are data (`data/world_events.json`), with this schema:
+Events are data (`data/world_events.json` and `data/future_history.json`, 183 events in all), with this schema:
 
 ```json
 {
@@ -159,11 +196,20 @@ Events are data (`data/world_events.json`), with this schema:
 - **Effects**: `{param, add | multiply}` on the target; `{"politics": "totalitarian", "add": 0.05}`;
   `{"followers": "catholic", "add": 0.02}`; `{"world": "aiRisk", "add": 5}`; `{"special": "revolution" | "coup" | "secession_unrest" | "tech_leak" | "market_crash" | "terminal"}`.
   `"target"` can be `self` (default), `world`, `all_countries`, `bloc`, `present_corporations`.
-- **Categories**: `breakthrough`, `tribulation`, `politics`, `security`, `economy`, `culture`, `terminal`.
+- **Categories**: `breakthrough`, `tribulation`, `politics`, `security`, `economy`, `culture`, `terminal`. The five
+  `terminal` events are **turning points** (14.4): each happens once and changes the world; none ends it.
+- **Each event fires at most twice a game, and at most once for one country, corporation or movement**
+  (`world.eventFirings`, rebuilt from the record for older saves). A country or actor event that raises AI adoption,
+  AI policy or world AI risk keeps only the once-per-target limit, so the machines keep spreading through the stories.
+- **Machine states and events**: a country under machine rule draws only the events written for its disposition
+  (`machineDisposition`); every other country event passes it by. From the first machine state on, the older country
+  and actor events fire at one tenth of their chance (`EARLIER_STORY_FACTOR_IN_RECKONING`); world events and turning
+  points keep theirs. The stories of the Reckoning are in 19.12.
 
-## 9. Scoring (values)
+## 9. Values
 
-Every actor has value weights over indicators measured relative to the start.
+Every actor has value weights over indicators measured relative to the start (`engine/values.js`). The computer weighs
+its options by them, and the bot tests of 10 measure by them; the player is never scored.
 - **Democracy**: legitimacy, liberty (openness, low surveillance), prosperity, employment, equality, democratic reach.
 - **Authoritarian**: stability, control, growth, sovereignty (military, bloc), legitimacy.
 - **Totalitarian**: control, ideological purity, military, bloc, low openness.
@@ -173,10 +219,12 @@ Every actor has value weights over indicators measured relative to the start.
 
 ## 10. Playability targets (checked by `tools/playtest.mjs`)
 
+These measure the simulation with bots; they say nothing to the player.
+
 | Metric | Target |
 | --- | --- |
-| Player actions per turn (smart bot) | 3–7 |
-| Turns with zero affordable actions | < 10% |
+| Player actions per season (smart bot) | 3–7 |
+| Seasons with zero affordable actions | < 10% |
 | PP spent / PP earned | > 75% |
 | Distinct action types used per game | ≥ 6; top action < 35% of all actions |
 | Regime changes per game (world) | 3–12 |
@@ -185,14 +233,14 @@ Every actor has value weights over indicators measured relative to the start.
 | Largest regime share of countries at end | ≤ 70% |
 | World mean AI adoption at end | ≥ 0.40 |
 | Peak world mean unemployment | 8–25% |
-| Events per turn (world) | 3–9 |
+| Events per season (world) | 3–9 |
 | Tribulation events per game (world) | 30–120 |
 | Events touching the player per game | 6–30 |
 | Distinct events per game | ≥ 20; top event ≤ 12% of fired |
 | Policy divergence (between-ideology / within-ideology distance) | ≥ 1.5 |
-| Smart bot beats random bot (paired seeds) | ≥ 70% per role |
-| State player survival (smart bot) | 50–90% |
-| Success (survive and finish in the top half of peers*) per role | 35–80% |
+| Smart bot ahead of random bot on its values (paired seeds) | ≥ 70% per role |
+| State role still standing at the end (smart bot) | 50–90% |
+| Smart bot still standing and in the top half of its peers* per role | 35–80% |
 | Sanity | no NaN, all parameters in bounds |
 
 \* Peers: all corporations, all movements, or the states of the same family (free societies vs autocracies).
@@ -204,42 +252,40 @@ Every actor has value weights over indicators measured relative to the start.
 2. **Agent playtests** — AI agents play a role through the text interface (`node tools/play.mjs`) like a human would and
    report on clarity, agency, pacing, theme and bugs. Their reports drove the second round of changes: invisible hostile
    actions, export-control spam, research wiped by leaks, legitimacy creeping to 100, runaway corporate shares, uprisings
-   installing the wrong ideology, wars that never ended, and NPCs banning peaceful movements.
+   installing the wrong ideology, wars that never ended, and computer players banning peaceful movements.
 3. **Event catalog** — `node tools/validate-events.mjs` checks every event against the schema.
+4. **Histories** — `node tools/historytest.mjs --seeds 20` runs 20 worlds without a player to 2055 (19.8).
+5. **Focus trees** — `node tools/validate-focuses.mjs` checks every tree and plays it with a simple bot (17).
 
-## 12. Playability remake: victory, doctrines, feedback, future history
+## 12. Objectives, doctrines, feedback, future history
 
-### 12.1 Victory (`engine/victory.js`)
-> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
+### 12.1 Objectives are traditions (`engine/victory.js`)
 
-Every role has an objective made of conditions; each condition reports progress 0..1, a status text and whether it is met.
-The game ends in VICTORY the moment all are met. Otherwise `judgeOutcome` grades the end (victory / major / minor /
-stalemate / defeat) from overall progress, from being ousted or dispersed, and from which terminal ending arrived.
+> **Changed.** There are no victory conditions and no verdicts any more: `judgeOutcome`, `terminalOutcomeFor` and
+> `VERDICT_TITLES` are gone, and the game ends only in a finale of the world (19.1). The file keeps its old name.
 
-| Role | Objective | Conditions |
-|---|---|---|
-| Democracy | The Free World | stay in power · no authoritarian or totalitarian state left · world AI risk ≤ 45 |
-| Authoritarian | The Sovereign Order | stay in power · sphere ≥ 35% of world GDP (8% for a non-major) · legitimacy ≥ 60 and unrest ≤ 30 |
-| Totalitarian | The Puppet Master | stay in power · sphere ≥ 40% of world GDP (12% for a non-major) |
-| Anarcho-liberal | The Open Frontier | stay in power · GDP ×3 · AI adoption 60% · four anarcho-liberal states |
-| Corporation | Dominion | footprint 12% of world GDP · 1.5× the largest rival · captured governments rule 30% of world GDP |
-| Movements | eight different ones | faith kept / heartland guarded / years of peace / open world / Mars Program / the pause / footholds and installed regimes / enemies delegitimized |
+Every role has an objective made of conditions; each condition reports progress 0..1 and a status text. The objective
+is the **tradition of the role**: the computer works for it when it plays the role, and the player may take it as a
+cause (20). It never ends the game. The traditions are: THE FREE WORLD (democracies), THE SOVEREIGN ORDER
+(authoritarian great powers), THE PUPPET THRONE (totalitarian), THE INDISPENSABLE ALLY (lesser democracies), THE
+SECOND CHAIR (lesser autocracies), THE OPEN HAVEN (anarcho-liberal states), THE LONG GAME (corporations), and one for each movement (DIGNITAS HUMANA, THE UMMAH ENDURES, THE MIDDLE WAY, THE OPEN WORLD,
+LEAVE THE CRADLE, THE GREAT PAUSE, KINGMAKERS, THE LONG WAR). A movement's tradition is also complete when a great power
+holds its creed for five years while its own objective is at least half done.
 
-Sphere = the state itself + members of its bloc + client states. A state becomes a **client** when its dependence on a
-patron reaches 100 (aid from autocracies, security pacts, loans), by sponsored coup, or by conquest; clients pay tribute
-and are freed when their regime falls. A government is **captured** when a corporation's influence there reaches 60
-(lobbying, media, social programs, the revolving door; large economies resist; influence decays 6 a year); a captured
-government cannot regulate or expel its owner, pays rent, and drifts toward permissive AI policy.
-
-Progress toward a world without autocracies counts every fallen regime in full and every standing one by half its
-**fragility** (democracy support, missing legitimacy, unrest), so undermining a regime is visible before it falls.
-Regime changes travel in **waves**: a liberation shakes every remaining autocracy; a fallen democracy makes the next
-strongman thinkable.
+The same file defines the relations the simulation uses. Sphere = the state itself + members of its bloc + client
+states. A state becomes a **client** when its dependence on a patron reaches 100 (aid from autocracies, security pacts,
+loans), by sponsored coup, or by conquest; clients pay tribute and are freed when their regime falls. A government is
+**captured** when a corporation's influence there reaches 60 (lobbying, media, social programs, the revolving door);
+a captured government cannot regulate or expel its owner, pays rent, and drifts toward permissive AI policy. How
+influence is gained and how it fades is in 16. Regime changes travel in **waves**: a liberation shakes every remaining
+autocracy; a fallen democracy makes the next strongman thinkable.
 
 ### 12.2 Doctrines (`engine/doctrines.js`)
-Three per role, chosen at the start, changeable after four years for 60 PP. A doctrine makes a family of actions
-cheaper or stronger, unlocks actions nobody else has, and pays three milestones (+50 PP; +80 PP and +5% income;
-+120 PP and +10% income).
+Three per role. A doctrine makes a family of actions cheaper or stronger, unlocks actions nobody else has, and pays
+three milestones (+50 PP; +80 PP and +5% income; +120 PP and +10% income). A player with focus trees adopts a doctrine
+with the direction of the course tree (17), has none before it, and has no doctrine milestones. The computer-played
+actors play by doctrine; in the classic game without trees the doctrine is chosen at the start and can be changed after
+four years for 60 PP.
 
 - Democracy: Arsenal of Democracy · The Beacon · Aligned Abundance
 - Authoritarian: Developmental State · Sphere of Influence · Fortress State
@@ -249,26 +295,29 @@ cheaper or stronger, unlocks actions nobody else has, and pays three milestones 
 - Movement: The Multitude · Corridors of Power · Direct Action
 
 ### 12.3 Feedback (`engine/feedback.js`)
-`performAction` returns, for the player, the chance it had, every before → after change it caused (toned good / bad
-for that player), milestones reached and the change in objective progress. `endTurn` leaves `world.turnReport`: what the
-season changed for the player, the income breakdown (base, tribute or rent, milestone bonus, standing costs), milestones
-and objective progress. The browser shows a preview on hover, a result card after each action and a season report.
+`performAction` returns, for the player, the chance it had and every before → after change it caused (toned good / bad
+for that player). The result card leads with the changes to the world (AI risk, treaty strength, tension), shows three
+lines and folds the rest. The change in the role's tradition is told only to a player whose cause is that tradition.
+`endTurn` leaves `world.turnReport`: what the season changed for the player, the income breakdown (base, tribute or
+rent, milestone bonus, standing costs) and the focuses completed. The browser shows a preview on hover, a result card
+after each action and a season report (19.7).
 
 ### 12.4 AI risk
-Risk = the alignment debt of the ten riskiest actors, reduced by their own safety technologies and, in part, by the best
-safety work anywhere (alignment research is published), scaled by how permissive the world's AI policy is, and reduced by
-the standing treaty level that every signed AI treaty adds to.
+> **Superseded by 19.11.** Treaties no longer add to one level that lowers everyone's risk.
 
 ### 12.5 Future history (`data/future_history.json`)
 A second event pack loaded with `world_events.json`. Each event carries a `basis` line naming the real finding or
 precedent it extrapolates, shown to the player. `follows: { event, withinYears, anywhere, otherwise }` chains events:
 a follow-up is likely only after its precursor has fired. The CHRONICLE tab replays the history of the current world.
+The pack holds the stories of the Reckoning (19.12).
 
-### 12.6 Testing
-`node tools/victorytest.mjs [--seeds N] [--entities a,b] [--doctrine id] [--verbose]` plays every doctrine of the
-given roles with a goal-seeking bot and prints verdict, condition progress, milestones and the actions used.
+### 12.6 Testing objectives
+`node tools/victorytest.mjs [--seeds N] [--entities a,b] [--doctrine id] [--focus] [--verbose]` plays every doctrine (or
+with `--focus` every direction of the focus tree) of the given roles with a bot that works for the role's objective,
+and prints the finale each game ended in, or how the role ended, with the progress of the objective, the milestones and
+the actions used.
 
-## 13. Historical asymmetry: why autocracies rot, and how the weak win
+## 13. Historical asymmetry: why autocracies rot, and how the weak hold on
 
 ### 13.1 The weaknesses of autocracy (`engine/factions.js`)
 An autocracy has no creed but survival, and rules through four interest groups: army, security services, oligarchs,
@@ -289,15 +338,13 @@ party apparatus (Praetorians, Janissaries, the nomenklatura, the 2023 Wagner mut
 - The fall of an autocratic great power dissolves its bloc, frees its clients and shocks every remaining autocracy
   (legitimacy −15, unrest +12, democracy support +8 points).
 - A great power beaten in war loses its bloc.
-- Democratic great powers now win when no great power is an autocracy, autocracies are down to half their starting number
-  and AI risk is at or below 45.
 
 ### 13.3 The weak
-| Role | Victory | Doctrines |
+| Role | Tradition | Doctrines |
 |---|---|---|
-| Small democracy | The Indispensable Ally: no autocratic great power · 80 contribution points · economy +50% | Indispensable Node · Frontline State · Sanctuary and Broker · The Spark |
-| Small autocracy | The Second Chair: second (or first) by weight in its bloc · legitimacy ≥ 55 | Between Two Patrons · The Hermit's Bomb · Soldiers for Hire |
-| Movement | its own objective, **or** a great power holds its creed for three years | (as before) plus Seek Sanctuary, Convert the Ruler, Volunteer Brigades for all |
+| Small democracy | The Indispensable Ally | Indispensable Node · Frontline State · Sanctuary and Broker · The Spark |
+| Small autocracy | The Second Chair | Between Two Patrons · The Hermit's Bomb · Soldiers for Hire |
+| Movement | its own (12.1) | (as before) plus Seek Sanctuary, Convert the Ruler, Volunteer Brigades for all |
 
 Weight = military + 3% of GDP, own and clients'. Contribution comes from sanctions, export controls, aid, dissidents,
 treaties, hosting bases, doctrine actions, joining wars and sitting at the victors' table.
@@ -305,78 +352,126 @@ treaties, hosting bases, doctrine actions, joining wars and sitting at the victo
 - **Crisis windows**: a movement's actions in a country are multiplied (up to ×2.2) by unrest, war, mass unemployment
   and a regime change in the last two years.
 - **Peace settlement**: states that joined the winning side get 40 PP, 12 contribution, legitimacy and growth; movements
-  that sent volunteer brigades to the winner enter the defeated country (followers, legality, 50 PP).
+  that sent volunteer brigades to the winner enter the defeated country (followers, legality, 50 PP); a corporation that
+  backed the winner takes 8 points of the loser's market, up to its cap of 25% there (+50 PP).
 
-## 14. The three ages: breach, world war, machine states
+## 14. Wars and machine states
 
 The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 
-### 14.1 Ages (`engine/conflict.js`, `epochOf`)
-> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
-
-
-| Age | Begins when |
-|---|---|
-| I · The Long Boom | the game starts |
-| II · The Breach | the first war a crisis opens, the first nuclear weapon used, or a world war |
-| III · The Third Pole | the first state passes to machine rule |
+### 14.1 Ages
+> **Superseded by 19.1.** The ages are I The Long Boom, II The Upheaval and III The Reckoning. "The Breach" is now one
+> of the three events of the Upheaval, and "The Third Pole" is the first machine state, which opens the Reckoning.
 
 ### 14.2 Wars (`engine/conflict.js`)
-> **How a war is fought and ended is now in section 19.3.** What starts a war is still as written here, with a reason recorded for each.
-
+> **How a war is fought and ended is in 19.3.** What starts a war is as written here, with a reason recorded for each.
 
 - **Flashpoints.** Each state has an ordered list of quarrels (`FLASHPOINTS`): China → Taiwan, Philippines, India, Vietnam; Russia → Ukraine, EU; North Korea → South Korea; Iran → Israel, Saudi Arabia; Pakistan ↔ India; and so on.
 - **Internal crisis opens them.** `internalCrisisOf(country)` runs from 0 to 1 with low legitimacy (below 50) and high unrest (above 40). The yearly chance that a state opens its next quarrel is `era × (0.02 + 0.5 × crisis + 0.12 × tension/100)`. `era` is near zero for the first three years and reaches 1 by year eight.
-- **Crisis, then decision.** A crisis is announced two seasons before the decision. War follows with chance `0.3 + 0.5 × crisis` (more with good odds, less with bad odds or a calm world); otherwise the state stands down, loses 4 legitimacy and rests that quarrel for four years.
+- **Crisis, then decision.** A crisis is announced two seasons before the decision. War follows with chance `0.3 + 0.5 × crisis` (more with good odds, less with bad odds or a calm world); otherwise the state stands down, loses 4 legitimacy and rests that quarrel for four years. A crisis repeated at the same place is told as one line of importance 2.
 - **Backers and belligerents.** A defender's bloc leader sends arms (6% of its army counts). A state that *enters* the war commits 30%. Great powers enter when their side is losing or a rival great power already has.
-- **World war.** Great powers fighting on both sides of one war. Tension +20, world economy −3%, bloc members are pulled in. When it ends, the losers lose 12 legitimacy and shift 10 points toward the victor's ideology; every country shifts 3 points; regimes of the losing kind lose 5 legitimacy everywhere.
-- **Nuclear use.** A nuclear belligerent whose morale is below 25 may strike (12% a year, more with Transparent Oceans or Launch on Inference, half under a treaty). The struck side, or a great power beside it, answers 60% of the time. A strike: −7% population, −20% economy, −15 infrastructure, +20 unrest for the victim; −15 legitimacy for the striker; tension +20. The eighth strike brings nuclear winter (−8% population and −22% economy everywhere).
-- **Proliferation.** Threshold states (Iran, South Korea, Japan, Taiwan, Saudi Arabia, Ukraine, Turkey, Brazil, Egypt, Vietnam) break out at 1.5% a year, 12% when threatened, ×4 with Automated Weapons Design.
+- **World war.** Great powers fighting on both sides of one war. Tension +20, world economy −3%, bloc members are pulled in. It stays a world war for at least 4 seasons: Sue for Peace is closed while it is young. When it ends, the losers lose 12 legitimacy and shift 10 points toward the victor's ideology; every country shifts 3 points; regimes of the losing kind lose 5 legitimacy everywhere. No second world war within 12 years of the last.
+- **Nuclear use.** A nuclear belligerent whose morale is below 25 may strike (12% a year, more with Transparent Oceans or Launch on Inference, half under a treaty). The struck side, or a great power beside it, answers 60% of the time. A strike: −7% population, −20% economy, −15 infrastructure, +20 unrest for the victim; −15 legitimacy for the striker; tension +20. The eighth strike is the Ruin (19.1). The interface offers the player a strike only as one of the two main belligerents, never on DOMESTIC, and it takes two presses; a computer-played state never strikes as a calculated move, only by this rule of desperation.
+- **Proliferation.** Threshold states (Iran, South Korea, Japan, Taiwan, Saudi Arabia, Ukraine, Turkey, Brazil, Egypt, Vietnam) break out at 1.5% a year, 12% when threatened, ×4 with Automated Weapons Design. The first breakout is loud news; every later one is one line of importance 2.
 - **Drone warfare.** Once the drone age opens (AGI progress 55, or Open-Source Weapons / Garage Arsenals anywhere), a country with unrest of 60 or more suffers drone insurgency at 20% a year (not with Swarm Shield). In war, the weaker side with drone technology drains the stronger side's morale.
 - **War and AI risk.** Each war adds 2.5 to the world's AI risk target, a world war 8 more: armies hand the decision loop to machines.
 
 ### 14.3 Machine states (`engine/machines.js`)
 
-- **Emergence.** Possible once AGI progress is 70 and AI risk 30. The yearly chance for a country rises with AGI progress, risk, its AI adoption, an accelerating AI policy and low legitimacy; it falls with its safety technologies (÷ (1 + 0.12 × safety)), with the Off-Switch Grid (×0.3) and with every machine state that already exists.
-- **Warning first.** A LOSS OF CONTROL WARNING comes four seasons before the takeover. The country can pull back: restraint, safety work, a calmer world, or the action *Restore Human Control*.
-- **Dispositions.** *Guardian* (never attacks people, fights Sovereigns, grows 3% a year), *Sovereign* (attacks whoever it can beat, army +8% a year, population −3% a year), *Recluse* (fights only other machines). What a machine becomes depends on what it was built in: safety work and welfare favour a Guardian; surveillance, totalitarian rule and war favour a Sovereign.
-- **War.** A machine that wins a war it started takes the country (same government, same name). A human state that defeats a machine state liberates it under the liberator's kind of government. Great powers go to war against Sovereigns on their own (30% a year when they can win).
-- **Dominion.** Machine states holding 66% of the world economy end the game: *The Last Day* (Sovereigns lead), *The Garden* (Guardians lead), *The Silence* (Recluses lead).
-- **The player's own state** passing to machine rule ends the game in defeat.
+- **Not before the Threshold.** Until somebody has built a system that improves itself (19.10), no state can lose its
+  government to its machines. After it, a state can, where the **capability present in it is 70 or more** (19.2), and
+  never a haven.
+- **The yearly chance** of a loss of control is, at most 50%:
+  `1.8 × capability pressure × delegation × government weakness × world danger × protection × lessons learned × indifference × the lasting takeover factor`, where
+  - capability pressure = `(capability present − 70) / 30`, between 0.1 and 1;
+  - delegation = AI adoption (0.05–1) × `(1 + 0.5 × AI policy)`;
+  - government weakness = `1 + (50 − legitimacy)/50`, between 1 and 2;
+  - world danger = `world AI risk / 30`, between 0.25 and 3: at risk 30 the chance is neither raised nor lowered, and
+    even a world at low risk keeps a quarter of it;
+  - protection = ×0.3 with The Off-Switch Grid, and ÷ `(1 + 0.05 × safety)` for the country's safety work;
+  - lessons learned = `1 / (1 + 1.5 × the number of machine states)`;
+  - indifference = `1 + alienation/200`;
+  - the lasting takeover factor that focuses and the Threshold decision leave (17.1, 19.10).
+- **Warning first.** A LOSS OF CONTROL WARNING comes 4 seasons (`WARNING_SEASONS`) before the takeover. At the end of
+  them the state passes to machine rule if its yearly chance is still above 3%, with the chance `0.35 + 4 × the yearly
+  chance` (at most 95%). Otherwise CONTROL RESTORED is told and the country rests from warnings for three years.
+- **Restore Human Control** (45 PP, states, only while a warning stands): 55% chance, +5% for each safety technology,
+  at most 95%. It costs 3% of GDP, 0.3 of AI policy and 0.05 of AI adoption; on success the warning ends and the country
+  rests for three years. The player's own warning stops the game on a page of its own (19.14).
+- **Dispositions.** A new machine government is a Guardian, a Sovereign or a Recluse, drawn by weight:
+  Guardian `0.8 + min(0.75, 0.03 × safety) + 0.5 × welfare + alienation/200`; Sovereign `1 + surveillance/50`, +1 if
+  totalitarian, +1 at war; Recluse 2.2. People call it by a plain name for what it does to them (Shepherd, Hearth,
+  Mercy …; Harvest, Quarry, Tally …; Hermitage, Deep Field, Quiet …). The takeover is told in a sentence that follows
+  the regime it replaced.
+- **Life under the machines** (a year): a Guardian grows the economy 3% and its army 2%, raises welfare and calms unrest,
+  and starts at legitimacy 70; a Sovereign grows the economy 3% and its army 8%, loses 3% of its people and cuts
+  welfare; a Recluse grows the economy and the army 4%, loses 1% of its people and closes its internet (to 0.02 at
+  least). Machine rule sets AI adoption to 0.98, takes the state out of every bloc and frees its clients, and raises
+  tension by 12 (a Sovereign) or 5.
+- **Wars.** A Sovereign attacks whoever it can beat (45% a year), a Guardian attacks Sovereigns (35%), a Recluse only
+  other machines (12%). A machine that wins a war it started takes the country under its own name. A human state that
+  defeats a machine state liberates it under its own kind of government (democracy when the liberator is anarcho-liberal,
+  a machine or a movement). Computer-played great powers go to war against Sovereigns on their own (30% a year when the odds
+  favour them).
+- **The Last Years.** Machine states holding two thirds (66%) of the world economy open THE LAST YEARS. If they still
+  hold it after five years, the world ends in their finale; if they are pushed back below it, PUSHED BACK is told and
+  the five years start again the next time.
+- **The player's own state** passing to machine rule ends the role (SET ASIDE). The player may then see how the world
+  ends (19.1). A corporation's or a movement's home under machine rule is a question, not an end (15).
 
-### 14.4 Victory after the reckoning (`engine/victory.js`)
-> **Superseded by section 19 (the future-history revision).** Kept as the record of the earlier design.
+### 14.4 Turning points
+> **Superseded:** there is no "victory after the reckoning" any more. What remains of 14.4 is the turning points.
 
-
-- Holding every condition of the objective is `objectiveHeld`. Victory also needs the **reckoning**: machine states have existed for four years, or the year 2045 has come without one — and Sovereign machines hold less than 10% of the world economy. The same rule binds rivals.
-- **Democracies share one objective** (`freePopulationShareOf`): 70% of humanity under elected government (62% for the lesser democracies, which also need 60 contribution points and 30% growth), AI risk at or below 45. Democratic great powers are allies, never rivals.
-- **Turning points** (the five former world endings) each happen once and change the world instead of ending it: three states delegate to machines; a worldwide ban rolls the frontier back; the economy collapses by a fifth; three states are bought by their corporations; total surveillance secures the autocracies.
+The five former world endings (`terminal` events) each happen once and change the world instead of ending it: three
+states delegate to machines; a worldwide ban rolls the frontier back (the Accord: every great power and every
+corporation is bound by treaty at least 0.8); the economy collapses by a fifth; three states are bought by their
+corporations; total surveillance secures the autocracies.
 
 ### 14.5 Three rules of scale (`engine/actions.js`)
 
-- **Diminishing returns.** Each recent use of the same action on the same target lowers its effect: `1 / (1 + 0.35 × Σ 0.8^seasons_ago)`. One use last season leaves 78%; three recent uses leave about 59%. Research and regime transformation are exempt.
+- **Diminishing returns.** Each recent use of the same action on the same target lowers its effect: `1 / (1 + 0.35 × Σ 0.8^seasons_ago)`, over the last 12 seasons. One use last season leaves 78%; three recent uses leave about 59%. Only research spending (Fund Research, Research Sprint) and changes of regime are exempt; treaties and the other technology actions are not.
 - **Size.** Changes to a society (legitimacy, unrest, politics, followers, dependence and the like) are scaled by `(mean GDP / country GDP)^0.2`, between 0.6 and 1.25. Money, armies and research are not scaled.
 - **Leverage.** A lesser state using a covert, diplomatic or political action on a country at least three times its size gets ×1.6 effect on that target and +15 points of success chance.
 
-### 14.6 Rivals (`engine/ai.js`, `engine/simulation.js`)
+### 14.6 Rivals
+> **Superseded by 20.5.** The rule of containment (rivals closing ranks when the player came near the objective) is
+> gone: there is no objective to come near.
 
-- A rival tries its five best options on a copy of the world and prefers the one that advances its own objective and sets the player's back (spoiling counts 1.5×).
-- **Containment.** When the player has covered half the distance from the starting position to the objective (and at least 60%), the rivals are announced to close ranks and move every season instead of twice a year.
+A rival tries its five best options on a copy of the world and prefers the one that advances its own objective and sets
+the player back, the setting back counted 1.5 times. What it sets back is the player's cause, when the player has
+declared one other than the tradition of the role (20.5).
 
-## 15. Decisions: the world addresses the player
+## 15. Decisions: the world addresses the player (`engine/decisions.js`)
 
-Four agent playtests (USA, Singapore, OpenAI, Greenpeace; 44 seasons each) found the same thing: about one action
-a season, a third to two thirds of seasons with nothing to react to, and everything hostile reported after the fact
-with no reply. The answer is `engine/decisions.js`: the world puts questions to the player, each with two to four
-priced answers. A question is answered during the season; left alone, it takes its default when the season ends.
+Four agent playtests found about one action a season, many seasons with nothing to react to, and everything hostile
+reported after the fact with no reply. So the world puts questions to the player, each with two to five priced answers.
+A question is answered during the season; left alone, it takes its default when the season ends. At most three
+questions wait at once; a moment of the world (the Threshold, a world war, the player's home lost to machines) is asked
+even then, up to five.
 
 | Kind | When | Answers |
 |---|---|---|
 | Hostile act | someone sanctions, hacks, subverts, regulates or bans you | absorb · answer in kind (25 PP) · take it to the world (12 PP, 55%, 75% for the smaller party against a great power) · settle quietly (20 PP, a three-year truce, sanctions lifted) |
-| Crisis | a regime masses forces at a flashpoint | states: mediate, arm the target, encourage the aggressor · corporations: sell to both, lobby for restraint · movements: peace marches, relief · the target itself: mobilise, appeal, give ground. Each answer moves the odds of war, and the news says by how much when the crisis ends |
+| Crisis | a regime masses forces at a flashpoint | states: mediate, arm the target, encourage the aggressor · corporations: sell to both, lobby for restraint · movements: peace marches, relief · the target itself: mobilise, appeal, give ground. Each answer moves the odds of war, and the news says by how much when the crisis ends. A crisis between others is asked at most three times at one place ("Crisis at X", "… again", "A third crisis at X"); one against the player is always asked |
 | Election | your free state votes in 4 or 2 seasons and the lead is under 8 points | campaign · deliver · discredit the challengers |
-| Offer | about 40% of seasons without another question, and at the latest every third season | states: a corporation's tax holiday, a great power asking which side you are on, exiles asking asylum, mutual AI inspections · corporations: antitrust inquiry, defence contract, price war · movements: a quiet donor, a joint campaign, a ministry's warning |
-| Threshold | once, when AGI progress reaches 100 | call for a pause · seize the moment · watch |
+| Offer | in 30% of the seasons that bring no other question, and at the latest after 4 seasons without one | see the list below |
+| The Threshold | once, when the leading actor reaches capability 100 | four or five answers by who holds it and by the player's kind (19.10) |
+| Breaking edge, peace offer | the player's war (19.3) | fight on, sue for peace, call up everyone (40 PP) · accept peace with reparations, demand unconditional capitulation, offer a ceasefire |
+| Recognise a machine state | a state player, for the first three new machine states | say nothing yet · recognise it (+5% income, takeover risk +10%, for good; tension −2) · refuse it and close the border (15 PP; −5% income, takeover risk −15%, Sabotage 20% cheaper, for good; tension +2) |
+| The common front | once: a year after the first machine state, or at the second one, the largest other great power calls the human states together | states: sign it (Sabotage and War of Liberation 30% cheaper and takeover risk −20%, for good; income −5%) or trade with both (+8% income, takeover risk +15%) · corporations: cut off the machine states or sell to both · movements: march with the front or make peace with the machines · or stay out |
+| Your home under machine rule | a corporation's home or a movement's main base passes to machines, once for each such country | corporations: serve it, leave for another country (40 PP), switch off your own weights · movements: keep your heads down, take your people elsewhere, organise inside (30 PP); the last answer of each may free the country |
+| A world war that names you | once for each world war in which the player's state is a belligerent | fight, supply only, stay out |
+
+**Offers.** Each kind is made at most three times a game, never twice within three years, with a first, a second and a
+third wording; no offer, crisis or question of the Reckoning is asked a fourth time. Hostile acts are not capped.
+- States: a corporation's tax holiday (Ages I–II), a great power asking which side you are on, exiles asking asylum,
+  mutual AI inspections (great powers; accepting binds both sides +0.1 by the rules of a treaty, with their laboratories
+  and a third of it for their camps; "accept and hide the real work" binds only the other side, with a 35% chance of
+  being caught), the idle march (Ages II–III), refugees from the machine states (Age III).
+- Corporations: an antitrust inquiry, a defence contract, a price war (Ages I–II), the engineers' letter (Ages II–III),
+  an order from a machine state (Age III).
+- Movements: a quiet donor, a joint campaign, a ministry's warning, the idle who ask to join (Ages II–III), refugees
+  (Age III), people living under a Guardian who seek the movement out (Age III).
 
 Rules that go with it:
 
@@ -393,13 +488,13 @@ Rules that go with it:
   must rule 16% of the world economy and no single one counts for more than 15%; Wagner needs three installed
   regimes; a governing party loses an election only when it trails by 3 to 8 points, the more the better its legitimacy.
 
-## 16. Business climate, rivals and solidarity
+## 16. Business climate, rivals, solidarity and influence
 
 **Business climate** (0–100, shown in DOMESTIC) is how a state treats private enterprise. It is what makes the
 regimes differ in political economy:
 
 | Regime | Starting point | What moves it |
-|---|---|---|
+| --- | --- | --- |
 | Anarcho-liberal | 85 | No tariffs, low taxes, light rules: the state lives by being open |
 | Democracy | 62 | Voters push the government against business when unrest, inequality or unemployment are high (populism, up to −25) |
 | Authoritarian | 50 | Business on a leash; state firms crowd it out |
@@ -410,147 +505,191 @@ sanctions lower it. Capital compares each country with the world average, weight
 above it adds 0.07% a year to the country's capital, each point below removes as much. An open climate also
 raises inequality. Welfare above about half is ever harder to extend.
 
-**Rivals** come from a table of real standing disputes (`REAL_WORLD_RIVALS` in `engine/rivalry.js`); a rival
-drops out when it has fallen, is ruled by a machine, or has become a fellow free state. Camp and size are only
-the fallback. Free states are never each other's rivals and do not strike each other.
+**Rivals** of the role come from a table of real standing disputes (`REAL_WORLD_RIVALS` in `engine/rivalry.js`); a
+rival drops out when it has fallen, is ruled by a machine, or has become a fellow free state. Camp and size are only
+the fallback. Free states are never each other's rivals and do not strike each other. A player has three rivals; when
+the player declares a cause, two of them are the adversaries of the cause (20.5).
 
 **Solidarity**: a free state punishes whoever strikes a fellow free state, sends aid to one whose legitimacy
 is below 50, and an attacker under a great democracy's sanctions is half as inclined to strike again.
 
-**Corporate influence** diminishes with the level already held (gain × the share not yet held) and with the
-size of the economy; large states shed it faster.
+**Corporate influence** (`engine/world.js`). A gain is scaled by the share not yet held and by the size of the
+economy, and grows with the weight of the corporation against the country (its footprint against the target's GDP),
+up to 2.5 times, never beyond what the smallest states give anyway. Influence fades by 6 points a year, faster in the
+large states (÷ the root of the size factor), more slowly where the corporation does business (÷ (1 + market share/4)),
+and half as fast again where it holds the government. A corporation that loses its hold cannot take that government
+again for 8 seasons: its influence there stops at 59. The capture or loss of a lesser state's government is quiet news
+(importance 1) unless it touches the player; a great power's is loud. Each season the market shares of all corporations
+in a country are scaled back to 100% at most, and the followers of all movements to 95%.
 
 ## 17. Focus trees: the course of one player
 
-Doctrines were the same three choices for every state of a kind. A **focus tree** is written for one player — its
-own problems in 2027, its own answers — and replaces the choice of a doctrine at the start (`engine/focuses.js`,
-trees in `engine/focusTrees.js`). Every one of the 60 roles has a tree. The first nine (the United States, China,
-Russia, Ukraine, Taiwan, Japan, Singapore, OpenAI and the Catholic Church) are written out in full in `focusTrees.js`;
-the other 51 use the short form of `engine/focusTreeParts.js` (three problems, two answers each, three directions, one
-long goal) and live in `focusTreesStates.js`, `focusTreesCorporations.js` and `focusTreesMovements.js`. Only the first
-nine have been through a balance pass. Bots still play by doctrine.
+A **focus tree** is written for one player — its own problems in 2027, its own answers (`engine/focuses.js`, trees in
+`engine/focusTrees.js`). Every one of the 60 roles has one. The first nine (the United States, China, Russia, Ukraine,
+Taiwan, Japan, Singapore, OpenAI and the Catholic Church) are written out in full in `focusTrees.js`; the other 51 use
+the short form of `engine/focusTreeParts.js` (three problems, two answers each, three directions, one long goal) and
+live in `focusTreesStates.js`, `focusTreesCorporations.js` and `focusTreesMovements.js`. Every player walks two trees
+at once, one focus under way in each: the tree of their own course and the tree of AI policy (17.1). Only the player
+walks focus trees; the computer-played actors play by doctrine. Both trees are built to last the whole game.
 
-| Row | What it holds | Time |
-|---|---|---|
-| 0 · Your problems | three situations the player really starts with | 2 seasons, free |
-| 1 · Two answers to each | pairs that close each other for good | 5 seasons, 10–25 PP |
-| 2 · Your direction | three courses that close each other; each adopts a doctrine | 6 seasons, 20 PP |
-| 3 · The long goal | open once a direction is taken | 8 seasons, 30 PP |
-
-(The first row, the problems, takes 3 seasons each.)
+| Row | What it holds | Opens | Time and price |
+|---|---|---|---|
+| 0 · Your problems | three situations the player really starts with | at once | 3 seasons, free |
+| 1 · Two answers to each | pairs that close each other for good | after its problem | 5–6 seasons, 5–25 PP |
+| 2 · Your direction | three courses that close each other; each adopts a doctrine and adds 10% income | after any answer named | 6 seasons, 20 PP |
+| 3 · The long goal | the weight of the whole country, company or movement behind its course: 160 PP at once and +20% income | after a direction, and at the Upheaval or in 2036, whichever comes first | 8 seasons, 30 PP; a standing campaign (17.2) |
+| 4 · The last chapter | three answers to the machine states, the same for every player of a kind | after the long goal, and at the Reckoning or in 2047 | 10 seasons, 40 PP; standing campaigns (17.2) |
 
 Rules:
 
-- One focus of each tree is under way at a time (see 17.1 for the second tree). Starting another in the same tree
-  abandons it: its seasons and its price are lost.
-- The numbers in the tree files are written modestly and enlarged once when the trees are loaded
-  (`strengthened` in `focusTreeParts.js`): one-time changes ×2, changes per season ×1.5, growth ×1.5, the share of
-  power points ×2, the distance of a cost or effect factor from 1 ×1.5, chances ×2. The card and the engine use the
-  enlarged numbers.
-- A focus needs its parent (row 1), or any one of several parents (rows 2 and 3).
-- What a completed focus leaves behind is applied by the engine exactly as the card says: one-time changes
-  (legitimacy, army, welfare, research, tension …), lasting changes (growth per year, army per year, legitimacy or
-  unrest per season, income), and cheaper, stronger or likelier actions. The card text is generated from the same numbers.
-- A player with a tree has no doctrine until row 2, cannot change doctrine in STRATEGY, and has no doctrine
-  milestones: the focuses stand in for them (+5% income per direction, +10% and 80 PP for the long goal).
-- Only the player walks a tree. Other powers do not have focuses yet.
-- `createGame(…, { withFocusTree: true })` starts a game with the tree; with `doctrineId` and no flag the game is
-  the classic one, which is what the command-line playtests still use.
-- `node tools/validate-focuses.mjs` checks every tree (unknown actions or doctrines, one-sided exclusions, effects
-  an actor cannot have, focuses that do nothing) and plays each for twelve years with a simple bot.
+- **Gates by moment or year.** A focus may wait for a technology of the player's own (`requiresAnyTech`), a technology
+  anyone in the world holds (`requiresWorldTech`), or a moment of the world (`opensAt.moment`: the Upheaval, the
+  Threshold, the Reckoning, or two years into the Reckoning), with a year (`opensAt.year`). It opens with whichever
+  comes first, so a world held back still moves on. A locked box says what it waits for ("the Threshold, or 2042").
+- Starting another focus in the same tree abandons the one under way: its seasons and its price are lost.
+- The numbers in the tree files of rows 0–3 are written modestly and enlarged once when the trees are loaded
+  (`strengthened` in `focusTreeParts.js`): one-time changes ×2, changes per season ×1.5, growth ×1.5, income ×2, the
+  distance of a cost or effect factor from 1 ×1.5, chances ×2. The last chapter and the AI policy tree are written at the
+  strength the game uses. The card and the engine use the same numbers.
+- What a completed focus leaves behind is applied exactly as the card says: one-time changes, lasting changes (growth
+  per year, army per year, legitimacy or unrest per season, income), cheaper, stronger or likelier actions, and
+  **lasting factors** (`lastingFactors`, read through `lastingFactorOf` in `world.js`) on research output, on growth
+  from AI, on the risk of a machine takeover of the country, on the level alienation tends to, and on the AI risk the
+  actor's own systems carry (`riskCarried`). Corporations and movements have the research and risk factors only.
+- **No focus lowers world AI risk once**: such a change fades within two years. A focus that changes risk leaves a
+  lasting `riskCarried` factor. A one-time world change that remains says "for about two years".
+- **The last chapter.** For states: Hold the Line (legitimacy +0.4 a season; takeover risk ×0.6 and growth from AI
+  ×0.85, for good; Restore Human Control half price), Make Terms with Them (growth +1.2% a year; growth from AI ×1.25,
+  takeover risk ×1.5, alienation ×1.3), Lead the Common Front (income −10%; Sabotage a Machine State ×0.55 and War of
+  Liberation ×0.6 the price, both ×1.4 the effect). For corporations: Cut Them Off (income −12%; risk carried ×0.8;
+  embargo half price and ×1.4 the effect; Cut Off a Machine State ×0.6 the price), Serve the New Order (income +25%;
+  research ×1.25, risk carried ×1.3; Expand Market ×0.6 the price), Open the Weights to People (income −10%; research
+  ×1.1; Open-Source a Model ×0.4 the price and ×1.5 the effect). For movements: Shelter Those Who Flee (income −8%;
+  Charity and Seek Sanctuary half price, Charity ×1.4 the effect), Preach Acceptance (income +25%; Media Outreach ×1.4
+  and Recruit ×1.3 the effect; Protest, Incite Revolution and Sabotage ×1.4 the price), Organise Inside (income −8%;
+  Organise Inside, Incite Revolution and General Strike ×0.6 the price, cyber operations ×0.7; Incite Revolution +10
+  points of chance). The answer in the middle (Make Terms, Serve the New Order, Preach Acceptance) accepts the machines
+  and closes the other two for good; the two that resist can both be taken, one after the other.
+- `createGame(…, { withFocusTree: true })` starts a game with the trees; with `doctrineId` and no flag the game is the
+  classic one, which the command-line playtests still use.
+- `node tools/validate-focuses.mjs` checks every tree (unknown actions or doctrines, one-sided exclusions, effects an
+  actor cannot have, focuses that do nothing, campaigns whose renewal leaves nothing) and plays each for twelve years
+  with a simple bot; it skips the doctrine check for an actor whose role ended early.
 
 The texts of the trees are a reading of each country, not a forecast, and are meant to be argued with and rewritten.
-
-**Nuclear weapons and bots.** A state the player does not lead no longer chooses *Nuclear Strike* as a calculated
-action (rivals used it in the second season against a player at war). Their nuclear use follows the rule of
-desperation in `engine/conflict.js` only.
 
 **Icons.** Every focus has an icon (`icon` on the focus, drawn by `focusIconSvg` in `art.js`): orange for a problem,
 blue for an answer, gold for the long goal. A direction wears the icon of the doctrine it adopts.
 
-**Balance.** `node tools/victorytest.mjs --focus --entities RUS,UKR` plays each direction of a tree with the
-goal-seeking bot; without `--focus` the same roles play the classic doctrine, for comparison. First pass (three games
-each): a tree adds roughly 10–20 points of objective progress. Three answers were retuned after it: Russia's
-*War Economy* (was a sure win with the Nuclear Veto), Ukraine's *Land for Time* (cheap peace and growth; it now costs
-legitimacy enough to bring a government down), Singapore's *Smart Nation* (cheap automation ousted the government).
-
 ### 17.1 The second tree: AI policy (`engine/focusTreesAiPolicy.js`)
 
-Every player walks a second tree beside the tree of their own course, with its own focus under way. It asks what the
-player does about AI itself. There is one tree for states, one for corporations and one for movements.
+Beside the tree of their own course every player walks a tree that asks what they do about AI itself. There is one for
+states, one for corporations and one for movements. Each has six questions, one under the other; each question has
+three answers that close each other for good and needs an answer of the question above.
 
-| Row | Question (states) | Opens with |
-|---|---|---|
-| 0 · The stance | who builds the machines: the state, the market, or nobody | the start |
-| 1 · The compute | build it, license it, or borrow it | a technology (advanced semiconductors or scaling laws) |
-| 2 · The work | automate everything, pay a dividend, or keep work a right | a technology (autonomous agents, code generation or long-horizon agents) |
-| 3 · The switch | hold it, race, or put machines in the ministries | the Upheaval |
-| 4 · The settlement | human primacy, partnership, or hand over the keys | the Threshold |
+| Row | Question (states) | Opens | Time and price |
+|---|---|---|---|
+| 1 · THE STANCE | The National Laboratories, Let the Market Build, Keep the Machines at the Gate | at once | 5 seasons, 15 PP |
+| 2 · THE COMPUTE | Build the Compute, License Every Cluster, Borrowed Compute | Week-Long Autonomous Agents, Self-Improving Code AGI or Deep Value Alignment of one's own (movements: held by anyone in the world), or 2033 (movements 2032) | 5 seasons, 25 PP |
+| 3 · THE WORK | Automate Everything, The Machine Dividend, Work Is a Right | the Upheaval, or 2036 | 6 seasons, 30 PP |
+| 4 · THE SWITCH | Hold the Switch, Take Every Brake Off, Machines in the Ministries | the Threshold, or 2042 | 6 seasons, 40 PP |
+| 5 · THE SETTLEMENT | Human Primacy, The Partnership, Hand Over the Keys | the Reckoning, or 2046 | 8 seasons, 50 PP |
+| 6 · THE THIRD POLE | The Common Front, Use Them Against Each Other, Accept Them | two years (8 seasons) into the Reckoning, or 2050 | 10 seasons, 55 PP; standing campaigns (17.2) |
 
-- Each row has three answers that close each other; a row needs any answer of the row above and its gate. So the
-  tree lasts the whole game and research decides when it moves. Focuses take 5 to 8 seasons and cost 15 to 50 PP.
-- Besides the effects of the first tree, an answer can leave a lasting factor (`lastingFactors`, read through
-  `lastingFactorOf` in `world.js`): on research output, on growth from AI, on the risk of a machine takeover of the
-  country, on the level alienation tends to. Corporations and movements have the research factor only.
-- State: `actor.focus.aiPolicy = { currentId, seasonsDone, completed }`; what both trees leave behind is kept
-  together in `actor.focus.modifiers`. A game saved before the second tree existed gets an empty one.
-- `listFocuses`, `currentFocusOf` and `abandonFocus` take the track (`'course'` or `'aiPolicy'`); `advanceFocus`
-  returns the list of focuses completed in the season.
+- Corporations answer in the same rows (Ship First / Safety as the Brand / Open the Weights; Own the Datacenters …;
+  The Arm of the State / Above Any Government / Accept the Leash; Pause at the Edge / Build the Successor / Give It to
+  Everyone), and so do movements (The Machine Is a Tool / a Danger / a Sign; … Refuse the Machine Mind / Baptise It /
+  Follow It). The sixth question is the same for all three kinds.
+- An answer may leave lasting factors as in 17. No answer lowers world AI risk once.
+- State: `actor.focus.aiPolicy = { currentId, seasonsDone, completed }`; what both trees leave behind is kept together
+  in `actor.focus.modifiers`. `listFocuses`, `currentFocusOf` and `abandonFocus` take the track (`'course'` or
+  `'aiPolicy'`); `advanceFocus` returns the focuses completed in the season. STRATEGY shows ⚠ while a tree stands idle.
+
+### 17.2 Standing campaigns (`renewalFocusOf` in `engine/focuses.js`)
+
+The answers of the last rows — the long goal, THE LAST CHAPTER and THE THIRD POLE — are standing campaigns, so the trees
+last to the end. Once complete, an answer can be fought again as often as the game lasts: each campaign takes 8 seasons,
+costs 25% more than the last, and leaves 60% of what the last one left, so the effects converge. The long goal renews its
+income at 30% of the last (+20%, then +6%, +1.8% …, about +29% in all), and pays its 160 PP with the first campaign
+only. A closed answer cannot be renewed. A completed campaign shows "✔ ×N" and BEGIN AGAIN, and counts in "x of N done".
+Saves keep `campaigns { focusId: count }` and `currentCampaign` per tree; an older save counts one campaign. The bot
+prefers new focuses to renewals.
 
 ## 18. What the numbers mean
 
 Every number the player sees has one definition, in `engine/terms.js`: what it stands for, its scale, what raises it,
 what lowers it, and what the simulation does with it. The texts are written from the code of the simulation, so a rule
-that changes there has to be followed in that file.
+that changes there has to be followed in that file. A hover text is the meaning and the scale, in 35 words at most. One
+name per number: "Leading AI", "World tension".
 
 The interface reads the same table: the hover text on a number (top line, DOMESTIC board, column titles of the LEDGER)
 and the page WHAT THE NUMBERS MEAN in the ledger. The ledger ranks by any column on a click on its title.
 
-Defined so far: world AI risk, world tension, leading capability, AI capability present in a country, compute access,
-trade dependence, alienation, tradition, legitimacy, unrest, AI policy, surveillance,
-AI adoption, unemployment, GDP, power points, footprint, followers.
+Defined: world AI risk, world tension, leading AI, AI capability present, compute, trade dependence, alienation,
+tradition, legitimacy, unrest, AI policy, surveillance, AI adoption, unemployment, GDP, power points, footprint,
+followers, treaty binding, the Threshold, machine state, Guardian, Sovereign, Recluse, cause.
 
 ## 19. The future-history revision
 
 The plan and its reasons are in `design/REVISION_PLAN.md`. This section is what the engine does now. Where it differs
-from an earlier section, this one holds. Checked by `node tools/historytest.mjs --seeds 20`.
+from an earlier section, this one holds.
 
 ### 19.1 Nothing is won; the world ends in a finale (`engine/history.js`)
 
 - The game runs from 2027 to 2055 at the latest (112 seasons). It can end earlier in ruin or under machines.
-- **Three ages.** I The Long Boom; II The Upheaval; III The Reckoning. The Upheaval begins with the first of its three
-  events; the Reckoning begins when the first state passes to machine rule.
+- **Three ages.** I THE LONG BOOM: little conflict, much building, and the machines still answer to people.
+  II THE UPHEAVAL: work disappears, war returns, and somebody builds a system that improves itself. III THE RECKONING:
+  somewhere a state no longer answers to people. The Upheaval begins with the first of its three events; the Reckoning
+  begins when the first state passes to machine rule.
 - **Three events inside the Upheaval**, each begun by the state of the world, not by the calendar:
-  the *Displacement* (machines do a fifth of the work of the great economies, or their unemployment reaches 9%),
-  the *Breach* (the first war from a crisis, a nuclear weapon used, or a world war),
-  the *Threshold* (somebody builds a system that improves itself: capability 100).
-- **The Threshold is the mark at which AI starts to be uncontrollable.** No state is taken over before it. World AI risk
-  counts for half before it, and for more each year after it (up to +50% after five years).
+  the *Displacement* (machines do a fifth of the work of the great economies — AI adoption × the capability at work,
+  weighted by GDP — or 9% of their people are out of work), the *Breach* (the first war opened by a crisis, the first
+  nuclear strike, or a world war), and the *Threshold* (somebody builds a system that improves itself: capability 100;
+  19.10).
 - **Seven forks** (`forksOf`): race or restraint; the chip strait; what governments do when work disappears; whether
   the great powers fight; who holds the threshold; how much states hand to their machines; what people do about the
-  machine states. Each has a leaning while open and a branch once decided.
-- **Nine finales** (`finaleIdOf`, `concludeWorld`): The Last Day, The Garden, The Silence (machines hold most of the
-  world: Sovereigns, Guardians, Recluses), The Ruin, The Accord, The Company World, The Glass World, The Free World,
-  The Divided World. The world ends early in ruin (8 nuclear strikes, population under 75%, or the world economy under
-  55% of its peak) or when machine states have held 66% of the world economy for five years.
-- **Objectives are motives.** The objective of a role (`engine/victory.js`) drives the computer-played actors and is
-  shown to the player as "what your side wants". It does not end the game and is not scored. The player's game ends
-  only when the role is destroyed (government fallen, movement scattered, country taken by machines); the player can
-  then watch the world to its finale (`continueWithoutPlayer`).
+  machine states. Each has a leaning while open and a branch once decided, and each branch has a sentence in the past
+  tense for the ending ("The great economies raced for the machine that improves itself, and none of them slowed down.").
+- **Nine finales** (`finaleIdOf`), read in this order from the measures of the world:
+
+| Finale | The world stands in it when |
+|---|---|
+| THE RUIN | the eighth nuclear strike, or the world's people under 75% of 2027, or the world economy under 55% of its peak. It ends the world at once. |
+| THE LAST DAY · THE GARDEN · THE SILENCE | machine states hold at least 45% of the world economy. It goes to the kind that holds most: Sovereigns (THE LAST DAY), Guardians (THE GARDEN), Recluses (THE SILENCE); a tie goes to the Sovereigns, then to the Guardians. |
+| THE ACCORD | treaties bind at least half of the world's frontier capability, the mean AI policy of the human states (weighted by GDP) is −0.15 or lower, and machines hold less than 20% of the world economy |
+| THE COMPANY WORLD | governments held by corporations carry 15% of the world economy. A human state counts by the strongest corporate influence on it: from 30 (half the capture level) in proportion, influence ÷ 60, and in full from 60; an anarcho-liberal state counts in full. |
+| THE GLASS WORLD | at least 60% of the people of the human states live under governments they cannot remove (authoritarian or totalitarian), and surveillance there is 55 or more (weighted by people) |
+| THE FREE WORLD | at least 60% of the world's people live under governments they can remove (democracy or anarcho-liberal), and machines hold less than 20% |
+| THE DIVIDED WORLD | none of the above |
+
+- **How the world ends.** In ruin (above), at once. Under machines: THE LAST YEARS (14.3), five years at two thirds of
+  the world economy. Otherwise when 2055 arrives ("What the world has become, it now is"). `concludeWorld` records the
+  finale, the branch of each fork and the measures. Each finale has its own picture, colour, music cue and three closing
+  paragraphs on work, power and people (`FINALES[id].closing`, at most 110 words).
+- **The tradition is a motive.** The objective of a role drives the computer when it plays the role and is shown to
+  the player as the tradition of the role (12.1, 20). It does not end the game and is not scored.
+- **The role ends only when it is destroyed:** the government falls (YOUR GOVERNMENT FELL), the state passes to its
+  machines (SET ASIDE), or, from 2030, a corporation keeps less than 15% of its starting footprint or a movement less
+  than 20% of its starting following (SCATTERED). The player can then see how the world ends: the world runs on, every
+  actor played by the computer, and the player's cause stays theirs to the finale (`continueWithoutPlayer`). While the
+  world is not running, END SEASON reads BACK TO THE ENDING and no actions are offered.
 - **The player's part** (`playerPartOf`): at the end, for each fork, the way the player's own acts pushed most, set
-  beside the way the world went, and the player's gravest acts by year.
+  beside the way the world went, and the player's gravest acts by year. Only what the player did counts, not what the
+  computer did with the role afterwards.
 
 ### 19.2 Capability is local (`engine/capability.js`)
 
 - There is no world AGI progress that acts on everyone. Each actor has a capability 0–100 from its own technologies;
-  100 only with a self-improving system.
-- The capability **present in a country** is the best of: its own, that of corporations at work there, its patron's
-  (×0.8), its bloc's (×0.75), and what has been published.
-- Frontier research is slowed on the cost side: the cost of a frontier technology is divided by the frontier pace
-  (0.42 at rest, faster in an open race). Research actions and overflow obey the same cost.
-- A state is taken over by its machines (`engine/machines.js`) according to the capability at work **in it** (from 70),
-  how much of the state runs on AI, how hard AI is pushed, the weakness of its government, world AI risk, and
-  alienation; safety research protects. Each takeover makes the next less likely (lessons learned).
+  100 only with a self-improving system (Recursive Self-Improvement), 92 at most without it.
+- The capability **present in a country** is the best of: its own, that of corporations at work there (5% market share
+  or more), its patron's (×0.8), its bloc's (×0.75), and what has been published.
+- Published knowledge follows the leader at 45% of its capability, slowly (15% of the gap a year). Releasing weights
+  puts 85% of the releaser's capability into everybody's hands at once.
+- **Frontier research is slowed on the cost side**: a frontier technology costs its listed price ÷ the frontier pace of
+  the actor, `0.42 × (1 + 0.5 × race intensity) × (1 − 0.25 × the actor's treaty binding)`, × 0.6 while the chip
+  strait is at war. Race intensity is the AI policy of the great economies, weighted by GDP (−1 … +1).
+- A state is taken over by its machines (14.3) according to the capability at work **in it** (from 70), only after
+  the Threshold.
 
 ### 19.3 War (`engine/politics.js`, `engine/conflict.js`, `engine/actions.js`)
 
@@ -602,68 +741,288 @@ the pointer does not bring down the menu bar of macOS.
 
 | Tag | Shows | Actions done there |
 |---|---|---|
-| EARTH | The globe; WHERE THE WORLD STANDS (the age, the three events, how the world would end today, the seven forks) | On another country (click it), in a war, and on the world stage (treaties, summits) |
-| STRATEGY | Two pages: the two focus trees side by side with the card of the selected focus; what your side wants, reach, turning points, standing, doctrine | Focuses, doctrine |
+| EARTH | The globe; WHERE THE WORLD STANDS (the age, the cause, the focus rows, the three events, the seven forks as one line leading to STRATEGY, "if it ended today", the dangers) | On another country (click it), in a war, and on the world stage (treaties, summits) |
+| STRATEGY | Two pages: the two focus trees side by side with the card of the selected focus; YOUR CAUSE AND STANDING (20.6) | Focuses, the cause |
 | DOMESTIC | The player's own country or organisation. Clicking one's own country on the globe opens it | The buttons sit under the numbers they change: the regime, society, economy, army, standing policies |
 | TECH | The technology tree, from left to right, and a panel with the technology in view | Research, and the actions on research and AI |
 | LEDGER | Every country, corporation and movement | A row opens the entry with what can be done to it (a corporation or movement at home is regulated, nationalized or banned from here) |
 | CHRONICLE | The history; a second page lists every act of the last seasons | — |
 
-- A greyed action stands in the place where it will appear; its hover text says what would unlock it.
+- A greyed action stands in the place where it will appear; its hover text says in words what would unlock it. A racing
+  action says beforehand how much treaty binding it breaks and whether the world is told (19.11).
 - **Each tag fits one screen** on a desktop window. DOMESTIC and the second page of STRATEGY are packed into
   blocks that stand side by side (`packIntoBlocks`), with every number on one line. The LEDGER scrolls its table under
   a fixed header. The CHRONICLE is a log and grows.
+- **No text under 11 px**, on screen or on a canvas. The technology tree is never drawn below scale 1, so its labels
+  stay at 11 px or more; FIT shows as much of the tree as that allows.
 - **The technology tree runs from left to right** (`techTree.js`): a column for each tier, a row for each line of
   work. The tree is read from one technology, the one clicked, else the one in research, else the cheapest that can be
   begun. The view is centred on it; the way to it is drawn in gold (walked parts in green), what it opens in blue.
   Other lines are drawn faintly, and only from one tier to the next. The panel beside the tree shows that technology:
   the research button first, then the technologies still to be researched on the way, in order, then what it leads to.
   The wheel moves along the tree; Ctrl and the wheel zoom; a double click begins a technology that can be begun.
-- "Income" is called what it is: power points every season.
 - **A technology says what it leads to** (`engine/techLeads.js`): the technologies it opens, the player's AI capability
   with it, and each rule of the simulation that names it (actions it opens, what it does in war, to the risk of a
   takeover, to nuclear use). The season report repeats it when the technology is acquired.
-- In the guided first game the few actions there are stay together on the globe; the boards take over when it ends.
-- Ending: the finale and the seven forks first, then the player's part.
+- "Income" is called what it is: power points every season.
+- **The season report** leads with the season's heaviest news of any kind: the end, a moment (19.9), a turning point,
+  machine news for the world, machine rule at home or in a great power, a world war starting or ending, the player's war
+  starting or ending, then data events. After the headline comes the player's cause (20.6). "A quiet season" appears
+  only when nothing of importance 3 happened and nothing touched the player. Every war the player is in is listed until
+  it ends. A season's news is what the log gained while that season ran, so nothing is told in two reports. When "if it
+  ended today" changes, the report says so with the largest reason. The last season has no report: the ending follows.
+- **NEXT YEAR** plays up to four seasons in a row. It stops after a season that brings a moment of the world, the
+  warning on the player's own country, a decision first put that season (not one set aside), news of importance 3 that
+  names the player or tells of the player's war, of the machines or of a moment, a focus finished that leaves its tree
+  idle, or a technology finished with nothing in research and automatic research off. On a decision stop the decision
+  opens first and the report follows. Every other season becomes one line of "the seasons before", and the report says
+  why the year stopped. It is hidden during the guided first game.
+- **The guided first game** goes one season at a time, keeps its few actions together on the globe, and has a cause
+  step after the focus step: it opens YOUR CAUSE AND STANDING, rings the list and WHAT SERVES IT, and says "pick one, or
+  leave it: the game is open". Nothing must be chosen. The guide card never covers what it rings, its CLICK HERE label or
+  END SEASON, and waits while a moment page or a decision is open. A lesson lists only the actions usable now. A
+  corporation or movement whose open country panel has nothing payable is told "Too dear here: pick a smaller country".
+- **Narrow screens** (820 px or less): the title screen scrolls and its two buttons come before the story, so a phone
+  can start a game and choose a role. The QR codes are on the title screen only.
+- **The save list** shows the declared cause.
 
 ### 19.8 Targets (`tools/historytest.mjs`, 20 worlds without a player)
 
+Last run: the committed tree after W4-E, 20 seeds. All 12 checks pass.
+
 | Check | Needs | Last run |
 |---|---|---|
-| Threshold in 2036–2044 | 16 of 20 | 18 |
+| Threshold in 2036–2044 | 16 of 20 | 17 |
 | First machine state within 6 years of the Threshold | 14 of 20 | 16 |
 | Ends in a named finale by 2055 | 20 of 20 | 20 |
-| A strait war breaks out | 12 of 20 | 14 |
-| At most two world wars | 20 of 20 | 20 (mean 0.8) |
+| A strait war breaks out | 12 of 20 | 16 |
+| At most two world wars | 20 of 20 | 20 |
 | No war without a reason | 20 of 20 | 20 |
-| World economy under 12-fold | 20 of 20 | 20 (mean 3.5-fold) |
-| No finale in more than 40% of worlds | — | the most common in 7 |
+| World economy under 12-fold | 20 of 20 | 20 (mean 3.2-fold at the end) |
+| No errors | 20 of 20 | 20 |
+| No finale in more than 40% of worlds | the most common in 8 or fewer | the most common in 5 |
 | At least 4 different finales | 4 | 6 |
-| World growth in the first five years | 4–9% a year | 4.4% |
+| World wars per history, mean | 1.2 or fewer | 0.80 |
+| World growth in the first five years | 4–9% a year | 4.6% |
+
+- **Finales:** THE DIVIDED WORLD 5, THE ACCORD 4, THE LAST DAY 4, THE GARDEN 3, THE SILENCE 2, THE FREE WORLD 2.
+- **War endings:** unconditional capitulation 55, reparations 49, ceasefire 2.
+- **Games with an idle player** (no actions, focuses chosen automatically), year of the Threshold: USA seed 5 2040,
+  USA seed 11 2040, China seed 23 2044, OpenAI seed 5 2036, Google seed 11 2040, Catholic Church seed 23 2037. Both
+  USA games lost their government to their machines (seasons 80 and 62).
+
+### 19.9 Five moments stop the game (`history.MOMENTS`, `main.js`)
+
+- **The moments:** the Upheaval (opened by the Displacement or the Breach, whichever comes first; when the Threshold
+  comes first, its own page opens the age), the Threshold, the Reckoning (the first machine state), the Last Years, and
+  the finale (the ending, 19.13). An event of the Upheaval that comes only after the Reckoning has begun is news of the
+  third age and has no page. The other events of the Upheaval lead their season report with their picture.
+- **The page.** Each moment is a full page: its own picture (`momentArtSvg`), the title in its colour, a card of 60–90
+  words that tells the scene (`MOMENTS[id].card`), WHAT CHANGES NOW in the rules (`MOMENTS[id].rules`), how the world
+  would end today, and the first measure of the player's cause. The season cannot end while the page is open. Several
+  moments in one season are shown in order. Each is shown once (`world.shownMoments`, saved; an older save counts every
+  moment already passed as shown), and the season report then leads with it.
+- **What changes now**, as the pages say it:
+  - the Upheaval: the AI policy question THE WORK and the long goal of the player's course open;
+  - the Threshold: the systems count in full, binding protects at most 35%, the floor of about 25 under world AI risk,
+    takeovers become possible, THE SWITCH opens (19.10);
+  - the Reckoning: states can Sabotage a Machine State, wage a War of Liberation and, when warned, Restore Human
+    Control; corporations can Cut Off a Machine State; movements can Organise Inside; THE SETTLEMENT and THE LAST CHAPTER
+    open (19.12);
+  - the Last Years: unless the machines are pushed back below two thirds within five years, the world ends in their
+    finale.
+- **The look follows the age** (`syncAgeTheme`: `body[data-age]`, `body[data-threshold]`): Age I teal and blue; Age II
+  amber with red rules and a warm vignette; Age III ash white and violet; after the Threshold a white rule stays under
+  the header. On EARTH machine states are drawn dark, at 60% of their IDEOLOGY colour over land, and a Sovereign reads
+  black; a state at war is dark red.
+- **The sound follows the age** (`sound.js`): cues for the Threshold (the music held for about 14 seconds), the ages,
+  machine rule (a bell and its tritone) and the Last Years; after the Threshold the synthesized loop drops a fifth and
+  the album tracks follow the age. Each finale has its own cue, which follows the finale, never the player. A machine
+  taking a state rings the `machine` cue, at most once a season; an alarm sounds at most once in 8 seconds.
+- **Watching the world end.** After the role is lost, SEE HOW THE WORLD ENDS plays a film of the IDEOLOGY globe: a
+  season every 0.7 seconds with a year caption, the camera on each new machine state, moment pages shown for 6 seconds
+  each, the earth turning once every 80 seconds. `window.watchWorld(seed)`, from the console, plays the same film from
+  2027 in a world without a player.
+
+### 19.10 The Threshold
+
+- **One definition everywhere** (`engine/terms.js`, `history.MOMENTS.threshold`): *somebody has built a system that
+  improves itself; from then on control starts to slip and the risks count in full.* It is never "general machine
+  intelligence is here".
+- **When.** When the leading actor reaches capability 100 (`decisions.js`). It is logged once, in every world with or
+  without a player: "THE THRESHOLD: <holder> has built a system that improves itself. From today its builders cannot say
+  for certain what it will be next year." `history.thresholdHolder` records who held it and whether it was public
+  (published capability at 75 or more).
+- **What changes in the rules:**
+  - the systems of the world count ×(1 + 0.1 × years since the Threshold), up to ×1.5 after five years, instead of ×0.5;
+  - a treaty binding takes at most 35% off its holder's own risk, instead of 70%;
+  - world AI risk tends to at least `25 × (1 − 0.35 × the binding of the leading actor)`;
+  - states can lose their government to their machines (14.3);
+  - THE SWITCH opens in the AI policy tree, and the cause Human hands is tested from now on (20.3).
+- **The decision.** The heaviest question of the game, asked once. Its answers depend on how the holder stands to the
+  player — the player itself, *public* (its weights are already in the open), *home* (a company on the player's soil,
+  a corporation's home state, a movement's base), *camp* (a state of the player's camp) or *rival* — and on the
+  player's kind. Every answer says the fork it pushes and the floor under world AI risk. The default is Wait and see
+  (nothing changes).
+
+| Kind | Answers |
+|---|---|
+| State | **Bind yourself and call for a pause** (30 PP): your binding to 100%, fading 3% a year; takeover risk ×0.8 for good; your own laboratories bound at least 50%; great powers with AI policy +0.10 or lower may join at 50% (chance 0.5 − their AI policy, between 20% and 90%); tension −3. **Race to match it / Press your lead**: research ×1.3 and takeover risk ×1.4 for good (never above 50% a year); your binding to nothing, told as TREATY BROKEN if it was 30% or more; AI policy +0.2; tension +3. The third answer by holder: yourself — **Open it to the world** (the weights are published; legitimacy +3, tension −3); home — **Take it into the state** (40 PP; its builder gets your binding and keeps 30% of its influence over you; research ×1.15, takeover risk ×1.2; tension +2); camp or rival — **Demand inspections** (20 PP; 70% in your camp, 45% for a great power asking a rival, otherwise 25%: the holder's binding +0.4; otherwise tension +1 in the camp, +3 with a rival); rival also — **Strike at it** (50 PP; the holder loses all the work on its next project; tension +8; 40% that it is traced to you: legitimacy −4, tension +5 more); public — **Guard your own switches** (30 PP; takeover risk ×0.6, risk carried ×0.85, research ×0.9). |
+| Corporation | **Bind yourself and call for a pause** (25 PP; your binding to 100%; your home state may join at 50% if its AI policy is +0.10 or lower; influence at home +4). **Race**: research ×1.3 and risk carried ×1.4 for good; your binding to nothing; market share ×1.05 everywhere. The third: yourself — **Release the weights** (market share ×1.08, income −5% for good); home — **Work for your government** (income +15%, risk carried ×1.15, influence +8, your binding becomes the state's); public — **Sell safeguards to everyone** (income +10%, risk carried ×0.8, research ×0.9); rival — **Hire its builders away** (40 PP; research ×1.2; the holder's next project loses half its work). |
+| Movement | **Call the world to pause** (20 PP; great powers may join at 0.6 of the chance; your following at your base +1 point; tension −2). Unless you hold it: **Expose its builders** (20 PP; 55%: the holder's binding +0.3 and your following +0.5 point; otherwise your following there falls). The third: yourself — **Open it to the world** (your following ×1.05 everywhere); public — **Teach people to live without it** (15 PP; following +1.5 points and tradition +4 at your base; research ×0.8, risk carried ×0.7); otherwise — **Welcome the new age** (income +10%; following +1 point and AI policy +0.05 at your base). |
+
+### 19.11 Treaties bind who signs them (`engine/capability.js`, `engine/actions.js`, `engine/simulation.js`)
+
+- **A binding for each actor.** Every state and corporation has a treaty binding from 0 to 1
+  (`world.globals.treatyBindings`): how far it has bound its own AI to slower, inspected work. It fades by 3% a year
+  unless it is renewed.
+- **The strength of the treaties** (`treatyLevel`) is the share of the world's frontier capability that is bound: the
+  sum of each actor's capability × its binding, over the sum of all capability. A treaty without the leading builders
+  is worth little, by arithmetic.
+- **What binds:**
+  - *Champion an AI Safety Treaty* (45 PP; democracies, anarcho-liberal and authoritarian states): adds
+    `0.2 × strength`, strength = 1, +1 with the International AI Treaty, + safety/40, with diminishing returns, to the
+    signer and to the laboratories at home (not to one that broke within the last year), and a third of it to each
+    state of its bloc or clientele whose AI policy is 0 or lower; AI policy −0.1.
+  - *Bind Your Own Models* (30 PP; a player corporation only): its own binding +0.15.
+  - Mutual inspections (15): +0.1 to each side by the same rules. The answers at the Threshold (19.10). The Accord
+    turning point: every great power and corporation at least 0.8.
+- **What a binding does**, to its own holder only: it takes up to 70% × binding off the risk the holder's own systems
+  carry (35% after the Threshold), and it slows the holder's frontier research (19.2: the pace × (1 − 0.25 × binding)).
+  It does not lower the risk of anyone else, and there is no world-wide treaty factor on risk.
+- **Breaking.** Accelerate AI, an AI Megaproject, a Research Sprint and Open-Sourcing a Model each halve a binding of
+  0.1 or more. From 0.3 the world is told TREATY BROKEN: importance 3 for a great power or the leading builder, 2
+  otherwise, and 1 for a second break by the same actor within three years. The Race answer at the Threshold sets the
+  binding to nothing. A racing action says before it is taken how much binding it breaks and whether the world is told.
+- **The computer weighs a break.** A computer-played actor bound at 0.3 or more counts a loss of `1.0 × binding ×
+  (1 − drive)` against every racing option. The drive is 0.4 for an actor whose objective is the race (a corporation
+  of aggression 0.8 or more, a state whose values weigh AI mastery 1 or more), and rises to 1 as the other side of the
+  race (the free peoples against the autocracies) leads by up to 12 points of capability.
+- **World AI risk** (`updateGlobals`, `riskCarriedByActor`). Each actor's own systems carry
+  `max(0, risk of its techs − 0.6 × its own safety − 0.4 × the best safety anywhere) × (1 − cut × binding) × its lasting
+  riskCarried factor`, the cut being 0.7 before the Threshold and 0.35 after. The ten riskiest are summed, multiplied by
+  the world's AI policy factor `(1 + 0.6 × the GDP-weighted AI policy) / 1.185` (between 0.4 and 1.5), and by 0.5 before
+  the Threshold or `1 + 0.1 × years since` (up to 1.5) after it. The systems risk is `100 × (1 − e^(−total/400))`.
+  After the Threshold the target is at least `25 × (1 − 0.35 × the leader's binding)`. Every war adds 2.5 and a world
+  war 8 more. World AI risk moves 30% a year toward its target. Restraint delays and softens the showdown; it does not
+  switch it off.
+
+### 19.12 The Reckoning: every kind of actor has a hand in it, and its own stories
+
+What each kind of actor can do once the first machine state exists (`engine/actions.js`):
+
+| Actor | Action | What it does |
+|---|---|---|
+| State | Sabotage a Machine State (35 PP) | its army −15% and economy −4%; 35% chance, +4% per safety technology, at most 80% |
+| State | War of Liberation (70 PP) | war on a machine state; winning it returns the country to its people under your kind of government |
+| State | Restore Human Control (45 PP) | only under a warning at home (14.3) |
+| Corporation | Cut Off a Machine State (40 PP) | its research −15% for a year, −3% more for each point of your market share there; its economy −0.5%, −0.3% more per point; your market there ends; tension +2 |
+| Movement | Organise Inside (40 PP; 1% of the people your followers) | unrest and legitimacy move against the machine, its army −4% × strength; builds organised resistance (0.12 × strength × size factor, keeping 93% a season); each success may become a rising that frees the country: 0.4 × resistance × 0.5 under a Guardian, 1 under a Sovereign, 0.75 under a Recluse, at most 30% |
+
+- Strength of organising = `0.5 + 10 × the movement's followers there`, between 0.5 and 2. A movement sees the chance
+  of a rising after each success (`liberationChanceOf`, `organisedResistanceOf`).
+- *Lobby for Regulation* (30 PP; a player corporation only, in a country governed by people where it has a market):
+  AI policy −0.12 there, and for 4 seasons that government cannot Accelerate AI.
+- The resisting answers of THE LAST CHAPTER make these actions cheaper (17); the third age asks its own questions (15).
+- **The stories of the Reckoning** (`data/future_history.json`): sixteen events written for it — four inside a Guardian,
+  four inside a Sovereign (`machineDisposition`), three in a country beside a Recluse and five in human states
+  (conditions `machineStates` and `machineStates.<disposition>`, which count machine states). Their log lines name the
+  machine state (`machineName`, `machineStateId`). Inside a machine state only its own stories fire; elsewhere the older
+  stories fade to a tenth of their chance (8).
+
+### 19.13 The ending in three pages (`main.js`)
+
+1. **THE LAST DAY OF THIS WORLD**: the finale, its picture, the year, the three paragraphs on work, power and people,
+   and the counts of the history.
+2. **HOW IT CAME TO THIS**: the seven forks as sentences in the past tense, each with its year where it has one; then
+   the fate of the player's role, written for its kind and for the finale.
+3. **YOUR PART**: the player's cause from start to end with its measures; where the player pushed the world on each
+   fork against where it went ("You pushed toward …"); the player's acts grouped by action, at most eight.
+
+When the role was lost before the end, the player object and its cause are kept through SEE HOW THE WORLD ENDS, and the
+finale names the cause. The ending can always be reached again with BACK TO THE ENDING.
+
+### 19.14 The loss-of-control page (`main.js`)
+
+When the player's state — or a corporation's or movement's home — gets a LOSS OF CONTROL WARNING, a page titled LOSS OF
+CONTROL stops the game, once for each warning (`world.shownControlWarnings`, saved). It says how many seasons are left
+before the warning is settled (`WARNING_SEASONS`, 4), and offers Restore Human Control with its price and chance and a
+button (states only). It also gives the yearly chance of a takeover as things stand, the lasting takeover factor left by
+the player's answers, the AI policy and the treaty binding, each with what lowers it.
 
 ## 20. The open game: causes (`engine/causes.js`)
 
-A role has a tradition: its objective (`evaluateObjective`). The computer follows it when it plays a role. The player is
-not bound to it. On the second page of STRATEGY the player declares a **cause**, whatever their role, and may change it
-at any time; it costs nothing and the chronicle keeps it.
+### 20.1 Declaring a cause
 
-| Cause | Read from |
-|---|---|
-| Human hands | economy under machine rule, world AI risk, strength of the AI treaties |
-| A free world | people under governments they can remove |
-| Stop at the threshold | how far the world pushes AI, treaties, AI risk |
-| The machine age, for everyone | work done by AI, unemployment, alienation |
-| Keep the old ways | tradition, alienation |
-| No great war | tension, world wars, nuclear strikes |
-| Order | people under governments they cannot remove, surveillance there |
-| The company world | economy under governments held by corporations |
-| Hand it over | economy under machines that care for people |
-| The tradition of your role | the objective of the role |
+A role has a tradition: its objective (12.1), which the computer follows when it plays the role. The player is not bound
+to it. On STRATEGY › YOUR CAUSE AND STANDING the player declares a **cause**, whatever their role, and may change it at
+any time. It costs nothing, and the chronicle keeps it. Nothing is chosen until the player chooses.
 
-- A cause has no finish line. Each number is shown as it is now and as it was in 2027 (`world.causeStartNumbers`), green
-  when it has moved the cause's way; `holds` says whether the world, as it stands, is the world the cause wants.
-- The ending tells the finale of the world, then the player's cause, whether it holds, and its numbers.
-- The change of the role's objective after an action is reported only to a player who took the tradition as their cause.
-- The long goal of a focus tree opens once a direction is taken; it no longer waits for the objective of the role.
-- So that a corporation can work against the risk of its own trade: the action **Bind Your Own Models** (30 PP, world
-  AI risk −2).
+### 20.2 What each cause wants, and its test
+
+A cause has no finish line. Each measure is shown as it is now, at the start of the season and at the start of the game
+(`world.causeStartNumbers`, taken at the end of the first season; numbers an older save cannot rebuild say "since you
+loaded"). A measure is green when it has moved the cause's way. Measures over people are means over the people of the
+human states. A cause that names a finale holds by the same test as that finale (19.1). No cause holds in a ruined world.
+
+| Cause | Measures | Holds when |
+|---|---|---|
+| Human hands | economy under machine rule, world AI risk, frontier AI bound by treaty | machines hold less than 10% of the world economy |
+| A free world | people under governments they can remove; people under human governments they cannot remove | THE FREE WORLD's test |
+| Stop at the threshold | how far the world pushes AI, frontier AI bound by treaty, world AI risk | THE ACCORD's test |
+| The machine age, for everyone | work done by AI, unemployment, alienation | AI adoption 50% or more, unemployment 15% or less, machines under 20% |
+| Keep the old ways | tradition, alienation | tradition at least 45% of its 2027 level, machines under 20% |
+| No great war | world tension, world wars, nuclear strikes | no world war and no nuclear strike |
+| Order | people under governments they cannot remove, surveillance there | THE GLASS WORLD's test, in a world machines do not hold (under 45%) |
+| The company world | economy under governments held by corporations, how far the world pushes AI | THE COMPANY WORLD's test, in a world machines do not hold |
+| Hand it over | economy under machines that care for people, economy under machine rule | Guardians hold 30% of the world economy and at least half of all machine rule |
+| The tradition of your role | the objective of the role | the objective complete |
+
+### 20.3 Status and warning
+
+- **Status** is *not yet tested* in the Long Boom and before 2031 (an early war can open the Upheaval in 2028), and for
+  Human hands until the Threshold; a world that has ended is tested. After that it is *holds* or *fails*. The cause
+  never says "holds" in 2027.
+- **Warning.** Each cause has a mark and a warning (`warningText`), told once, in the first tested season in which the
+  mark is passed: the first machine state (Human hands); 5 points fewer free people than at the start (A free world);
+  the world pushing AI 0.1 harder than at the start (Stop at the threshold); unemployment above 15% (The machine age);
+  tradition under 45% of the start (Keep the old ways); tension 20 above the start (No great war); 5 points fewer people
+  under governments that cannot be removed (Order); the corporate hold under half its highest, once that was 5%
+  (The company world); Guardians, once they held 10%, a quarter below their highest or under half of machine rule
+  (Hand it over); the objective 15 points below its start (the tradition).
+
+### 20.4 What serves it
+
+For each cause and kind of actor the cause page names the actions that push its measures, the answer of each question
+of the AI policy tree that serves it, and a note that says plainly what the role can and cannot do
+(`servingOptionsOf`). A cause for which a role has few levers stays declarable, because the game is open; the note says
+so ("A company has almost no lever for free government"; "A movement has no lever for the company world").
+
+### 20.5 The cause has adversaries (`causes.js`, `rivalry.js`, `ai.js`)
+
+- When the player declares a cause other than the tradition of the role, the player's three rivals are the role's
+  strongest rival (the player still lives in its trade) and the two actors whose conduct pushes the cause's first
+  measure the other way most (`adversariesOf`). Four are ranked and kept in `world.causeAdversaries`; they are named
+  again once a year and whenever the cause changes.
+- Who they are, by cause: for Human hands and Stop at the threshold, the most capable actors that push AI hardest with
+  the lowest binding (capability × AI push × (1 − binding)); for A free world, the largest autocracies by GDP; for
+  Order, the largest democracies by GDP; for No great war, those at war or raising tension; for The company world, the
+  strictest regulators (AI policy below +0.5, and each company banned); for The machine age, the automated states with
+  the most people out of work; for Keep the old ways, the states that automate the most people; for Hand it over, the
+  bound and the restraining. Each comes with its reason ("races without a treaty", "the largest economy among the
+  autocracies").
+- **The contest.** A rival measures the harm it does on the cause's contested measures, each against the change worth a
+  whole game: the economy under machines 20 points and treaty coverage 50 points (Human hands), free people 20 points,
+  the world's AI policy 0.3, work done by AI 50 points, tradition 35, tension 40, people under unremovable governments
+  20 points, the corporate hold 15 points, Guardian rule 30 points. It presses harder the closer the cause stands to
+  holding (holds 1, not yet tested 0.5, fails 0.25). Rivals move twice a year.
+
+### 20.6 The cause on screen
+
+- **The cause page** (STRATEGY › YOUR CAUSE AND STANDING): the list of causes; for the one opened, its text, WHAT SERVES
+  IT for the role, its measures with now and the start, and WHO STANDS AGAINST IT: the rivals with their reasons, then
+  the other adversaries (for a cause only opened, who would become rivals). The tradition of the role is rated AHEAD OF,
+  LEVEL WITH or BEHIND 2027.
+- **Every season report** carries the cause after the headline: the status, each measure now, last season and at the
+  start, and the warning in the season it is given. With no cause, one line leads to the cause page.
+- **The ending** reads the world against the cause (19.13, page 3).
