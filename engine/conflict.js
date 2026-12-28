@@ -17,20 +17,23 @@ import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
 import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
 
 // The quarrels each state has put off, in the order it would take them up.
+// heat: the chance per year that the quarrel flares into a crisis on its own, from the record up to 2026 (Kashmir: armed
+// crises in 2016, 2019 and 2025; Iran and Israel: direct strikes in 2024 and a war in 2025). It counts from the first
+// year; the rest of the chance (trouble at home, world tension, the chip prize) grows after the quiet years.
 export const FLASHPOINTS = {
-    CHN: [{ targetId: 'TWN', place: 'the Taiwan Strait' }, { targetId: 'PHL', place: 'the South China Sea' }, { targetId: 'IND', place: 'the Himalayan border' }, { targetId: 'VNM', place: 'the Paracel waters' }],
-    RUS: [{ targetId: 'UKR', place: 'the Donbas line' }, { targetId: 'EU', place: 'the Baltic frontier' }],
-    PRK: [{ targetId: 'KOR', place: 'the Demilitarized Zone' }],
-    IRN: [{ targetId: 'ISR', place: 'the skies over the Levant' }, { targetId: 'SAU', place: 'the Gulf' }],
-    PAK: [{ targetId: 'IND', place: 'Kashmir' }],
-    IND: [{ targetId: 'PAK', place: 'Kashmir' }],
-    ISR: [{ targetId: 'IRN', place: 'the enrichment sites' }],
-    SAU: [{ targetId: 'IRN', place: 'the Gulf' }],
-    TUR: [{ targetId: 'ISR', place: 'the eastern Mediterranean' }],
-    ETH: [{ targetId: 'EGY', place: 'the Nile dam' }],
-    EGY: [{ targetId: 'ETH', place: 'the Nile dam' }],
-    COD: [{ targetId: 'ETH', place: 'the Great Lakes' }],
-    VNM: [{ targetId: 'PHL', place: 'the Spratly reefs' }],
+    CHN: [{ targetId: 'TWN', place: 'the Taiwan Strait', heat: 0.06 }, { targetId: 'PHL', place: 'the South China Sea', heat: 0.1 }, { targetId: 'IND', place: 'the Himalayan border', heat: 0.06 }, { targetId: 'VNM', place: 'the Paracel waters', heat: 0.04 }],
+    RUS: [{ targetId: 'UKR', place: 'the Donbas line', heat: 0.1 }, { targetId: 'EU', place: 'the Baltic frontier', heat: 0.03 }],
+    PRK: [{ targetId: 'KOR', place: 'the Demilitarized Zone', heat: 0.06 }],
+    IRN: [{ targetId: 'ISR', place: 'the skies over the Levant', heat: 0.15 }, { targetId: 'SAU', place: 'the Gulf', heat: 0.04 }],
+    PAK: [{ targetId: 'IND', place: 'Kashmir', heat: 0.15 }],
+    IND: [{ targetId: 'PAK', place: 'Kashmir', heat: 0.1 }],
+    ISR: [{ targetId: 'IRN', place: 'the enrichment sites', heat: 0.15 }],
+    SAU: [{ targetId: 'IRN', place: 'the Gulf', heat: 0.03 }],
+    TUR: [{ targetId: 'ISR', place: 'the eastern Mediterranean', heat: 0.02 }],
+    ETH: [{ targetId: 'EGY', place: 'the Nile dam', heat: 0.03 }],
+    EGY: [{ targetId: 'ETH', place: 'the Nile dam', heat: 0.03 }],
+    COD: [{ targetId: 'ETH', place: 'the Great Lakes', heat: 0.01 }],
+    VNM: [{ targetId: 'PHL', place: 'the Spratly reefs', heat: 0.02 }],
 };
 
 // States that hold nuclear weapons when the game begins.
@@ -112,7 +115,19 @@ function chipPrizeChancePerYearOf(world, targetId) {
 // The chance per year that a regime turns a quarrel it has put off into a crisis: trouble at home, world tension, the chip prize.
 function crisisChancePerYearOf(world, aggressor, quarrel) {
     const tensionShare = world.globals.globalTension / 100;
-    return eraFactor(world) * (0.02 + 0.5 * internalCrisisOf(aggressor) + 0.12 * tensionShare + chipPrizeChancePerYearOf(world, quarrel.targetId));
+    return (quarrel.heat || 0) + eraFactor(world) * (0.02 + 0.5 * internalCrisisOf(aggressor) + 0.12 * tensionShare + chipPrizeChancePerYearOf(world, quarrel.targetId));
+}
+
+// When both sides hold the bomb, a crisis turns into war less often: they mass forces, strike once, and pull back.
+const WAR_FACTOR_BETWEEN_NUCLEAR_STATES = 0.4;
+
+// The chance that a crisis ends in war when it comes to the decision, before anything the player does.
+function warChanceAfterCrisisOf(world, aggressor, targetId) {
+    const odds = warOdds(world, aggressor.id, targetId);
+    // Desperation pushes toward war; the certainty of losing, and a calmer world, pull back.
+    const chance = clamp(0.3 + 0.5 * internalCrisisOf(aggressor) + (odds > 1 ? 0.15 : odds < 0.5 ? -0.25 : 0) - (world.globals.globalTension < 30 ? 0.15 : 0), 0.05, 0.95);
+    const bothNuclear = isNuclearState(world, aggressor.id) && isNuclearState(world, targetId);
+    return bothNuclear ? chance * WAR_FACTOR_BETWEEN_NUCLEAR_STATES : chance;
 }
 
 // Who may fight whom, for the player: the crises open now, and the quarrels most likely to become crises this year.
@@ -121,7 +136,8 @@ export function warOutlookOf(world, quarrelCount) {
     if (!world.flashpoints) world.flashpoints = { settled: {}, restUntil: {}, crises: [] };
     const openCrisisList = world.flashpoints.crises.map(function (crisis) {
         return { aggressorId: crisis.aggressorId, targetId: crisis.targetId, place: crisis.place,
-            seasonsToDecision: Math.max(0, CRISIS_SEASONS - (world.turn - crisis.startTurn)) };
+            seasonsToDecision: Math.max(0, CRISIS_SEASONS - (world.turn - crisis.startTurn)),
+            warChanceAtDecision: world.countries[crisis.aggressorId] ? clamp(warChanceAfterCrisisOf(world, world.countries[crisis.aggressorId], crisis.targetId) + (crisis.warChanceShift || 0), 0.03, 0.97) : 0 };
     });
     const likelyQuarrels = [];
     for (const aggressorId of Object.keys(FLASHPOINTS)) {
@@ -131,8 +147,10 @@ export function warOutlookOf(world, quarrelCount) {
         if (world.flashpoints.crises.some(function (crisis) { return crisis.aggressorId === aggressorId; })) continue;
         const quarrel = openFlashpointOf(world, aggressorId);
         if (!quarrel) continue;
+        const crisisChancePerYear = Math.min(1, crisisChancePerYearOf(world, aggressor, quarrel));
         likelyQuarrels.push({ aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place,
-            crisisChancePerYear: crisisChancePerYearOf(world, aggressor, quarrel) });
+            crisisChancePerYear: crisisChancePerYear,
+            warChancePerYear: crisisChancePerYear * warChanceAfterCrisisOf(world, aggressor, quarrel.targetId) });
     }
     likelyQuarrels.sort(function (first, second) { return second.crisisChancePerYear - first.crisisChancePerYear; });
     return { openCrises: openCrisisList, likelyQuarrels: likelyQuarrels.slice(0, quarrelCount || 3) };
@@ -185,9 +203,7 @@ function resolveCrises(world) {
         const key = flashpointKey(crisis.aggressorId, crisis.targetId);
         const canFight = aggressor && !isMachineRuled(aggressor) && !isAtWar(world, crisis.aggressorId) && world.countries[crisis.targetId];
         if (!canFight) continue;
-        const odds = warOdds(world, crisis.aggressorId, crisis.targetId);
-        // Desperation pushes toward war; the certainty of losing, and a calmer world, pull back.
-        const warChanceWithoutPlayer = clamp(0.3 + 0.5 * internalCrisisOf(aggressor) + (odds > 1 ? 0.15 : odds < 0.5 ? -0.25 : 0) - (world.globals.globalTension < 30 ? 0.15 : 0), 0.05, 0.95);
+        const warChanceWithoutPlayer = warChanceAfterCrisisOf(world, aggressor, crisis.targetId);
         // What the player did during the crisis moves the odds.
         const warChance = clamp(warChanceWithoutPlayer + (crisis.warChanceShift || 0), 0.03, 0.97);
         if (nextRandom(world) < warChance) {
