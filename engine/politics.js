@@ -359,17 +359,40 @@ export function startWar(world, attackerId, defenderId, reasonText) {
 export function joinWar(world, war, countryId, side, isFullEntry) {
     if (side === 'attacker') war.attackerSupporters.push(countryId);
     else war.defenderSupporters.push(countryId);
-    if (isFullEntry) { war.committed = war.committed || []; war.committed.push(countryId); }
-    addLogEntry(world, { kind: 'war', actorId: countryId, importance: 2, text: displayName(world, countryId) + ' joins the war on the ' + side + '\'s side (' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + ')' });
+    if (isFullEntry) { commitToWar(world, war, countryId, side); return; }
+    const helpedId = side === 'attacker' ? war.attacker : war.defender;
+    addLogEntry(world, { kind: 'war', actorId: countryId, importance: 2, text: displayName(world, countryId) + ' sends arms and money to ' + displayName(world, helpedId) + ' (' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + ')' });
 }
 
+// A state that sends its own armies into a war changes it at once: the side it joins takes heart and the other side
+// loses it, by as much as the newcomer's army weighs against the army it now faces. From then on it fights and bleeds.
+const ENTRY_MORALE_SHOCK = 20;              // morale points, for a newcomer as strong as the main enemy it faces
+export function commitToWar(world, war, countryId, side) {
+    war.committed = war.committed || [];
+    if (war.committed.includes(countryId)) return;
+    war.committed.push(countryId);
+    const newcomer = world.countries[countryId];
+    const enemyMain = world.countries[side === 'attacker' ? war.defender : war.attacker];
+    const weightAgainstEnemy = enemyMain ? newcomer.military * COMMITTED_SHARE_OF_ARMY / Math.max(1, enemyMain.military) : 1;
+    const enemyMoraleLoss = Math.round(clamp(ENTRY_MORALE_SHOCK * weightAgainstEnemy, 5, 35));
+    const ownMoraleGain = Math.round(enemyMoraleLoss / 2);
+    const ownMoraleKey = side + 'Morale', enemyMoraleKey = otherSide(side) + 'Morale';
+    war[ownMoraleKey] = clamp(war[ownMoraleKey] + ownMoraleGain, 0, 100);
+    war[enemyMoraleKey] = clamp(war[enemyMoraleKey] - enemyMoraleLoss, 0, 100);
+    const helpedId = side === 'attacker' ? war.attacker : war.defender;
+    addLogEntry(world, { kind: 'war', actorId: countryId, importance: 3, text: 'ESCALATION: ' + displayName(world, countryId) + ' sends its own armies to fight beside ' + displayName(world, helpedId)
+        + ' (' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + '). ' + displayName(world, enemyMain.id) + '\'s morale falls by ' + enemyMoraleLoss + ', ' + displayName(world, helpedId) + '\'s rises by ' + ownMoraleGain });
+}
+
+export const COMMITTED_SHARE_OF_ARMY = 0.5;   // a state that has entered a war fights it with half its army
+const BACKER_SHARE_OF_ARMY = 0.06;            // one that only sends arms and money adds this much
 export function sideStrength(world, mainId, supporterIds, morale, committedIds) {
     const main = world.countries[mainId];
     let strength = main.military * (1 + sumMechanic(main.techs, 'militaryPower') / 30) * (0.4 + 0.6 * morale / 100);
     for (const supporterId of supporterIds) {
         const supporter = world.countries[supporterId];
         // A state that has entered the war fights it; a backer sends arms and money.
-        const committedShare = committedIds && committedIds.includes(supporterId) ? 0.3 : 0.06;
+        const committedShare = committedIds && committedIds.includes(supporterId) ? COMMITTED_SHARE_OF_ARMY : BACKER_SHARE_OF_ARMY;
         if (supporter) strength += committedShare * supporter.military * (1 + sumMechanic(supporter.techs, 'militaryPower') / 30);
     }
     return strength;
@@ -662,6 +685,14 @@ export function updateWars(world) {
         changeCountryParameter(world, war.defender, 'legitimacy', { add: seasonalAmount(world.turn - war.startTurn < turnsInYears(2) ? 2 : -0.5) });
         changeCountryParameter(world, war.attacker, 'unrest', { add: seasonalAmount(2) });
         changeCountryParameter(world, war.defender, 'unrest', { add: seasonalAmount(2) });
+        for (const committedId of war.committed || []) {
+            const committedCountry = world.countries[committedId];
+            if (!committedCountry) continue;
+            const enemyShare = war.attackerSupporters.includes(committedId) ? 1 - attackerShare : attackerShare;
+            changeCountryParameter(world, committedId, 'military', { multiply: seasonalFactor(1 - 0.05 * enemyShare) });
+            changeCountryParameter(world, committedId, 'unrest', { add: seasonalAmount(1) });
+            committedCountry.warExhaustion = clamp(committedCountry.warExhaustion + seasonalAmount(0.06), 0, 1);
+        }
         attacker.warExhaustion = clamp(attacker.warExhaustion + seasonalAmount(0.12), 0, 1);
         defender.warExhaustion = clamp(defender.warExhaustion + seasonalAmount(0.12), 0, 1);
         changeWorldParameter(world, 'globalTension', { add: seasonalAmount(1.5) });

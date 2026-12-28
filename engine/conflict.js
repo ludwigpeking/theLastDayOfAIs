@@ -13,7 +13,7 @@ import { capabilityPresentIn, raceIntensityOf } from './capability.js';
 import { CHIP_MAKERS } from './economy.js';
 import { ageOf, UPHEAVAL_EVENTS } from './history.js';
 import { nextRandom } from './random.js';
-import { startWar, joinWar, warOdds, sideStrength } from './politics.js';
+import { startWar, joinWar, commitToWar, warOdds, sideStrength } from './politics.js';
 import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
 
 // The quarrels each state has put off, in the order it would take them up.
@@ -42,11 +42,10 @@ export const NUCLEAR_STATES = ['USA', 'RUS', 'CHN', 'IND', 'PAK', 'PRK', 'ISR', 
 const QUIET_YEARS = 3;                     // the long boom: almost no new quarrel is opened before START_YEAR + QUIET_YEARS
 const CRISIS_SEASONS = 2;                  // seasons between a crisis and the decision for war or stand-down
 const FLASHPOINT_REST_YEARS = 4;           // a quarrel that was stood down is not reopened before this
-const MAJOR_SUPPORTER_WEIGHT = 0.3;        // share of a great power's army that fights for an ally (see politics.sideStrength)
 const CHIP_PRIZE_CHANCE_PER_YEAR = 0.09;     // chance per year that a state opens its quarrel with a great chip maker for the chips alone
 const MAXIMUM_WORLD_WARS = 2;                // great powers do not fight each other a third time
 const WORLD_WAR_REST_YEARS = 12;           // nor again within this many years of the last time
-const WORLD_WAR_RELUCTANCE = 0.35;         // how much less readily a great power enters a war against another great power
+const WORLD_WAR_RELUCTANCE = 0.2;          // how much less readily a great power enters a war against another great power
 const NUCLEAR_DESPERATION_MORALE = 25;     // a nuclear belligerent below this morale may strike
 const NUCLEAR_WINTER_STRIKES = 8;
 const DRONE_TECHS = ['drone_swarms', 'open_src_weapons', 'autonomous_drone', 'asym_warfare', 'garage_arsenal'];
@@ -275,9 +274,7 @@ function escalateWars(world) {
             // A backer that was sending arms now sends armies.
             if (isInvolved(war, major.id)) {
                 if (!sideMembers(war, side).includes(major.id)) continue;
-                war.committed = war.committed || [];
-                war.committed.push(major.id);
-                addLogEntry(world, { kind: 'war', actorId: major.id, importance: 3, text: 'ESCALATION: ' + displayName(world, major.id) + ' enters the war with its own forces (' + displayName(world, war.attacker) + ' vs ' + displayName(world, war.defender) + ')' });
+                commitToWar(world, war, major.id, side);
             } else {
                 joinWar(world, war, major.id, side, true);
             }
@@ -390,6 +387,68 @@ export function nuclearStrike(world, strikerId, victimId) {
     }
 }
 
+// Who answers a nuclear strike, and how surely. The struck state answers for itself if it can; otherwise the strongest
+// nuclear power on its side: one that fights beside it answers more surely than one that only sends arms.
+const ANSWER_CHANCE_BY_SELF = 0.85;
+const ANSWER_CHANCE_BY_FIGHTING_ALLY = 0.65;
+const ANSWER_CHANCE_BY_BACKER = 0.35;
+const COUNTER_ANSWER_CHANCE = 0.7;          // a striker answered by a third power answers that power in turn
+const MORALE_LOSS_FROM_STRIKE = 25;
+
+function isPlayer(world, countryId) { return Boolean(world.player) && world.player.id === countryId; }
+function moraleKeyOfSideWith(war, countryId) { return sideMembers(war, 'attacker').includes(countryId) ? 'attackerMorale' : 'defenderMorale'; }
+
+function nuclearAnswererFor(world, war, victimId) {
+    if (isNuclearState(world, victimId)) return { countryId: victimId, chance: ANSWER_CHANCE_BY_SELF };
+    const victimSide = sideMembers(war, 'attacker').includes(victimId) ? 'attacker' : 'defender';
+    const committed = war.committed || [];
+    const nuclearAllies = sideMembers(war, victimSide).filter(function (countryId) { return countryId !== victimId && isNuclearState(world, countryId); })
+        .sort(function (first, second) { return world.countries[second].military - world.countries[first].military; });
+    if (!nuclearAllies.length) return null;
+    const allyId = nuclearAllies[0];
+    return { countryId: allyId, chance: committed.includes(allyId) ? ANSWER_CHANCE_BY_FIGHTING_ALLY : ANSWER_CHANCE_BY_BACKER };
+}
+
+// A strike has landed: the struck side may answer, and a striker answered by a third power answers that power.
+// The player is never made to fire: when the answer would be the player's, it is left to the player.
+// Returns sentences describing what followed, for the action's result line.
+export function answerNuclearStrike(world, war, strikerId, victimId) {
+    const sentences = [];
+    war[moraleKeyOfSideWith(war, victimId)] = clamp(war[moraleKeyOfSideWith(war, victimId)] - MORALE_LOSS_FROM_STRIKE, 0, 100);
+    const answerer = nuclearAnswererFor(world, war, victimId);
+    if (!answerer) { sentences.push('nobody on their side can answer in kind'); return sentences; }
+    if (isPlayer(world, answerer.countryId)) {
+        war.nuclearTargetOf = war.nuclearTargetOf || {};
+        war.nuclearTargetOf[answerer.countryId] = strikerId;
+        addLogEntry(world, { kind: 'war', actorId: strikerId, targetId: answerer.countryId, importance: 3, text: 'Whether to answer ' + displayName(world, strikerId) + '\'s strike in kind is your decision' });
+        return sentences;
+    }
+    if (nextRandom(world) >= answerer.chance) {
+        addLogEntry(world, { kind: 'war', actorId: answerer.countryId, targetId: strikerId, importance: 3, text: displayName(world, answerer.countryId) + ' holds its fire: no answer in kind, this time' });
+        sentences.push(displayName(world, answerer.countryId) + ' holds its fire');
+        return sentences;
+    }
+    nuclearStrike(world, answerer.countryId, strikerId);
+    war[moraleKeyOfSideWith(war, strikerId)] = clamp(war[moraleKeyOfSideWith(war, strikerId)] - MORALE_LOSS_FROM_STRIKE, 0, 100);
+    addLogEntry(world, { kind: 'war', actorId: answerer.countryId, targetId: strikerId, importance: 3, text: 'NUCLEAR EXCHANGE: ' + displayName(world, answerer.countryId) + ' answers ' + displayName(world, strikerId) + ' in kind' });
+    sentences.push(displayName(world, answerer.countryId) + ' answers in kind');
+    // A third power has struck the striker: the striker answers it.
+    if (answerer.countryId === victimId || !isNuclearState(world, strikerId)) return sentences;
+    if (isPlayer(world, strikerId)) {
+        war.nuclearTargetOf = war.nuclearTargetOf || {};
+        war.nuclearTargetOf[strikerId] = answerer.countryId;
+        addLogEntry(world, { kind: 'war', actorId: answerer.countryId, targetId: strikerId, importance: 3, text: 'Whether to answer ' + displayName(world, answerer.countryId) + ' in kind is your decision' });
+        return sentences;
+    }
+    if (nextRandom(world) < COUNTER_ANSWER_CHANCE) {
+        nuclearStrike(world, strikerId, answerer.countryId);
+        war[moraleKeyOfSideWith(war, answerer.countryId)] = clamp(war[moraleKeyOfSideWith(war, answerer.countryId)] - MORALE_LOSS_FROM_STRIKE, 0, 100);
+        addLogEntry(world, { kind: 'war', actorId: strikerId, targetId: answerer.countryId, importance: 3, text: 'NUCLEAR EXCHANGE: ' + displayName(world, strikerId) + ' answers ' + displayName(world, answerer.countryId) + ' in turn' });
+        sentences.push('and ' + displayName(world, strikerId) + ' answers ' + displayName(world, answerer.countryId) + ' in turn');
+    }
+    return sentences;
+}
+
 function updateNuclearUse(world) {
     for (const war of world.wars.slice()) {
         const sides = [
@@ -398,6 +457,7 @@ function updateNuclearUse(world) {
         ];
         for (const side of sides) {
             if (!isNuclearState(world, side.mainId) || side.morale >= NUCLEAR_DESPERATION_MORALE) continue;
+            if (isPlayer(world, side.mainId)) continue;   // the player's weapons are fired only by the player
             const striker = world.countries[side.mainId];
             const enemy = world.countries[side.enemyId];
             // Oceans that hide nothing make a first strike tempting; inspection regimes make it rarer.
@@ -405,13 +465,7 @@ function updateNuclearUse(world) {
                 * (holdsTech(striker, 'launch_on_inference') ? 1.5 : 1);
             if (nextRandom(world) >= seasonalChance(0.12 * instability)) continue;
             nuclearStrike(world, side.mainId, side.enemyId);
-            war[side.moraleKey] = clamp(war[side.moraleKey] - 25, 0, 100);
-            // The struck side answers if it, or a great power fighting beside it, can.
-            const avengerId = sideMembers(war, side.enemySide).find(function (countryId) { return isNuclearState(world, countryId); });
-            if (avengerId && nextRandom(world) < 0.6) {
-                nuclearStrike(world, avengerId, side.mainId);
-                addLogEntry(world, { kind: 'war', actorId: avengerId, targetId: side.mainId, importance: 3, text: 'NUCLEAR EXCHANGE: ' + displayName(world, avengerId) + ' answers in kind' });
-            }
+            answerNuclearStrike(world, war, side.mainId, side.enemyId);
         }
     }
 }
@@ -484,7 +538,6 @@ function markBreach(world, warCountBefore) {
 
 // ── Season update ───────────────────────────────────────────────────────────
 
-export const GREAT_POWER_SUPPORT_WEIGHT = MAJOR_SUPPORTER_WEIGHT;
 
 // Called once a season, after the wars of the season were fought.
 export function updateConflict(world) {

@@ -20,7 +20,7 @@ import { relationBetweenStates } from './values.js';
 import { releaseWeights, capabilityPresentIn, addTreatyBinding, treatyBindingOf, mostCapableActorIdsOf } from './capability.js';
 import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
 import {
-    startWar, joinWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
+    startWar, joinWar, commitToWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
     warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE, isYoungWorldWar,
 } from './politics.js';
 import {
@@ -29,7 +29,7 @@ import {
 } from './doctrines.js';
 import { isAutocracy, checkVictory, evaluateObjective, CLIENT_DEPENDENCE, CAPTURE_INFLUENCE, MARS_PROGRAM_STAGES, followerShareOfWorld } from './victory.js';
 import { captureState, diffStates } from './feedback.js';
-import { isNuclearState, nuclearStrike, FLASHPOINTS, quarrelBetween } from './conflict.js';
+import { isNuclearState, nuclearStrike, answerNuclearStrike, FLASHPOINTS, quarrelBetween } from './conflict.js';
 import { isMachineRuled, liberate } from './machines.js';
 import {
     factionEffectFactor, feedFaction, purgeStrongestFaction, shareSpoils, factionsOf, crisisWindowFactor, CONTRIBUTION_POINTS, addContribution,
@@ -51,7 +51,9 @@ function influence(countryId, corporationId, delta) { return { kind: 'influence'
 
 // Large economies are harder to buy: influence gained per action shrinks with the size of the country.
 // The enemy a belligerent would strike in a war: the main state of the other side. Null if the actor is not in the war.
+// Whom a nuclear strike from this actor falls on: the one that last struck it with nuclear weapons, else the main enemy.
 function nuclearEnemyOf(war, actorId) {
+    if (war.nuclearTargetOf && war.nuclearTargetOf[actorId]) return war.nuclearTargetOf[actorId];
     if (war.attacker === actorId || war.attackerSupporters.includes(actorId)) return war.defender;
     if (war.defender === actorId || war.defenderSupporters.includes(actorId)) return war.attacker;
     return null;
@@ -652,13 +654,14 @@ const STATE_ACTIONS = [
     {
         id: 'nuclear_strike', label: 'Nuclear Strike', category: 'military', targets: 'war',
         description: 'Use nuclear weapons on the enemy in a war you are fighting. It breaks their will — and they, or a great power beside them, will probably answer in kind.',
-        requirementText: function () { return 'You must hold nuclear weapons and be one of the two sides of the war, its attacker or its defender.'; },
+        requirementText: function () { return 'You must hold nuclear weapons and fight the war: as its attacker or defender, or with your own armies beside one of them.'; },
         cost: function () { return 60; },
-        // Only a main belligerent may strike: a supporter of either side cannot (the same rule for every actor).
+        // Those who fight the war may strike: its two sides, and states that sent their own armies. A backer that only
+        // sends arms cannot (the same rule for every actor).
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
-            const isMainBelligerent = Boolean(war) && (war.attacker === actor.id || war.defender === actor.id);
-            return isMainBelligerent && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id));
+            const fightsTheWar = Boolean(war) && (war.attacker === actor.id || war.defender === actor.id || (war.committed || []).includes(actor.id));
+            return fightsTheWar && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id));
         },
         changes: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
@@ -670,16 +673,10 @@ const STATE_ACTIONS = [
         onSuccess: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
             const enemyId = nuclearEnemyOf(war, actor.id);
-            const actorIsAttacker = war.attacker === actor.id || war.attackerSupporters.includes(actor.id);
+            if (war.nuclearTargetOf) delete war.nuclearTargetOf[actor.id];
             nuclearStrike(world, actor.id, enemyId);
-            if (actorIsAttacker) war.defenderMorale = clamp(war.defenderMorale - 25, 0, 100); else war.attackerMorale = clamp(war.attackerMorale - 25, 0, 100);
-            const enemySide = actorIsAttacker ? [war.defender].concat(war.defenderSupporters) : [war.attacker].concat(war.attackerSupporters);
-            const avengerId = enemySide.find(function (countryId) { return isNuclearState(world, countryId); });
-            if (avengerId && nextRandom(world) < 0.7) {
-                nuclearStrike(world, avengerId, actor.id);
-                return displayName(world, avengerId) + ' answers in kind';
-            }
-            return 'no answer comes';
+            const consequences = answerNuclearStrike(world, war, actor.id, enemyId);
+            return consequences.length ? consequences.join(', ') : 'no answer comes';
         },
     },
     {
@@ -1765,9 +1762,7 @@ const WAR_INTERVENTION_ACTIONS = [
             changeWorldParameter(world, 'globalTension', { add: 5 });
             if (actorTypeOf(world, actor.id) === 'state') {
                 if (supportersOfBelligerent(war, countryId).includes(actor.id)) {
-                    war.committed = war.committed || [];
-                    war.committed.push(actor.id);
-                    addLogEntry(world, { kind: 'war', actorId: actor.id, targetId: enemyId, importance: 3, text: 'ESCALATION: ' + displayName(world, actor.id) + ' enters the war with its own forces beside ' + displayName(world, countryId) });
+                    commitToWar(world, war, actor.id, side);
                 } else {
                     joinWar(world, war, actor.id, side, true);
                 }
