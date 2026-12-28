@@ -13,7 +13,7 @@ import {
     crisisWindowFactor, creedStatesOf, DOCTRINE_BY_ID, rivalsOf, alliesInCauseOf, epochOf, isNuclearState, MACHINE_DISPOSITIONS, isMachineRuled,
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
     treatyLevelOf, ageOf, eventsOf, forksOf, finaleIdOf, FINALES, FINALE_BARS, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, causeReportOf, servingOptionsOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
-    collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf,
+    collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf, warOutlookOf,
     WARNING_SEASONS, treatyBindingOf, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
 import { RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING, organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
@@ -758,42 +758,89 @@ function warsNowText(level) {
     const crisisText = crisisCount ? ', ' + countWordOf(crisisCount).toLowerCase() + (crisisCount === 1 ? ' crisis' : ' crises') + ' open' : '';
     return warText + crisisText + '. ' + level.line;
 }
-// One gauge: a word, the value, a bar, and one line of what it means now. The numbers stand in the hover text.
-function gaugeHtml(elementId, word, valueText, valueClass, fillPercent, fillClass, noteText, hoverText) {
-    return '<div class="gauge" id="' + elementId + '" title="' + escapeHtml(hoverText) + '">'
-        + '<span class="gauge-word">' + escapeHtml(word) + '</span><span class="gauge-value' + (valueClass ? ' ' + valueClass : '') + '">' + escapeHtml(valueText) + '</span>'
-        + '<span class="gauge-bar"><span class="gauge-fill' + (fillClass ? ' ' + fillClass : '') + '" style="width:' + Math.round(Math.max(0, Math.min(100, fillPercent))) + '%"></span></span>'
+// One gauge of the console: a line icon, a word, the value; a bar of twenty segments; what it means now. The numbers
+// stand in the hover text. The tone (machine, accent, good, bad, or none) colours the icon, the lit segments and the value.
+const GAUGE_SEGMENT_COUNT = 20;
+const GAUGE_ICON_PATHS = {
+    threshold: '<path d="M12 3 L21 20 H3 Z"/><path d="M12 9 V14"/><path d="M12 17 V17.2"/>',
+    machine: '<rect x="5" y="7" width="14" height="11"/><path d="M9 7 V4 M15 7 V4 M9 12 h1 M14 12 h1 M9 15 h6"/>',
+    war: '<path d="M4 20 L20 4 M14 4 H20 V10 M4 4 L10 10 M14 14 L20 20"/>',
+};
+function gaugeIconSvg(iconName) {
+    return '<svg class="gauge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' + GAUGE_ICON_PATHS[iconName] + '</svg>';
+}
+function gaugeSegmentsHtml(fillPercent) {
+    const litSegmentCount = Math.round(GAUGE_SEGMENT_COUNT * Math.max(0, Math.min(100, fillPercent)) / 100);
+    let segmentsHtml = '';
+    for (let segmentIndex = 0; segmentIndex < GAUGE_SEGMENT_COUNT; segmentIndex++) segmentsHtml += segmentIndex < litSegmentCount ? '<i class="lit"></i>' : '<i></i>';
+    return '<span class="gauge-segments">' + segmentsHtml + '</span>';
+}
+function gaugeHtml(elementId, iconName, word, valueText, valueClass, fillPercent, toneClass, noteText, hoverText, detailHtml) {
+    return '<div class="gauge' + (toneClass ? ' gauge-' + toneClass : '') + '" id="' + elementId + '" title="' + escapeHtml(hoverText) + '">'
+        + gaugeIconSvg(iconName) + '<span class="gauge-word">' + escapeHtml(word) + '</span><span class="gauge-value' + (valueClass ? ' ' + valueClass : '') + '">' + escapeHtml(valueText) + '</span>'
+        + gaugeSegmentsHtml(fillPercent) + (detailHtml || '')
         + '<span class="gauge-note">' + escapeHtml(noteText) + '</span></div>';
 }
 function thresholdGaugeHtml() {
     const leadingProgressPercent = world.globals.agiProgress;
     const hoverText = 'The capability of the most capable AI in the world: ' + Math.round(leadingProgressPercent) + '%. At 100% somebody has built a system that improves itself: the Threshold.';
     if (!world.thresholdTurn) {
-        return gaugeHtml('gauge-threshold', 'Road to the Threshold', Math.min(99, Math.floor(leadingProgressPercent)) + '%', '', leadingProgressPercent, 'machine',
+        return gaugeHtml('gauge-threshold', 'threshold', 'Road to the Threshold', Math.min(99, Math.floor(leadingProgressPercent)) + '%', '', leadingProgressPercent, 'machine',
             'When one system improves itself, machines can begin to take states.', hoverText);
     }
     const holder = world.history && world.history.thresholdHolder ? world.history.thresholdHolder.name : '';
-    return gaugeHtml('gauge-threshold', 'Road to the Threshold', 'crossed', 'machine', 100, 'machine',
+    return gaugeHtml('gauge-threshold', 'threshold', 'Road to the Threshold', 'crossed', '', 100, 'machine',
         'Crossed in ' + yearOfTurnNumber(world.thresholdTurn) + (holder ? ' by ' + holder : '') + '.', hoverText);
 }
 function machineDangerGaugeHtml() {
     const aiRisk = world.globals.aiRisk;
     const hoverText = 'World AI risk ' + Math.round(aiRisk) + ' of 100 (' + AI_RISK_OF_ORDINARY_DANGER + ' is ordinary). ' + termHoverText('aiRisk') + ' NOW: ' + worldCausesText('aiRisk');
     if (!world.thresholdTurn) {
-        return gaugeHtml('gauge-machine-danger', 'Machine danger', 'not yet', 'secondary', aiRisk, '',
+        return gaugeHtml('gauge-machine-danger', 'machine', 'Machine danger', 'not yet', 'secondary', aiRisk, '',
             'How carelessly AI is built. After the Threshold it sets how fast states fall.', hoverText);
     }
     const dangerFactor = machineDangerFactorOf(aiRisk);
     const factorText = '×' + dangerFactor.toFixed(1);
     const dangerWord = machineDangerWordOf(dangerFactor);
-    return gaugeHtml('gauge-machine-danger', 'Machine danger', dangerWord + ' ' + factorText, dangerWord === 'high' || dangerWord === 'severe' ? 'bad' : '',
+    return gaugeHtml('gauge-machine-danger', 'machine', 'Machine danger', dangerWord + ' ' + factorText, dangerWord === 'high' || dangerWord === 'severe' ? 'bad' : '',
         100 * dangerFactor / MACHINE_DANGER_FACTOR_HIGHEST, 'machine', 'Each state\'s chance of losing control is ' + factorText + ' the ordinary.', hoverText);
+}
+// ── War: who may fight whom. The crises open now (they decide within a few seasons), then the quarrels most likely to
+//    become crises, with their chance a year. A line that concerns the player is in the colour of acting. The wars under
+//    way are in the war strip at the top, and are not repeated here. ──
+const WAR_QUARRELS_IN_STATUS = 3;
+const WAR_QUARRELS_IN_LEDGER = 50;
+const WAR_GAUGE_NOTE = 'World tension raises every quarrel\'s chance; crises turn into wars.';
+// The flags stand beside the names where there is room for them (the ledger), not in the narrow status block.
+function quarrelPairHtml(aggressorId, targetId, showsFlags) {
+    const aggressor = world.countries[aggressorId];
+    const target = world.countries[targetId];
+    return '<span class="quarrel-pair">' + (showsFlags && aggressor ? flagBadgeHtml(aggressor.flag) + ' ' : '') + escapeHtml(plainTextOf(displayName(world, aggressorId)))
+        + ' <span class="quarrel-dash">–</span> ' + escapeHtml(plainTextOf(displayName(world, targetId))) + (showsFlags && target ? ' ' + flagBadgeHtml(target.flag) : '') + '</span>';
+}
+function warOutlookLinesHtml(quarrelCount, showsFlags) {
+    const outlook = warOutlookOf(world, quarrelCount);
+    const playerId = world.player.id;
+    function concernsPlayer(entry) { return entry.aggressorId === playerId || entry.targetId === playerId; }
+    const crisisLinesHtml = outlook.openCrises.map(function (crisis) {
+        return '<span class="quarrel-line crisis' + (concernsPlayer(crisis) ? ' yours' : '') + '"><span class="quarrel-kind">Crisis</span>' + quarrelPairHtml(crisis.aggressorId, crisis.targetId, showsFlags)
+            + '<span class="quarrel-chance">' + (crisis.seasonsToDecision > 0 ? 'decides in ' + seasonsText(crisis.seasonsToDecision) : 'decides now') + '</span>'
+            + '<span class="quarrel-place">' + escapeHtml(crisis.place) + '</span></span>';
+    }).join('');
+    const visibleQuarrels = outlook.likelyQuarrels.filter(function (quarrel) { return Math.round(100 * quarrel.crisisChancePerYear) > 0; });
+    const quarrelLinesHtml = visibleQuarrels.map(function (quarrel) {
+        return '<span class="quarrel-line' + (concernsPlayer(quarrel) ? ' yours' : '') + '">' + quarrelPairHtml(quarrel.aggressorId, quarrel.targetId, showsFlags)
+            + '<span class="quarrel-chance">' + percent(quarrel.crisisChancePerYear) + ' a year</span>'
+            + '<span class="quarrel-place">' + escapeHtml(quarrel.place) + '</span></span>';
+    }).join('');
+    const emptyHtml = !crisisLinesHtml && !quarrelLinesHtml ? '<span class="quarrel-none">No quarrel close to a crisis.</span>' : '';
+    return '<span class="quarrel-list">' + crisisLinesHtml + quarrelLinesHtml + emptyHtml + '</span>';
 }
 function warDangerGaugeHtml() {
     const tension = world.globals.globalTension;
     const level = warDangerLevelOf(tension);
-    const hoverText = 'World tension ' + Math.round(tension) + ' of 100. ' + termHoverText('globalTension') + ' NOW: ' + worldCausesText('globalTension');
-    return gaugeHtml('gauge-war', 'Danger of war', level.word, level.valueClass, tension, level.fillClass, warsNowText(level), hoverText);
+    const hoverText = 'World tension ' + Math.round(tension) + ' of 100. ' + warsNowText(level) + ' ' + termHoverText('globalTension') + ' NOW: ' + worldCausesText('globalTension');
+    return gaugeHtml('gauge-war', 'war', 'War', level.word, level.valueClass, tension, level.fillClass, WAR_GAUGE_NOTE, hoverText, warOutlookLinesHtml(WAR_QUARRELS_IN_STATUS, false));
 }
 
 // The research under way, in one line of the status block (it opens TECHNOLOGY).
@@ -818,19 +865,19 @@ function waitingItemsNow() {
     const items = [];
     const home = controlWarningHomeOf();
     if (home && home.machineWarning) {
-        items.push({ name: 'Loss of control in ' + home.name, line: seasonsText(warningSeasonsLeftOf(home)) + ' left to restore human control.', goText: 'Open →', pressScript: 'openControlWarning()' });
+        items.push({ kind: 'Loss of control', name: 'Loss of control in ' + home.name, line: seasonsText(warningSeasonsLeftOf(home)) + ' left to restore human control.', goText: 'Open →', pressScript: 'openControlWarning()' });
     }
     for (const decision of pendingDecisions()) {
-        items.push({ name: plainTextOf(decision.title), line: 'A decision. Unanswered, one answer is taken for you when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
+        items.push({ kind: 'Decision', name: plainTextOf(decision.title), line: 'Unanswered, one answer is taken for you when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
     }
     if (playerHasFocusTree() && !guideHides('focus')) {
-        for (const trackId of idleFocusTrackIds()) items.push({ name: FOCUS_TRACK_SHORT_NAMES[trackId] || FOCUS_TRACK_NAMES[trackId], line: 'No focus under way.', goText: 'Choose →', pressScript: 'showTab(\'focus\')' });
+        for (const trackId of idleFocusTrackIds()) items.push({ kind: 'Focus', name: FOCUS_TRACK_SHORT_NAMES[trackId] || FOCUS_TRACK_NAMES[trackId], line: 'No focus under way.', goText: 'Choose →', pressScript: 'showTab(\'focus\')' });
     }
     if (!guideHides('tech') && !(player().research && player().research.techId) && !world.player.autoResearch) {
-        items.push({ name: 'Research', line: 'Nothing in research.', goText: 'Choose →', pressScript: 'showTab(\'tech\')' });
+        items.push({ kind: 'Research', name: 'Research', line: 'Nothing in research.', goText: 'Choose →', pressScript: 'showTab(\'tech\')' });
     }
     if (!guideHides('cause') && ageOf(world).id !== 'boom' && !causeOfPlayer(world)) {
-        items.push({ name: 'Your cause', line: 'None declared. The game is open: declare one, or leave it.', goText: 'Choose →', pressScript: 'openCause()' });
+        items.push({ kind: 'Cause', name: 'Your cause', line: 'None declared. The game is open: declare one, or leave it.', goText: 'Choose →', pressScript: 'openCause()' });
     }
     return items;
 }
@@ -846,7 +893,7 @@ function renderWaiting() {
     element.innerHTML = '<div class="label">Waiting for you' + (items.length ? ' · ' + items.length : '') + '</div>'
         + (items.length ? items.map(function (item, itemIndex) {
             return '<button class="waiting-item' + (itemIndex === 0 ? ' waiting-item-first' : '') + '" onclick="' + item.pressScript + '">'
-                + '<span class="waiting-name">' + escapeHtml(item.name) + '</span><span class="waiting-go">' + item.goText + '</span>'
+                + '<span class="waiting-kind">' + escapeHtml(item.kind) + '</span><span class="waiting-name">' + escapeHtml(item.name) + '</span><span class="waiting-go">' + item.goText + '</span>'
                 + '<span class="waiting-line">' + escapeHtml(item.line) + '</span></button>';
         }).join('') : '<div class="waiting-none">Nothing waits for you.</div>');
     // END SEASON is lit only when it is the thing to do.
@@ -874,8 +921,7 @@ function updateHUD() {
     animateNumber(document.getElementById('pp-val'), Math.floor(actor.powerPoints));
     const netIncome = Math.round(incomeOf(world, world.player.id).net);
     const incomeElement = document.getElementById('pp-income');
-    incomeElement.textContent = signed(netIncome, 0) + ' a season';
-    incomeElement.className = netIncome >= 0 ? 'good' : 'bad';
+    incomeElement.innerHTML = '<span class="big-number-word">Power</span> <span class="' + (netIncome >= 0 ? 'good' : 'bad') + '">' + signed(netIncome, 0) + '</span> a season';
     renderResearchLine();
     document.getElementById('status-world').innerHTML = '<div class="label">The world</div>' + thresholdGaugeHtml() + machineDangerGaugeHtml() + warDangerGaugeHtml();
     renderWarStrip();
@@ -3844,10 +3890,10 @@ function ledgerTableOf(subTab) {
 // WHAT THE NUMBERS MEAN: first the three gauges of the world in plain words, with the numbers under them; then every
 // number of the game, what it is and what moves it.
 // The gauges of the main screen are named for what they do; the numbers under them keep their names in the table.
-const GAUGE_NAMES_OF_TERMS = { agiProgress: 'Road to the Threshold', aiRisk: 'Machine danger', globalTension: 'Danger of war' };
-function worldGaugeCardHtml(gaugeName, nowText, plainText, numbersText) {
-    return '<div class="gauge-card"><div class="strong">' + escapeHtml(gaugeName) + '</div><div class="gauge-card-now"><span class="label">Now</span> ' + escapeHtml(nowText) + '</div>'
-        + '<div class="secondary">' + escapeHtml(plainText) + '</div><div class="muted">' + escapeHtml(numbersText) + '</div></div>';
+const GAUGE_NAMES_OF_TERMS = { agiProgress: 'Road to the Threshold', aiRisk: 'Machine danger', globalTension: 'War' };
+function worldGaugeCardHtml(gaugeName, nowText, plainText, numbersText, detailHtml) {
+    return '<div class="gauge-card"><div class="gauge-card-name">' + escapeHtml(gaugeName) + '</div><div class="gauge-card-now"><span class="label">Now</span> ' + escapeHtml(nowText) + '</div>'
+        + (detailHtml || '') + '<div class="secondary">' + escapeHtml(plainText) + '</div><div class="muted">' + escapeHtml(numbersText) + '</div></div>';
 }
 function worldGaugesHtml() {
     const leadingProgressPercent = Math.round(world.globals.agiProgress);
@@ -3862,9 +3908,10 @@ function worldGaugesHtml() {
         + worldGaugeCardHtml('Machine danger', world.thresholdTurn ? machineDangerWordOf(dangerFactor) + ', ×' + dangerFactor.toFixed(1) : 'not yet',
             'How carelessly AI is built. It does nothing before the Threshold. After it, it multiplies every state\'s chance of losing control to its machines: ×1 is ordinary, ×3 the worst.',
             'In the numbers: World AI risk, ' + aiRisk + ' of 100. ' + AI_RISK_OF_ORDINARY_DANGER + ' is ordinary (×1); below ' + Math.round(0.75 * AI_RISK_OF_ORDINARY_DANGER) + ' low, from ' + Math.round(1.25 * AI_RISK_OF_ORDINARY_DANGER) + ' high, from ' + 2 * AI_RISK_OF_ORDINARY_DANGER + ' severe.')
-        + worldGaugeCardHtml('Danger of war', warLevel.word + '. ' + warsNowText(warLevel),
-            'How close the powers are to fighting. It raises the chance that a crisis breaks out, that it turns into a war, and that great powers join in.',
-            'In the numbers: World tension, ' + tension + ' of 100. Low below 35, rising to 55, high to 75, extreme above. It rests at 25 in a world at peace.')
+        + worldGaugeCardHtml('War', warLevel.word + '. ' + warsNowText(warLevel),
+            'Who may fight whom: the crises open now, then every quarrel that could become one, with its chance a year. ' + WAR_GAUGE_NOTE + ' Tension also makes great powers join a war.',
+            'In the numbers: World tension, ' + tension + ' of 100. Low below 35, rising to 55, high to 75, extreme above. It rests at 25 in a world at peace.',
+            warOutlookLinesHtml(WAR_QUARRELS_IN_LEDGER, true))
         + '</div></section>';
 }
 function termsTableHtml() {

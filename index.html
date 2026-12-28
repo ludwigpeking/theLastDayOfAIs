@@ -91,12 +91,12 @@
          are kept in this column for the phone; on a wide screen they stand at the bottom centre and the top centre.) -->
     <div id="left-column">
         <div id="status-block" class="surface">
-            <div class="status-date"><span id="turn-date" class="title"></span><span id="turn-count" class="muted"></span></div>
-            <div id="status-age" class="label"></div>
+            <div class="status-date"><span id="turn-date" class="display-date"></span></div>
+            <div class="status-age-row"><span id="status-age" class="label"></span><span id="turn-count" class="date-count"></span></div>
             <div id="status-player">
                 <button id="status-flag" onclick="toggleSelfPanel()" title="On the world stage: what you can do beyond your borders"></button>
-                <div class="status-player-name"><div id="role-badge" class="strong"></div><div id="status-cause" class="secondary"></div></div>
-                <div id="hud-pp" title="Power points: everything you do costs them, and more come every season"><div id="pp-val" class="strong"></div><div id="pp-income" class="good"></div></div>
+                <div class="status-player-name"><div id="role-badge" class="player-name"></div><div id="status-cause" class="secondary"></div></div>
+                <div id="hud-pp" title="Power points: everything you do costs them, and more come every season"><div id="pp-val" class="big-number"></div><div id="pp-income" class="big-number-unit"></div></div>
             </div>
             <button id="status-research" onclick="showTab('tech')"></button>
             <div id="status-world"></div>
@@ -107,7 +107,7 @@
     </div>
 
     <!-- TOP RIGHT: where to look, and the menu -->
-    <nav id="navigation" class="surface">
+    <nav id="navigation">
         <button class="tab-btn active" id="tb-earth"    onclick="showTab('earth')" title="The world: act on other countries and on the world stage">Earth</button>
         <button class="tab-btn"        id="tb-strategy" onclick="showTab('strategy')" title="Your course: the focus trees, your doctrine, and your cause">Strategy</button>
         <button class="tab-btn"        id="tb-domestic" onclick="showTab('domestic')" title="At home: economy, society, policies, the regime, the army — and what you can do about each">Domestic</button>

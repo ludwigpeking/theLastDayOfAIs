@@ -95,13 +95,16 @@ function tcColors(){
     text:tcTokenColor('--color-text'),
     muted:tcTokenColor('--color-text-muted'),
     space:tcTokenColor('--color-space'),
-    font:tcTokenColor('--font'),
+    font:tcTokenColor('--font-display'),
   };
 }
 // How many technologies the status line names before it says "and more".
 const TC_STATUS_CHIP_COUNT=6;
-// Every label of the tree is drawn at this size, and no text on screen is smaller than the smallest readable size.
-const TC_LABEL_FONT_PIXELS=11,TC_SMALLEST_READABLE_PIXELS=11;
+// Every label of the tree is drawn at this size in the display face of the console (condensed, so that a name still fits
+// its box), and no text on screen is smaller than the smallest readable size.
+const TC_LABEL_FONT_PIXELS=13,TC_SMALLEST_READABLE_PIXELS=12,TC_LABEL_LINE_PIXELS=14;
+// The display face is drawn in its own cut, never made bold; a box is square, as every frame of the console.
+const TC_LABEL_FONT_WEIGHT='400',TC_BOX_CORNER_RADIUS=0;
 // The tree is never shrunk below this: a smaller scale would draw its labels under the readable size, so it is moved instead.
 // FIT shows as much of the tree as this allows; it is never enlarged beyond TC_LARGEST_FIT_SCALE by FIT, nor beyond TC_MAXIMUM_SCALE by zooming.
 const TC_MINIMUM_SCALE=TC_SMALLEST_READABLE_PIXELS/TC_LABEL_FONT_PIXELS,TC_LARGEST_FIT_SCALE=1.25,TC_MAXIMUM_SCALE=2;
@@ -193,7 +196,7 @@ function tcDraw(){
     const bandX=TC_PADDING+tier*TC_COLUMN_STEP-TC_COLUMN_GAP/2;
     tcCtx.fillStyle=colors.text+(tier%2===0?'09':'03');
     tcCtx.fillRect(bandX,0,TC_COLUMN_STEP,TC_TREE_HEIGHT);
-    tcCtx.fillStyle=colors.muted;tcCtx.font='600 '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.textAlign='center';
+    tcCtx.fillStyle=colors.muted;tcCtx.font=TC_LABEL_FONT_WEIGHT+' '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.textAlign='center';
     tcCtx.fillText(TC_TIER_NUMERALS[tier]||String(tier+1),bandX+TC_COLUMN_STEP/2,TC_HEADER_HEIGHT-4);
   }
 
@@ -230,27 +233,27 @@ function tcDraw(){
     if(isClosed){fill=colors.space+'b3';border=colors.muted+'55';borderWidth=1;textColor=colors.muted;}
     else if(isDone){fill=domain.bg+'40';border=domain.bg+'aa';borderWidth=1;textColor=colors.text;}
     else if(isResearching){fill=colors.space+'f5';border=colors.researching;borderWidth=2.5;textColor=colors.text;}
-    else if(isReady){fill=domain.bg;border=colors.ready;borderWidth=2.5;textColor=colors.space;}
+    else if(isReady){fill=domain.bg+'38';border=colors.ready;borderWidth=2;textColor=colors.text;}
     else{fill=colors.space+'f2';border=domain.bg+'55';borderWidth=1;textColor=domain.bg+'cc';}
     if(isThread&&!isDone&&!isResearching&&!isReady&&!isClosed){border=colors.thread;borderWidth=2;textColor=colors.text;}
     if(isOpened&&!isDone&&!isReady&&!isClosed){border=colors.opens;borderWidth=1.5;}
-    tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.fillStyle=fill;tcCtx.fill();
+    tcRoundedRect(box.x,box.y,box.w,box.h,TC_BOX_CORNER_RADIUS);tcCtx.fillStyle=fill;tcCtx.fill();
     if(isResearching){
       const project=tcGetResearch(node.id),projectCost=research.costFor(node.id)||node.cost;
       const doneShare=projectCost>0?Math.min(1,project.progress/projectCost):1;
-      tcCtx.save();tcRoundedRect(box.x,box.y,box.w,box.h,4);tcCtx.clip();
+      tcCtx.save();tcRoundedRect(box.x,box.y,box.w,box.h,TC_BOX_CORNER_RADIUS);tcCtx.clip();
       tcCtx.fillStyle=colors.researching+'55';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
     }
-    tcRoundedRect(box.x,box.y,box.w,box.h,4);
+    tcRoundedRect(box.x,box.y,box.w,box.h,TC_BOX_CORNER_RADIUS);
     if(isReady){tcCtx.shadowColor=colors.ready;tcCtx.shadowBlur=10;}
     tcCtx.strokeStyle=border;tcCtx.lineWidth=borderWidth;tcCtx.stroke();tcCtx.shadowBlur=0;
-    if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,7);tcCtx.strokeStyle=colors.text;tcCtx.lineWidth=2;tcCtx.stroke();}
+    if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,TC_BOX_CORNER_RADIUS);tcCtx.strokeStyle=colors.text;tcCtx.lineWidth=2;tcCtx.stroke();}
     // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
     tcCtx.fillStyle=isClosed?colors.muted+'99':domain.bg;tcCtx.fillRect(box.x+1,box.y+4,3,box.h-8);
-    tcCtx.textAlign='center';tcCtx.font=(isFocus||isReady||isResearching?'600':'400')+' '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.fillStyle=textColor;
+    tcCtx.textAlign='center';tcCtx.font=TC_LABEL_FONT_WEIGHT+' '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.fillStyle=textColor;
 
-    const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=13;
-    const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+4;
+    const lines=tcNameLines((isDone?'\u2713 ':'')+node.name,box.w-14),lineHeight=TC_LABEL_LINE_PIXELS;
+    const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+5;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+box.w/2+2,firstBaseline+index*lineHeight);});
   });
   tcUpdateStatus();
@@ -351,7 +354,7 @@ function tcUpdateCard(){
   const currentProject=research.currentProject();
 
   const topRow=tcEl('div','tc-nc-toprow'),tag=tcEl('span','tc-nc-tag'),cost=tcEl('span','muted');
-  tag.textContent=domain.label+' \u00B7 tier '+(TC_TIER_NUMERALS[selectedNode.tier]||selectedNode.tier+1);tag.style.background=domain.bg;tag.style.color=domain.textDark;
+  tag.textContent=domain.label+' \u00B7 tier '+(TC_TIER_NUMERALS[selectedNode.tier]||selectedNode.tier+1);tag.style.borderColor=domain.bg+'66';tag.style.color=domain.bg;
   cost.textContent=researchCost+' research points';
   topRow.appendChild(tag);topRow.appendChild(cost);inner.appendChild(topRow);
   inner.appendChild(tcTextLine(selectedNode.name,'title tc-nc-title'));
@@ -500,7 +503,7 @@ const tcSetPolity = window.tcSetPolity = function(p){
 };
 function tcInitLegend(){
   const leg=document.getElementById('tc-legend');if(!leg||leg.children.length)return;
-  Object.keys(TC_DOM_META).forEach(function(domainKey){const d=TC_DOM_META[domainKey];const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.background=d.bg;el.style.borderColor=d.textDark+'88';el.style.color=d.textDark;leg.appendChild(el);});
+  Object.keys(TC_DOM_META).forEach(function(domainKey){const d=TC_DOM_META[domainKey];const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.borderColor=d.bg+'66';el.style.color=d.bg;leg.appendChild(el);});
 }
 function tcZoomAt(viewX,viewY,factor){
   const newScale=Math.min(Math.max(tcT.s*factor,TC_MINIMUM_SCALE),TC_MAXIMUM_SCALE);
