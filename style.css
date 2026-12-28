@@ -460,37 +460,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-link:hover .obj-label { color: var(--color-text); }
 .doc-card.plain { cursor: default; }
 .doc-card.plain:hover { border-color: var(--color-line); }
-.focus-tree { position: relative; flex: 1; min-width: 0; border: 1px solid var(--color-line); background: color-mix(in srgb, var(--color-space) 45%, transparent); }
-.focus-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.focus-line { fill: none; stroke: color-mix(in srgb, var(--color-text) 34%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.focus-line.walked { stroke: var(--color-good); stroke-width: 2; }
-.focus-line.dead { stroke: color-mix(in srgb, var(--color-text) 10%, transparent); }
-.focus-row-band { position: absolute; left: 0; right: 0; border-top: 1px solid var(--color-line); pointer-events: none; }
-.focus-row-band:nth-child(odd) { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
-.focus-row-label { position: absolute; left: 10px; top: 6px; font-family: var(--font-display); font-size: var(--size-label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-text-muted); }
-.focus-node { position: absolute; transform: translate(-50%, -50%); width: 15%; min-height: 50px; padding: 5px 8px 5px 5px; display: flex; align-items: center; gap: 8px; text-align: left; font-family: inherit; background: var(--color-space); border: 1px solid var(--color-line); color: var(--color-text-secondary); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
-.focus-node-icon { width: 38px; height: 38px; flex: none; line-height: 0; }
-.focus-node-icon svg { width: 100%; height: 100%; }
-.focus-node-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.focus-node.locked .focus-node-icon { opacity: 0.8; }
-.focus-node.closed .focus-node-icon { opacity: 0.3; filter: grayscale(1); }
-.focus-node-name { font-size: var(--size-body); line-height: 1.25; }
-.focus-node-state { font-size: var(--size-body); color: var(--color-text-muted); }
-.focus-node.available { border-color: var(--color-text); color: var(--color-text); }
-.focus-node.available .focus-node-state { color: var(--color-text-secondary); }
-.focus-node.current { border-color: var(--color-accent); color: var(--color-accent); background: var(--color-space); box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 35%, transparent); }
-.focus-node.current .focus-node-state { color: var(--color-accent); }
-.focus-node.done { border-color: var(--color-good); color: var(--color-good); background: var(--color-space); }
-.focus-node.done .focus-node-state { color: var(--color-good); }
-.focus-node.closed { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); color: var(--color-text-muted); }
-.focus-node.closed .focus-node-name { text-decoration: line-through; }
-.focus-node.closed .focus-node-state { color: var(--color-bad); text-decoration: none; }
-.focus-node.sel { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-text) 55%, transparent); }
-.focus-node:hover { border-color: var(--color-text-muted); }
-.focus-cross { position: absolute; transform: translate(-50%, -50%); font-size: var(--size-body); color: var(--color-bad); pointer-events: none; z-index: 1; }
-@media (max-width: 820px) {
-    .focus-tree { min-height: 420px; min-width: 760px; }
-}
 
 .focus-summary { display: flex; gap: 8px; align-items: center; }
 .focus-summary-icon { width: 34px; height: 34px; flex: none; line-height: 0; }
@@ -499,7 +468,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-report { display: flex; gap: 12px; align-items: flex-start; }
 .focus-report-icon { width: 52px; height: 52px; flex: none; line-height: 0; margin-top: 4px; }
 .focus-report-icon svg { width: 100%; height: 100%; }
-.focus-line.linked { stroke: var(--color-text); stroke-width: 2; stroke-dasharray: 5 4; }
 
 
 /* ── The guide's pointer: what to click now. Yellow, so that it is not taken for part of the screen. ── */
@@ -537,14 +505,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 @media (max-width: 900px) { #site-qr, #author-qr { display: none; } }
 
 
-/* The box that is selected, and the focus that is under way, stand out from the rest of the board. */
-.focus-node.sel { outline: 3px solid var(--color-text); outline-offset: 3px; box-shadow: 0 0 22px color-mix(in srgb, var(--color-text) 55%, transparent); background: var(--color-space); color: var(--color-text); z-index: 3; transform: translate(-50%, -50%) scale(1.06); }
-.focus-node.sel .focus-node-state { color: var(--color-text); }
-/* a focus under way is information, not the thing to do: gold, steady, without breathing */
-.focus-node.current { border: 2px solid var(--color-accent); background: var(--color-space); color: var(--color-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 35%, transparent); z-index: 2; }
-.focus-node.current .focus-node-state { color: var(--color-accent); font-weight: var(--weight-strong); }
-.focus-node.current.sel { outline-color: var(--color-accent); background: var(--color-space); }
-@keyframes kfocuscurrent { 0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 40%, transparent); } 50% { box-shadow: 0 0 26px color-mix(in srgb, var(--color-accent) 85%, transparent); } }
 
 /* ── The ledger ranks by any column: its titles are buttons, the active one is lit. ── */
 
@@ -558,29 +518,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 /* ── The STRATEGY board: two focus trees and the card of the selected focus, on one screen ── */
 #board-strategy { display: flex; flex-direction: column; }
 #board-strategy.off { display: none; }
-.focus-column { flex: 6 1 0; min-width: 0; display: flex; flex-direction: column; }
-.focus-column.narrow { flex: 3.5 1 0; }
-.focus-column .focus-tree { flex: 1; min-height: 0; }
-.focus-node { flex-direction: column; justify-content: center; gap: 3px; text-align: center; padding: 5px 4px; min-height: 0; }
-.focus-node-icon { width: 30px; height: 30px; }
-.focus-node-text { align-items: center; }
-.focus-node-name { font-size: var(--size-body); line-height: 1.2; }
-.focus-column.narrow .focus-node { width: 31%; }
-.focus-row-label { left: 6px; top: 3px; }
-@media (max-width: 820px) {
-    #board-strategy { display: block; }
-    .focus-column { flex: none; }
-    .focus-column .focus-tree { min-height: 440px; min-width: 0; }
-    .focus-column.narrow .focus-tree { min-height: 540px; }
-    .focus-node { width: 16%; }
-}
-
-@media (max-width: 820px) {
-    /* On a phone the wide tree keeps its width and is moved sideways; the narrow one fits. */
-    .focus-column { overflow-x: auto; }
-    .focus-column:not(.narrow) .focus-tree { min-width: 720px; min-height: 460px; }
-    .focus-column:not(.narrow) .focus-node { width: 15%; }
-}
 
 /* ── The cause: a list to choose from, and the one in view ── */
 
@@ -611,13 +548,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 
 /* The watch: the world goes on to its end on the globe; the year and the latest great news stand low over it */
 
-/* A focus tree of more than four rows (the course has five, AI policy six): smaller boxes, so that each row keeps its label */
-.focus-tree.dense .focus-node { flex-direction: row; justify-content: flex-start; text-align: left; min-height: 0; padding: 3px 6px 3px 4px; gap: 6px; }
-.focus-tree.dense .focus-node-icon { width: 24px; height: 24px; }
-.focus-tree.dense .focus-node-text { align-items: flex-start; }
-.focus-tree.dense .focus-node-name { font-size: var(--size-body); line-height: 1.2; }
-.focus-tree.dense .focus-node-state { font-size: var(--size-body); }
-.focus-tree.dense .focus-row-label { top: 4px; font-size: var(--size-body); }
 
 
 /* ═══ THE MAIN SCREEN (EARTH): what is true now top left (the clock of the world), where to look top right, what waits for
@@ -916,31 +846,106 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .gauge-card-name { font-family: var(--font-display); font-size: var(--size-title); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text); }
 .gauge-card .quarrel-list { margin: 4px 0; }
 
-/* STRATEGY: two pages; the focus trees fill the screen beside the card of the focus in view; the cause in three columns */
+/* STRATEGY: two pages. The two focus trees share one board and one grid: equal columns, equal row bands, boxes of one
+   size. A click on a box opens its card beside it. The cause page is in three columns. */
 #strategy-tabs { flex: none; padding: 0 28px 12px; }
 #strategy-tabs:empty { display: none; }
 #focus-body.fills-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 28px 14px; }
-#focus-body.fills-board .focus-layout { flex: 1; min-height: 0; display: flex; gap: 16px; }
-.focus-tree-title { flex: none; display: flex; align-items: baseline; gap: 12px; min-width: 0; padding-bottom: 6px; cursor: help; }
-.focus-tree-state { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
-.focus-tree-title > .label, .focus-tree-title > .muted { flex: none; white-space: nowrap; }
-.focus-tree-title > .label { font-size: var(--size-body); color: var(--color-text); }
+/* Each tree takes as much width as it has columns, so a column is equally wide in both. */
+.focus-board { --focus-box-gap: 22px; --focus-box-height: 64px; --focus-icon-size: 26px; position: relative; flex: 1; min-height: 0; display: flex; gap: 40px; }
+.focus-tree-panel { flex: var(--column-count) 1 0; min-width: 0; display: flex; flex-direction: column; }
+.focus-tree-title { flex: none; height: 52px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding-bottom: 8px; cursor: help; }
+.focus-tree-name { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.focus-tree-name > .label { font-size: var(--size-strong); color: var(--color-text); }
+.focus-tree-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
 .focus-tree-state.idle { color: var(--color-accent); font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
-.focus-card { width: 340px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; background: var(--frame-corners), var(--panel-shade-dense); border: none; }
-.focus-card-head { display: flex; gap: 12px; align-items: center; }
-.focus-card-icon { width: 56px; height: 56px; flex: none; line-height: 0; }
-.focus-card-icon svg { width: 100%; height: 100%; }
-.focus-card-icon.closed { opacity: 0.4; filter: grayscale(1); }
-.focus-card-status { font-family: var(--font-display); font-size: var(--size-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-text-muted); }
-.focus-card-status.available { color: var(--color-text-secondary); }
-.focus-card-status.current { color: var(--color-accent); }
-.focus-card-status.done { color: var(--color-good); }
-.focus-card-status.closed { color: var(--color-bad); }
-.focus-card-name { font-family: var(--font-display); font-size: var(--size-title); line-height: 1.1; letter-spacing: var(--tracking-title); margin-top: 2px; }
-.focus-card-text { color: var(--color-text-secondary); }
-.focus-card-foot { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.focus-card .section-label { margin: 4px 0 0; }
-.focus-foot-note { flex: none; padding-top: 8px; }
+.focus-tree-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A tree of fewer rows is as much shorter: the row bands of the two trees lie side by side. */
+.focus-tree { position: relative; flex: none; height: calc(100% * var(--row-count) / var(--board-row-count)); display: grid; grid-template-rows: repeat(var(--row-count), minmax(0, 1fr));
+    border: 1px solid var(--color-line); background: color-mix(in srgb, var(--color-space) 45%, transparent); }
+.focus-row-band { position: relative; min-height: 0; border-top: 1px solid var(--color-line-faint); }
+.focus-row-band:first-child { border-top: none; }
+.focus-row-band:nth-child(even) { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
+/* the label of a row sits on its own dark ground, so that a line passing under it does not cross its letters */
+.focus-row-label { position: absolute; left: 6px; top: 4px; z-index: 2; padding: 0 6px; font-family: var(--font-display); font-size: var(--size-label); line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-text-muted); background: var(--color-space); }
+.focus-lines { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
+.focus-line { fill: none; stroke: color-mix(in srgb, var(--color-text) 34%, transparent); stroke-width: 1; }
+.focus-line.walked { stroke: var(--color-good); stroke-width: 2; }
+.focus-line.dead { stroke: color-mix(in srgb, var(--color-text) 10%, transparent); }
+.focus-line.linked { stroke: var(--color-text); stroke-width: 2; stroke-dasharray: 5 4; }
+/* A box: one size for all. Icon, name (two lines at most) and where it stands, at fixed places. Its state is its border. */
+.focus-node { position: absolute; z-index: 3; width: var(--focus-box-width, calc(100% / var(--column-count) - var(--focus-box-gap))); height: var(--focus-box-height);
+    display: grid; grid-template-columns: var(--focus-icon-size) minmax(0, 1fr); column-gap: 7px; align-items: center; padding: 0 6px 0 7px; overflow: hidden;
+    font-family: inherit; text-align: left; background: var(--color-space); border: 1px solid var(--color-line); color: var(--color-text-secondary); cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.focus-node-icon { width: var(--focus-icon-size); height: var(--focus-icon-size); line-height: 0; }
+.focus-node-icon svg { width: 100%; height: 100%; }
+.focus-node-text { height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 0 7px; }
+.focus-node-name { font-size: var(--size-body); line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.focus-node-state { font-size: var(--size-label); line-height: 16px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-node:hover { background: color-mix(in srgb, var(--color-text) 7%, var(--color-space)); }
+.focus-node.locked .focus-node-icon { opacity: 0.8; }
+.focus-node.available { border-color: var(--color-text); color: var(--color-text); }
+.focus-node.available .focus-node-state { color: var(--color-text-secondary); }
+/* under way: information, not the thing to do; a doubled bright edge, a soft glow and the seasons done as a bar */
+.focus-node.current { border-color: var(--color-text); color: var(--color-text); background: color-mix(in srgb, var(--color-text) 8%, var(--color-space)); box-shadow: inset 0 0 0 1px var(--color-text), 0 0 16px color-mix(in srgb, var(--color-text) 30%, transparent); }
+.focus-node.current .focus-node-state { color: var(--color-text); font-weight: var(--weight-strong); }
+.focus-node-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--color-line-faint); }
+.focus-node-progress-fill { display: block; height: 100%; background: var(--color-text); }
+.focus-node.done { border-color: var(--color-good); color: var(--color-good); }
+.focus-node.done .focus-node-state { color: var(--color-good); }
+.focus-node.closed { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); color: var(--color-text-muted); }
+.focus-node.closed .focus-node-icon { opacity: 0.3; filter: grayscale(1); }
+.focus-node.closed .focus-node-name { text-decoration: line-through; }
+.focus-node.closed .focus-node-state { color: var(--color-bad); }
+/* the box whose card is open: a ring around it, never a larger box */
+.focus-node.selected { outline: 2px solid var(--color-text); outline-offset: 3px; box-shadow: 0 0 22px color-mix(in srgb, var(--color-text) 40%, transparent); }
+.focus-node.current.selected { box-shadow: inset 0 0 0 1px var(--color-text), 0 0 22px color-mix(in srgb, var(--color-text) 40%, transparent); }
+/* the cross between two boxes that close each other: two strokes about its exact middle */
+.focus-cross { position: absolute; z-index: 3; width: 12px; height: 12px; pointer-events: none; }
+.focus-cross::before, .focus-cross::after { content: ''; position: absolute; left: 0; top: 5px; width: 12px; height: 2px; background: var(--color-bad); }
+.focus-cross::before { transform: rotate(45deg); }
+.focus-cross::after { transform: rotate(-45deg); }
+.focus-foot-note { flex: none; padding-top: 12px; max-width: 900px; }
+/* The card of one focus, beside its box, with a small pointer toward it */
+.focus-popover { position: absolute; z-index: 20; width: 380px; max-height: 100%; display: flex; flex-direction: column;
+    background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+.focus-popover::before { content: ''; position: absolute; top: var(--pointer-top); width: 14px; height: 14px; background: var(--color-space); border: 1px solid var(--color-line); transform: translateY(-50%) rotate(45deg); }
+.focus-popover.pointer-left::before { left: -8px; border-top: none; border-right: none; }
+.focus-popover.pointer-right::before { right: -8px; border-bottom: none; border-left: none; }
+.focus-popover-head { flex: none; display: flex; gap: 14px; align-items: flex-start; padding: 18px 14px 12px 20px; }
+.focus-popover-icon { width: 52px; height: 52px; flex: none; line-height: 0; }
+.focus-popover-icon svg { width: 100%; height: 100%; }
+.focus-popover-icon.closed { opacity: 0.4; filter: grayscale(1); }
+.focus-popover-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.focus-popover-name { font-family: var(--font-display); font-size: var(--size-title); line-height: 1.1; letter-spacing: var(--tracking-title); color: var(--color-text); }
+.focus-popover-status { font-family: var(--font-display); font-size: var(--size-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-text-muted); }
+.focus-popover-status.available, .focus-popover-status.current { color: var(--color-text); }
+.focus-popover-status.done { color: var(--color-good); }
+.focus-popover-status.closed { color: var(--color-bad); }
+.focus-popover-close { flex: none; width: 32px; height: 32px; font-size: var(--size-body); line-height: 1; color: var(--color-text-muted); background: transparent; border: 1px solid transparent; cursor: pointer; }
+.focus-popover-close:hover { color: var(--color-text); border-color: var(--color-line); }
+.focus-popover-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 20px 14px; }
+.focus-popover-text { color: var(--color-text-secondary); }
+.focus-popover .section-label { margin: 6px 0 0; }
+.focus-popover-foot { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px 20px 20px; border-top: 1px solid var(--color-line-faint); }
+.focus-popover-progress { height: 4px; background: var(--color-line-faint); }
+.focus-popover-progress-fill { display: block; height: 100%; background: var(--color-text); }
+@media (max-width: 820px) {
+    /* On a phone the trees lie one under the other and scroll sideways; the card is a sheet at the bottom of the screen. */
+    #board-strategy { display: block; }
+    #strategy-tabs { padding: 0 10px 8px; }
+    #focus-body.fills-board { display: block; padding: 0 10px 12px; }
+    .focus-board { --focus-box-gap: 16px; --focus-icon-size: 24px; display: block; }
+    .focus-tree-panel { margin-bottom: 22px; }
+    .focus-tree-title { height: auto; padding-top: 4px; }
+    .focus-tree-state { white-space: normal; }
+    .focus-tree-area { overflow-x: auto; }
+    .focus-tree { height: calc(var(--row-count) * 108px); min-width: calc(var(--column-count) * 156px); }
+    .focus-node { column-gap: 6px; padding: 0 6px; }
+    .focus-popover { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; width: auto; max-height: 72vh; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.75); }
+    .focus-popover::before { display: none; }
+}
 .aims-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start; }
 .aims-column { min-width: 0; }
 .aims-column .dom-section-title { margin-top: 20px; }
@@ -993,22 +998,39 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .tc-status-now { font-family: var(--font-display); font-size: var(--size-strong); letter-spacing: 0.06em; color: var(--color-text); }
 .tc-status-link { cursor: pointer; text-decoration: underline dotted var(--color-text-muted); text-underline-offset: 4px; }
 .tc-status-warn { font-family: var(--font-display); letter-spacing: var(--tracking-name); text-transform: uppercase; color: var(--color-accent); }
-.tc-chip { padding: 4px 10px; border: 1px solid var(--color-line); border-radius: 0; background: transparent; font-family: var(--font-display); letter-spacing: 0.04em; color: var(--color-text-secondary); cursor: pointer; }
+.tc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--color-line); border-radius: 0; background: transparent; font-family: var(--font-display); letter-spacing: 0.04em; color: var(--color-text-secondary); cursor: pointer; }
 .tc-chip:hover { color: var(--color-text); border-color: var(--color-line-strong); }
 .tc-chip.urgent { color: var(--color-good); border-color: color-mix(in srgb, var(--color-good) 60%, transparent); }
 .tc-chip.held { color: var(--color-good); border-color: color-mix(in srgb, var(--color-good) 35%, transparent); }
 #tc-hdr-right { flex: none; display: flex; gap: 6px; }
 .tc-zbtn { min-width: 34px; height: 32px; padding: 0 8px; border: 1px solid var(--color-line); border-radius: 0; background: transparent; font-family: var(--font-display); letter-spacing: 0.1em; color: var(--color-text-secondary); cursor: pointer; }
 .tc-zbtn:hover { color: var(--color-text); border-color: var(--color-line-strong); }
-#tc-main { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--color-line); }
+#tc-main { position: relative; flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--color-line); }
 #tc-tree-column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #tc-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: grab; }
+#tc-wrap.over-box { cursor: pointer; }
 #tc-wrap.grabbing { cursor: grabbing; }
 #tc-canvas { position: absolute; top: 0; left: 0; }
 #tc-legend { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 28px; border-top: 1px solid var(--color-line-faint); }
 .tc-ll { padding: 2px 8px; border: 1px solid; border-radius: 0; font-family: var(--font-display); font-size: var(--size-label); letter-spacing: 0.14em; text-transform: uppercase; }
-#tc-side { width: 380px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--color-line); background: var(--frame-corners), var(--panel-shade-dense); }
-#tc-detail { flex: 1; min-height: 0; overflow-y: auto; }
+/* the card of a technology: beside its box, with a pointer to it */
+#tc-detail { position: absolute; z-index: 6; width: min(380px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+#tc-detail.pinned { border-color: var(--color-line-strong); }
+#tc-detail.off, .tc-card-pointer.off, #tc-actions-panel.off { display: none; }
+.tc-card-pointer { position: absolute; z-index: 7; width: 18px; height: 18px; transform: rotate(45deg); background: var(--color-space); border-left: 1px solid var(--color-line-strong); border-bottom: 1px solid var(--color-line-strong); pointer-events: none; }
+.tc-card-pointer.points-right { border: 0; border-right: 1px solid var(--color-line-strong); border-top: 1px solid var(--color-line-strong); }
+.tc-nc-head { display: flex; align-items: center; gap: 14px; }
+.tc-nc-head > .tech-icon { flex: none; color: var(--color-text); }
+.tc-nc-more { align-self: center; }
+.tc-nc-chain { display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--font-display); font-size: var(--size-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-text-secondary); }
+.tc-nc-swatch { display: inline-block; width: 22px; margin-right: 8px; vertical-align: middle; border-top: 3px solid var(--color-text); }
+.tc-nc-swatch-opens { border-top: 2px dashed var(--color-good); }
+.tc-nc-hint { font-size: var(--size-label); }
+/* the technology in research, in the top bar */
+.tc-status-project { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 0; color: var(--color-text); cursor: pointer; }
+.tc-status-project .tc-nc-progbar { width: 150px; }
+.tc-status-time { font-family: var(--font-display); letter-spacing: 0.04em; color: var(--color-text-secondary); }
+.tc-zbtn.active { color: var(--color-text); border-color: var(--color-line-strong); }
 .tc-nc-inner { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; }
 .tc-nc-toprow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .tc-nc-tag { padding: 2px 8px; border: 1px solid; border-radius: 0; font-family: var(--font-display); font-size: var(--size-label); letter-spacing: 0.14em; text-transform: uppercase; }
@@ -1029,8 +1051,11 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .tc-nc-events { display: flex; flex-direction: column; gap: 4px; }
 .tc-nc-event { display: flex; align-items: baseline; gap: 10px; }
 .tc-nc-event b { flex: none; min-width: 2.8em; text-align: right; font-family: var(--font-display); font-weight: var(--weight-normal); }
-#tc-actions { flex: none; padding: 12px 18px 16px; border-top: 1px solid var(--color-line); }
+/* the research actions: a small panel under RESEARCH ACTIONS */
+#tc-actions-panel { position: absolute; z-index: 8; top: 8px; right: 28px; width: min(460px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; padding: 14px 18px 16px; background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+.tc-actions-none { display: none; margin: 0; }
 #tc-actions:empty { display: none; }
+#tc-actions:empty + .tc-actions-none { display: block; }
 #tc-actions .act-hdr { margin-top: 0; }
 #tc-actions .action-grid { margin-bottom: 0; }
 
@@ -1124,16 +1149,10 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     .dom-columns, .dom-columns.wide-right, .aims-grid, .ldg-det-layout, .ldg-det-columns, .gauge-cards { grid-template-columns: 1fr; gap: 8px; }
     .dom-list { max-height: none; }
     .action-grid { grid-template-columns: 1fr; }
-    #strategy-tabs { padding: 0 10px 8px; }
-    #focus-body.fills-board { display: block; padding: 0 10px 12px; }
-    #focus-body.fills-board .focus-layout { flex-direction: column; }
-    .focus-card { width: auto; }
-    .focus-tree-title { flex-wrap: wrap; }
     .chron-item { grid-template-columns: 1fr; gap: 6px; }
     #tc-hdr { padding: 0 10px 8px; }
-    #tc-hdr-right, #tc-status .tc-chip, #tc-legend { display: none; }
+    #tc-hdr-right .tc-zoom, #tc-status .tc-chip, #tc-legend { display: none; }
     #tc-main { flex-direction: column; }
-    #tc-side { width: auto; max-height: 50%; border-left: 0; border-top: 1px solid var(--color-line); }
 }
 
 

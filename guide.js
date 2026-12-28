@@ -50,19 +50,19 @@ const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets:
     title: 'Technology',
     text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
     waitText: 'Click TECHNOLOGY at the top right.' };
-const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card'], clickTargets: ['.tc-nc-research'], keepsClear: ['#tc-status'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
+const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card', '#tc-status'], clickTargets: ['.tc-nc-research', '#tc-status .tc-chip'], keepsClear: ['#tc-status', '#tc-detail'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
-    text: function () { return 'Each box is a technology. Boxes that <b>glow green</b> can be researched now. The ones you have are dim, with a ✓; the dark ones need an earlier technology first.<br><br>The card on the right already shows one that can be begun. <b>Click a glowing box</b> to read another, then press <b>START RESEARCH</b> on the card.'; },
-    waitText: 'Press START RESEARCH on the card, or choose another box first.', helpLabel: 'Show me the cheapest', help: 'showAvailableTechnology' };
+    text: function () { return 'Each box is a technology. Boxes that <b>glow green</b> can be researched now. The ones you have are dim, with a ✓; the dark ones need an earlier technology first.<br><br>Point at a box to read its card. <b>Click a glowing box</b> (or a name in the top bar) to keep its card open, then press <b>BEGIN RESEARCH</b> on the card.'; },
+    waitText: 'Click a glowing box, then press BEGIN RESEARCH on its card.', helpLabel: 'Show me the cheapest', help: 'showAvailableTechnology' };
 const STEP_BACK_TO_EARTH = { id: 'backToEarth', reveals: [], targets: ['#status-research'], clickTargets: ['#tb-earth'], waitsFor: 'earthOpened', resumeAt: 'endSeason',
     title: 'Research is running',
     text: function () { return 'The block at the top left now shows your project and how many seasons it needs. Research moves when a season ends. When the project is finished you will be told; the next one may be begun for you at once. You can change it on TECHNOLOGY whenever you like.'; },
     waitText: 'Click EARTH at the top right to go back.' };
 // Only for a player who has a focus tree (see engine/focusTrees.js).
-const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, reveals: ['focus'], targets: ['#focus-body .focus-card', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '.focus-node.available', '#tb-strategy'], keepsClear: ['#focus-body .focus-card', '#focus-body .focus-node.available', '#focus-body .focus-node.current', '#focus-body .focus-node.done'], labelSide: 'below', waitsFor: 'focusStarted',
+const STEP_CHOOSE_FOCUS = { id: 'chooseFocus', onlyWithFocusTree: true, reveals: ['focus'], targets: ['#focus-body .focus-popover', '#focus-body .focus-tree-panel.course', '#tb-strategy'], clickTargets: ['#focus-begin:not([disabled])', '#focus-body .focus-tree.course .focus-node.available', '#focus-body .focus-node.available', '#tb-strategy'], keepsClear: ['#focus-body .focus-popover', '#focus-body .focus-node.available', '#focus-body .focus-node.current', '#focus-body .focus-node.done'], labelSide: 'below', waitsFor: 'focusStarted',
     title: 'Your own problems',
     text: function (context) { return '<b>' + context.playerName + '</b> has problems no one else has. Each box is a course of a few seasons that leaves something lasting; <b>boxes joined by ✕ close each other for good</b>. Beside it, <b>AI POLICY</b>: what you do about the machines. One focus of each tree can run at a time.'; },
-    waitText: 'Open STRATEGY at the top right, click a box in the top row of YOUR COURSE, press BEGIN.' };
+    waitText: 'Open STRATEGY at the top right, click a box with a white border in YOUR COURSE, press BEGIN on its card.' };
 // The game is open: the cause is the player's own, and the guide shows where it is chosen. Nothing has to be chosen.
 const STEP_CHOOSE_CAUSE = { id: 'chooseCause', reveals: ['cause'], targets: ['#strategy-body .cause-list', '#strategy-body .aims-column:nth-child(2) .dom-section-title', '#strategy-body .aims-column:nth-child(2) .aims-note'], ringsTogether: true,
     keepsClear: ['#strategy-body .aims-column:first-child'], entersWith: 'openCausePage', afterwards: 'showEarth',

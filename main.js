@@ -154,6 +154,7 @@ const researchAdapter = {
         return { techId: project.techId, progress: project.progress, cost: researchCostForActor(world, world.player.id, project.techId) };
     },
     costFor: function (techId) { return world ? researchCostForActor(world, world.player.id, techId) : null; },
+    pointsPerSeason: function () { return world ? researchOutputOf(world, world.player.id) : 0; },
     start: function (techId) {
         const started = Boolean(world) && setResearch(world, world.player.id, techId);
         if (started) guideEvent('research');
@@ -824,19 +825,22 @@ function quarrelPairHtml(aggressorId, targetId, showsFlags) {
     return '<span class="quarrel-pair">' + (showsFlags && aggressor ? flagBadgeHtml(aggressor.flag) + ' ' : '') + escapeHtml(plainTextOf(displayName(world, aggressorId)))
         + ' <span class="quarrel-dash">–</span> ' + escapeHtml(plainTextOf(displayName(world, targetId))) + (showsFlags && target ? ' ' + flagBadgeHtml(target.flag) : '') + '</span>';
 }
+// A small chance of war is still a chance: below one percent it reads "<1%", not "0%".
+function warPercentText(chance) { return chance > 0 && chance < 0.005 ? '<1%' : percent(chance); }
 function warOutlookLinesHtml(quarrelCount, showsFlags) {
     const outlook = warOutlookOf(world, quarrelCount);
     const playerId = world.player.id;
     function concernsPlayer(entry) { return entry.aggressorId === playerId || entry.targetId === playerId; }
     const crisisLinesHtml = outlook.openCrises.map(function (crisis) {
         return '<span class="quarrel-line crisis' + (concernsPlayer(crisis) ? ' yours' : '') + '"><span class="quarrel-kind">Crisis</span>' + quarrelPairHtml(crisis.aggressorId, crisis.targetId, showsFlags)
-            + '<span class="quarrel-chance">' + (crisis.seasonsToDecision > 0 ? 'decides in ' + seasonsText(crisis.seasonsToDecision) : 'decides now') + '</span>'
+            + '<span class="quarrel-chance">' + 'war ' + percent(crisis.warChanceAtDecision) + ' · ' + (crisis.seasonsToDecision > 0 ? 'decides in ' + seasonsText(crisis.seasonsToDecision) : 'decides now') + '</span>'
             + '<span class="quarrel-place">' + escapeHtml(crisis.place) + '</span></span>';
     }).join('');
     const visibleQuarrels = outlook.likelyQuarrels.filter(function (quarrel) { return Math.round(100 * quarrel.crisisChancePerYear) > 0; });
     const quarrelLinesHtml = visibleQuarrels.map(function (quarrel) {
         return '<span class="quarrel-line' + (concernsPlayer(quarrel) ? ' yours' : '') + '">' + quarrelPairHtml(quarrel.aggressorId, quarrel.targetId, showsFlags)
-            + '<span class="quarrel-chance">' + percent(quarrel.crisisChancePerYear) + ' a year</span>'
+            + '<span class="quarrel-chance" title="The chance this year that the quarrel flares into a crisis, and that it ends in war">'
+            + 'crisis ' + percent(quarrel.crisisChancePerYear) + ' · war ' + warPercentText(quarrel.warChancePerYear) + ' a year</span>'
             + '<span class="quarrel-place">' + escapeHtml(quarrel.place) + '</span></span>';
     }).join('');
     const emptyHtml = !crisisLinesHtml && !quarrelLinesHtml ? '<span class="quarrel-none">No quarrel close to a crisis.</span>' : '';
@@ -3323,67 +3327,48 @@ function focusEffectLinesHtml(focus, lineClass) {
     return focusEffectLines(focus).map(function (line) { return '<div class="' + lineClass + ' tone-' + line.tone + '">' + escapeHtml(line.text) + '</div>'; }).join('');
 }
 
-// One tree, drawn: its rows, the lines between its boxes, the crosses between boxes that close each other.
-function focusTreeHtml(trackId, entries, rowLabels, columnCount) {
-    const entryById = {};
-    for (const entry of entries) entryById[entry.focus.id] = entry;
+// One tree, drawn: a frame of equal row bands with their labels, and the boxes, the crosses and the lines placed on a
+// grid of equal columns by layoutFocusBoard once the frame has its size.
+function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) {
     const rowCount = rowLabels.length;
-    function leftPercentOf(focus) { return 100 * (focus.column + 0.5) / columnCount; }
-    // A tree of more than four rows is drawn denser, its boxes a little below the middle of their band, under its label.
-    const isDense = rowCount > 4;
-    const boxCentreInBand = isDense ? 0.56 : 0.5;
-    function topPercentOf(focus) { return 100 * (focus.row + boxCentreInBand) / rowCount; }
-
-    // Lines from each focus to the ones it needs, drawn on a 600 × 400 sheet stretched over the tree: down from the
-    // parent, across on one level half way between the two rows, down to the child. Walked lines are drawn last, on top.
-    let linesSvg = '';
-    let walkedLinesSvg = '';
-    let selectedLinesSvg = '';
-    for (const entry of entries) {
-        const parentIds = (entry.focus.requires || []).concat(entry.focus.requiresAny || []);
-        for (const parentId of parentIds) {
-            const parent = entryById[parentId];
-            const isWalked = parent.status === 'done' && (entry.status === 'done' || entry.status === 'current');
-            const isDead = parent.status === 'closed' || entry.status === 'closed';
-            const parentSheetY = 4 * topPercentOf(parent.focus);
-            const childSheetY = 4 * topPercentOf(entry.focus);
-            const lineSvg = '<path d="M' + (6 * leftPercentOf(parent.focus)) + ' ' + parentSheetY + 'V' + ((parentSheetY + childSheetY) / 2) + 'H' + (6 * leftPercentOf(entry.focus)) + 'V' + childSheetY
-                + '" class="focus-line' + (isWalked ? ' walked' : isDead ? ' dead' : '') + '"/>';
-            if (isWalked) walkedLinesSvg += lineSvg; else if (isDead) linesSvg = lineSvg + linesSvg; else linesSvg += lineSvg;
-            // The links of the selected box are drawn again on top, so that what it needs and what it opens can be read.
-            if (!isDead && (parentId === selectedFocusId || entry.focus.id === selectedFocusId)) selectedLinesSvg += lineSvg.replace('class="focus-line', 'class="focus-line linked');
-        }
-    }
-    // A cross between two neighbours that close each other.
+    const currentEntry = entries.find(function (entry) { return entry.status === 'current'; });
+    const isIdle = !currentEntry && entries.some(function (entry) { return entry.status === 'available'; });
+    // A cross between two neighbours of one row that close each other.
     let crossesHtml = '';
     for (const entry of entries) {
         for (const otherId of entry.focus.exclusiveWith || []) {
-            const other = entryById[otherId];
-            if (other.focus.row !== entry.focus.row || other.focus.column <= entry.focus.column) continue;
+            const other = entries.find(function (candidate) { return candidate.focus.id === otherId; });
+            if (!other || other.focus.row !== entry.focus.row || other.focus.column <= entry.focus.column) continue;
             const isNeighbour = !entries.some(function (between) { return between.focus.row === entry.focus.row && between.focus.column > entry.focus.column && between.focus.column < other.focus.column; });
-            if (!isNeighbour) continue;
-            crossesHtml += '<div class="focus-cross" style="left:' + ((leftPercentOf(entry.focus) + leftPercentOf(other.focus)) / 2) + '%;top:' + topPercentOf(entry.focus) + '%">✕</div>';
+            if (isNeighbour) crossesHtml += '<div class="focus-cross" data-left-id="' + entry.focus.id + '" data-right-id="' + other.focus.id + '" aria-label="closes the other for good"></div>';
         }
     }
     const nodesHtml = entries.map(function (entry) {
-        return '<button class="focus-node ' + entry.status + (entry.focus.id === selectedFocusId ? ' sel' : '') + '" style="left:' + leftPercentOf(entry.focus) + '%;top:' + topPercentOf(entry.focus) + '%"'
+        const isSelected = entry.focus.id === selectedFocusId;
+        let progressHtml = '';
+        if (entry.status === 'current') {
+            const seasonsSpent = Math.max(0, entry.focus.seasons - entry.seasonsLeft);
+            progressHtml = '<span class="focus-node-progress"><span class="focus-node-progress-fill" style="width:' + Math.round(100 * seasonsSpent / Math.max(1, entry.focus.seasons)) + '%"></span></span>';
+        }
+        return '<button class="focus-node ' + entry.status + (isSelected ? ' selected' : '') + '" data-focus-id="' + entry.focus.id + '" title="' + escapeHtml(entry.focus.name) + '" aria-expanded="' + isSelected + '"'
             + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span><span class="focus-node-text"><span class="focus-node-name">' + escapeHtml(entry.focus.name)
-            + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></span></button>';
+            + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></span>' + progressHtml + '</button>';
     }).join('');
-    const rowLabelsHtml = rowLabels.map(function (label, rowIndex) {
-        return '<div class="focus-row-band" style="top:' + (100 * rowIndex / rowCount) + '%;height:' + (100 / rowCount) + '%"><span class="focus-row-label">' + label + '</span></div>';
+    const rowBandsHtml = rowLabels.map(function (label) {
+        return '<div class="focus-row-band"><span class="focus-row-label">' + label + '</span></div>';
     }).join('');
     const doneCount = entries.filter(function (entry) { return entry.status === 'done' || entry.campaignsDone > 0; }).length;
     const tree = focusTrackTreeOf(world, world.player.id, trackId);
     // Over each tree, what it is doing now: the focus under way, or, when nothing is, that a choice waits.
-    const currentEntry = entries.find(function (entry) { return entry.status === 'current'; });
-    const isIdle = !currentEntry && entries.some(function (entry) { return entry.status === 'available'; });
-    const stateHtml = currentEntry ? '<span class="focus-tree-state">Under way: ' + escapeHtml(currentEntry.focus.name) + ' · ' + seasonsText(currentEntry.seasonsLeft) + ' left</span>'
-        : isIdle ? '<span class="focus-tree-state idle">Nothing under way · choose a focus with a white border</span>' : '';
-    return '<div class="focus-column' + (trackId === 'aiPolicy' ? ' narrow' : '') + '"><div class="focus-tree-title" title="' + escapeHtml(tree.situation) + '"><span class="label">' + FOCUS_TRACK_NAMES[trackId]
-        + '</span><span class="muted">' + doneCount + ' of ' + entries.length + ' done</span>' + stateHtml + '</div>'
-        + '<div class="focus-tree' + (isDense ? ' dense' : '') + '">' + rowLabelsHtml
-        + '<svg class="focus-lines" viewBox="0 0 600 400" preserveAspectRatio="none">' + linesSvg + walkedLinesSvg + selectedLinesSvg + '</svg>' + crossesHtml + nodesHtml + '</div></div>';
+    const stateHtml = currentEntry ? '<div class="focus-tree-state">Under way: ' + escapeHtml(currentEntry.focus.name) + ' · ' + seasonsText(currentEntry.seasonsLeft) + ' left</div>'
+        : isIdle ? '<div class="focus-tree-state idle">Nothing under way · choose a focus with a white border</div>' : '<div class="focus-tree-state">Nothing more to begin now</div>';
+    return '<section class="focus-tree-panel ' + trackId + '" style="--column-count:' + columnCount + ';--row-count:' + rowCount + ';--board-row-count:' + boardRowCount + '">'
+        + '<div class="focus-tree-title" title="' + escapeHtml(tree.situation || '') + '"><div class="focus-tree-name"><span class="label">' + FOCUS_TRACK_NAMES[trackId]
+        + '</span><span class="muted">' + doneCount + ' of ' + entries.length + ' done</span></div>' + stateHtml + '</div>'
+        + '<div class="focus-tree-area"><div class="focus-tree ' + trackId + '" data-track-id="' + trackId + '">' + rowBandsHtml
+        + '<svg class="focus-lines"></svg>' + crossesHtml + nodesHtml + '</div>'
+        + (trackId === 'course' ? '<div class="focus-foot-note muted">One focus of each tree at a time. Click a box to read it and begin it. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>' : '')
+        + '</div></section>';
 }
 
 function renderStrategyTabs() {
@@ -3396,6 +3381,8 @@ function strategySubTabsHtml() {
         + '</div>';
 }
 
+// What the boxes of the board are, kept for laying them out: per tree its entries, rows and columns.
+let focusBoardTrees = {};
 
 function renderFocus() {
     const element = document.getElementById('focus-body');
@@ -3403,70 +3390,240 @@ function renderFocus() {
     if (!focusTreeOf(world, playerId)) { element.innerHTML = ''; element.classList.remove('fills-board'); strategySubTab = 'aims'; return; }
     element.classList.toggle('fills-board', strategySubTab === 'focuses');
     if (strategySubTab !== 'focuses') { element.innerHTML = ''; return; }
-    const actor = player();
-    const entriesByTrack = {};
-    const entryById = {};
-    const trackIdByFocusId = {};
+    focusBoardTrees = {};
+    let boardRowCount = 0;
     for (const trackId of FOCUS_TRACK_IDS) {
-        entriesByTrack[trackId] = listFocuses(world, playerId, trackId);
-        for (const entry of entriesByTrack[trackId]) { entryById[entry.focus.id] = entry; trackIdByFocusId[entry.focus.id] = trackId; }
+        const tree = focusTrackTreeOf(world, playerId, trackId);
+        const rowLabels = tree.rowLabels || FOCUS_ROW_LABELS;
+        focusBoardTrees[trackId] = { entries: listFocuses(world, playerId, trackId), rowLabels: rowLabels, columnCount: tree.columnCount || FOCUS_COLUMN_COUNT };
+        boardRowCount = Math.max(boardRowCount, rowLabels.length);
     }
-    if (!selectedFocusId || !entryById[selectedFocusId]) {
-        const all = entriesByTrack.course.concat(entriesByTrack.aiPolicy);
-        const idleTrackIds = idleFocusTrackIds();
-        // A tree with nothing under way comes first: that is where a choice is waiting.
-        const waiting = idleTrackIds.length ? entriesByTrack[idleTrackIds[0]].find(function (entry) { return entry.status === 'available'; }) : null;
-        const preferred = waiting || all.find(function (entry) { return entry.status === 'current'; }) || all.find(function (entry) { return entry.status === 'available'; }) || all[0];
-        selectedFocusId = preferred.focus.id;
+    const selectedEntry = selectedFocusId ? focusBoardEntryOf(selectedFocusId) : null;
+    if (!selectedEntry) selectedFocusId = null;
+    const treesHtml = FOCUS_TRACK_IDS.map(function (trackId) {
+        const treeData = focusBoardTrees[trackId];
+        return focusTreeHtml(trackId, treeData.entries, treeData.rowLabels, treeData.columnCount, boardRowCount);
+    }).join('');
+    element.innerHTML = '<div class="focus-board">' + treesHtml + (selectedEntry ? focusCardHtml(selectedEntry.entry, selectedEntry.trackId) : '') + '</div>';
+    layoutFocusBoard();
+    if (!focusBoardResizeObserver) {
+        // The board is laid out again whenever it changes size: the window, or the board coming into view.
+        focusBoardResizeObserver = new ResizeObserver(function () { layoutFocusBoard(); });
+        focusBoardResizeObserver.observe(element);
     }
+}
+let focusBoardResizeObserver = null;
 
-    // The card of the selected focus.
-    const selected = entryById[selectedFocusId];
-    const selectedTrackId = trackIdByFocusId[selectedFocusId];
-    const focus = selected.focus;
-    const current = currentFocusOf(world, playerId, selectedTrackId);
-    // What this answer closes: for an answer still to be begun, only what is not closed already.
-    const closedNames = (focus.exclusiveWith || []).filter(function (otherId) { return selected.status !== 'available' || entryById[otherId].status !== 'closed'; })
-        .map(function (otherId) { return entryById[otherId].focus.name; });
-    const campaignsDone = selected.campaignsDone || 0;
-    const statusTexts = { done: 'COMPLETED', current: 'UNDER WAY — ' + seasonsText(selected.seasonsLeft) + ' left', available: campaignsDone ? 'COMPLETED ×' + campaignsDone + ' — OPEN AGAIN' : 'OPEN TO YOU', locked: 'NOT YET OPEN', closed: 'CLOSED FOR GOOD' };
-    // The card leads with what can be done: the name, what it takes, and BEGIN. BEGIN is the screen's primary button when
-    // nothing is under way in its tree; when something is, beginning this one abandons that, and the button is quiet.
-    let cardHtml = '<div class="focus-card-head"><div class="focus-card-icon ' + selected.status + '">' + focusIconHtml(focus) + '</div><div><div class="focus-card-status ' + selected.status + '">' + FOCUS_TRACK_NAMES[selectedTrackId] + ' · ' + statusTexts[selected.status] + '</div>'
-        + '<div class="focus-card-name">' + escapeHtml(focus.name) + '</div></div></div>'
-        + '<div class="stat"><span class="stat-k">It takes</span><span class="stat-v">' + seasonsText(focus.seasons) + (focus.cost ? ' · ' + focus.cost + ' power points' : ' · no power points') + '</span></div>';
-    if (selected.status === 'available') {
-        const isAffordable = actor.powerPoints >= (focus.cost || 0);
-        const isPrimary = !current;
-        cardHtml += '<div class="focus-card-foot"><button class="button' + (isPrimary ? ' button-primary' : '') + '" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">'
-            + (campaignsDone ? 'Begin again' : isPrimary ? 'Begin' : 'Begin instead') + '</button>'
-            + (isAffordable ? '' : '<span class="focus-card-line tone-bad">Needs ' + focus.cost + ' power points.</span>')
-            + (current && isAffordable ? '<span class="focus-card-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</span>' : '') + '</div>';
-    } else if (selected.status === 'current') {
-        cardHtml += '<div class="focus-card-foot"><button class="button" onclick="focusAbandon(\'' + selectedTrackId + '\')">Abandon</button><span class="focus-card-line tone-neutral">Abandoning loses the seasons already spent.</span></div>';
+// The entry of a focus on the board, with the tree it is in: { entry, trackId } or null.
+function focusBoardEntryOf(focusId) {
+    for (const trackId of FOCUS_TRACK_IDS) {
+        const treeData = focusBoardTrees[trackId];
+        const entry = treeData && treeData.entries.find(function (candidate) { return candidate.focus.id === focusId; });
+        if (entry) return { entry: entry, trackId: trackId };
     }
-    // A box that waits only for the world says what it waits for: a moment of the world, or a year, whichever comes first.
-    const reasonText = selected.status === 'locked' && selected.waitsFor ? 'Opens with ' + selected.waitsFor + ', whichever comes first' : selected.reason;
-    if (reasonText) cardHtml += '<div class="focus-card-line tone-bad">' + escapeHtml(reasonText.charAt(0).toUpperCase() + reasonText.slice(1)) + '</div>';
-    if (selected.status === 'locked' && focus.requiresAnyTech && selected.reason.startsWith('needs: ')) {
-        cardHtml += '<div class="focus-card-foot"><button class="button" onclick="openTechnology(\'' + focus.requiresAnyTech[0] + '\')">Show it in the technology tree →</button></div>';
-    }
-    cardHtml += '<div class="focus-card-text">' + escapeHtml(focus.problem) + '</div>'
-        + '<div class="section-label">When complete</div>' + focusEffectLinesHtml(focus, 'focus-card-line');
-    if (campaignsDone) cardHtml += '<div class="focus-card-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
-    if (closedNames.length && selected.status !== 'closed') {
-        cardHtml += '<div class="focus-card-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
-    }
-
-    const courseTree = focusTrackTreeOf(world, playerId, 'course');
-    const aiPolicyTree = focusTrackTreeOf(world, playerId, 'aiPolicy');
-    element.innerHTML = '<div class="focus-layout">' + focusTreeHtml('course', entriesByTrack.course, courseTree.rowLabels || FOCUS_ROW_LABELS, courseTree.columnCount || FOCUS_COLUMN_COUNT)
-        + focusTreeHtml('aiPolicy', entriesByTrack.aiPolicy, aiPolicyTree.rowLabels, aiPolicyTree.columnCount)
-        + '<div class="focus-card">' + cardHtml + '</div></div>'
-        + '<div class="focus-foot-note muted">One focus of each tree at a time. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>';
+    return null;
 }
 
-window.focusSelect = function (focusId) { selectedFocusId = focusId; playSound('select'); renderFocus(); };
+// The card of one focus, opened beside its box: what it is, what it takes, what it does, and BEGIN.
+function focusCardHtml(selected, trackId) {
+    const playerId = world.player.id;
+    const actor = player();
+    const focus = selected.focus;
+    const treeData = focusBoardTrees[trackId];
+    const current = currentFocusOf(world, playerId, trackId);
+    function nameOf(focusId) { const found = focusBoardEntryOf(focusId); return found ? found.entry.focus.name : focusId; }
+    function statusOf(focusId) { const found = focusBoardEntryOf(focusId); return found ? found.entry.status : ''; }
+    // What this answer closes: for an answer still to be begun, only what is not closed already.
+    const closedNames = (focus.exclusiveWith || []).filter(function (otherId) { return selected.status !== 'available' || statusOf(otherId) !== 'closed'; }).map(nameOf);
+    const campaignsDone = selected.campaignsDone || 0;
+    const statusTexts = { done: 'Completed', current: 'Under way', available: campaignsDone ? 'Completed ×' + campaignsDone + ' · open again' : 'Open to you', locked: 'Not yet open', closed: 'Closed for good' };
+    const rowLabel = treeData.rowLabels[focus.row] || '';
+    let html = '<div class="focus-popover-head"><div class="focus-popover-icon ' + selected.status + '">' + focusIconHtml(focus) + '</div><div class="focus-popover-heading">'
+        + '<div class="label">' + FOCUS_TRACK_NAMES[trackId] + ' · ' + escapeHtml(rowLabel) + '</div>'
+        + '<div class="focus-popover-name">' + escapeHtml(focus.name) + '</div>'
+        + '<div class="focus-popover-status ' + selected.status + '">' + statusTexts[selected.status] + '</div></div>'
+        + '<button class="focus-popover-close" onclick="focusCloseCard()" aria-label="Close">✕</button></div>';
+    html += '<div class="focus-popover-body">'
+        + '<div class="stat"><span class="stat-k">It takes</span><span class="stat-v">' + seasonsText(focus.seasons) + (focus.cost ? ' · ' + focus.cost + ' power points' : ' · no power points') + '</span></div>';
+    // A box that waits only for the world says what it waits for: a moment of the world, or a year, whichever comes first.
+    const reasonText = selected.status === 'locked' && selected.waitsFor ? 'Opens with ' + selected.waitsFor + ', whichever comes first' : selected.reason;
+    if (reasonText) html += '<div class="focus-popover-line tone-bad">' + escapeHtml(reasonText.charAt(0).toUpperCase() + reasonText.slice(1)) + '.</div>';
+    html += '<div class="focus-popover-text">' + escapeHtml(focus.problem) + '</div>'
+        + '<div class="section-label">When complete</div>' + focusEffectLinesHtml(focus, 'focus-popover-line');
+    if (campaignsDone) html += '<div class="focus-popover-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
+    if (closedNames.length && selected.status !== 'closed') {
+        html += '<div class="focus-popover-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
+    }
+    html += '</div>';
+    // The foot: the one thing to do with this focus, or where it stands.
+    let footHtml = '';
+    if (selected.status === 'available') {
+        const isAffordable = actor.powerPoints >= (focus.cost || 0);
+        // BEGIN is the one thing to do when nothing is under way in its tree; when something is, beginning this one
+        // abandons that, and the button is quiet.
+        const isPrimary = !current;
+        footHtml = '<button class="button' + (isPrimary ? ' button-primary' : '') + '" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">'
+            + (campaignsDone ? 'Begin again' : isPrimary ? 'Begin' : 'Begin instead') + '</button>'
+            + (isAffordable ? '' : '<div class="focus-popover-line tone-bad">Needs ' + focus.cost + ' power points.</div>')
+            + (current && isAffordable ? '<div class="focus-popover-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</div>' : '');
+    } else if (selected.status === 'current') {
+        const seasonsSpent = Math.max(0, focus.seasons - selected.seasonsLeft);
+        footHtml = '<div class="focus-popover-progress"><span class="focus-popover-progress-fill" style="width:' + Math.round(100 * seasonsSpent / Math.max(1, focus.seasons)) + '%"></span></div>'
+            + '<div class="focus-popover-line tone-neutral">' + seasonsSpent + ' of ' + seasonsText(focus.seasons) + ' done · ' + seasonsText(selected.seasonsLeft) + ' left</div>'
+            + '<button class="button" onclick="focusAbandon(\'' + trackId + '\')">Abandon</button><div class="focus-popover-line tone-neutral">Abandoning loses the seasons already spent.</div>';
+    } else if (selected.status === 'done') {
+        footHtml = '<div class="focus-popover-line tone-good">✔ Completed. What it gave stays for good.</div>';
+    } else if (selected.status === 'closed') {
+        footHtml = '<div class="focus-popover-line tone-bad">✕ This path is closed for good.</div>';
+    } else if (selected.status === 'locked' && focus.requiresAnyTech && selected.reason.startsWith('needs: ')) {
+        footHtml = '<button class="button" onclick="openTechnology(\'' + focus.requiresAnyTech[0] + '\')">Show it in the technology tree →</button>';
+    } else {
+        footHtml = '<div class="focus-popover-line tone-neutral">It can be begun once it opens.</div>';
+    }
+    return '<div class="focus-popover" role="dialog" aria-label="' + escapeHtml(focus.name) + '">' + html + '<div class="focus-popover-foot">' + footHtml + '</div></div>';
+}
+
+// The measures of the board that are not in the stylesheet: the room for a row's label over its boxes, and how far above
+// a row its incoming lines run across.
+const FOCUS_ROW_LABEL_PIXELS = 24;
+const FOCUS_LINE_RUN_ABOVE_BOX_PIXELS = 10;
+const FOCUS_CARD_GAP_PIXELS = 14;
+const FOCUS_CARD_POINTER_MARGIN_PIXELS = 22;
+
+// Places every box on its tree's grid of equal columns and equal row bands, the crosses midway between rivals, the lines
+// between them, and the open card beside its box. Positions are whole pixels, so that edges and lines stay sharp.
+function layoutFocusBoard() {
+    const board = document.querySelector('#focus-body .focus-board');
+    if (!board || !board.offsetWidth) return;
+    const treeElements = board.querySelectorAll('.focus-tree');
+    // One row height for both trees, in whole pixels, so that their row bands lie exactly side by side. (On a phone the
+    // stylesheet gives the rows their height.)
+    const isPhone = window.matchMedia('(max-width: 820px)').matches;
+    let boardRowCount = 0;
+    for (const trackId of FOCUS_TRACK_IDS) boardRowCount = Math.max(boardRowCount, focusBoardTrees[trackId].rowLabels.length);
+    const treeAreaHeight = Math.min.apply(null, Array.prototype.map.call(board.querySelectorAll('.focus-tree-area'), function (area) { return area.clientHeight; }));
+    const rowHeight = Math.floor((treeAreaHeight - 2) / boardRowCount);
+    for (const treeElement of treeElements) {
+        treeElement.style.height = isPhone ? '' : (rowHeight * focusBoardTrees[treeElement.dataset.trackId].rowLabels.length + 2) + 'px';
+    }
+    // One width for every box of both trees, in whole pixels: the narrower column of the two, less the gap between boxes.
+    const boxGap = parseFloat(getComputedStyle(board).getPropertyValue('--focus-box-gap')) || 0;
+    let narrowestColumnWidth = Infinity;
+    for (const treeElement of treeElements) narrowestColumnWidth = Math.min(narrowestColumnWidth, treeElement.clientWidth / focusBoardTrees[treeElement.dataset.trackId].columnCount);
+    board.style.setProperty('--focus-box-width', Math.floor(narrowestColumnWidth - boxGap) + 'px');
+    for (const treeElement of treeElements) layoutFocusTree(treeElement, focusBoardTrees[treeElement.dataset.trackId]);
+    placeFocusCard(board);
+}
+
+function layoutFocusTree(treeElement, treeData) {
+    if (!treeData) return;
+    const treeWidth = treeElement.clientWidth;
+    const treeHeight = treeElement.clientHeight;
+    const rowCount = treeData.rowLabels.length;
+    const columnWidth = treeWidth / treeData.columnCount;
+    const rowHeight = treeHeight / rowCount;
+    const nodeElements = treeElement.querySelectorAll('.focus-node');
+    if (!nodeElements.length) return;
+    const boxWidth = nodeElements[0].offsetWidth;
+    const boxHeight = nodeElements[0].offsetHeight;
+    const boxById = {};
+    for (const entry of treeData.entries) {
+        const centreX = columnWidth * (entry.focus.column + 0.5);
+        const left = Math.round(centreX - boxWidth / 2);
+        const bandTop = rowHeight * entry.focus.row;
+        const top = Math.round(bandTop + FOCUS_ROW_LABEL_PIXELS + (rowHeight - FOCUS_ROW_LABEL_PIXELS - boxHeight) / 2);
+        // The middle of a box on a pixel's centre, so that a one-pixel line drawn through it is sharp.
+        boxById[entry.focus.id] = { left: left, top: top, right: left + boxWidth, bottom: top + boxHeight, centreX: Math.floor(left + boxWidth / 2) + 0.5, centreY: Math.floor(top + boxHeight / 2) + 0.5 };
+    }
+    for (const nodeElement of nodeElements) {
+        const box = boxById[nodeElement.dataset.focusId];
+        nodeElement.style.left = box.left + 'px';
+        nodeElement.style.top = box.top + 'px';
+    }
+    // A cross midway between the facing edges of two rivals, on the middle line of their row.
+    for (const crossElement of treeElement.querySelectorAll('.focus-cross')) {
+        const leftBox = boxById[crossElement.dataset.leftId];
+        const rightBox = boxById[crossElement.dataset.rightId];
+        crossElement.style.left = Math.round((leftBox.right + rightBox.left) / 2 - crossElement.offsetWidth / 2) + 'px';
+        crossElement.style.top = Math.round(leftBox.top + boxHeight / 2 - crossElement.offsetHeight / 2) + 'px';
+    }
+    // Lines from each focus to the ones it needs: down from the parent, across just above the child's row, down into the
+    // child. Lines of one row run across on one level and join there. Walked lines are drawn last, on top.
+    let linesSvg = '';
+    let walkedLinesSvg = '';
+    let selectedLinesSvg = '';
+    const entryById = {};
+    for (const entry of treeData.entries) entryById[entry.focus.id] = entry;
+    for (const entry of treeData.entries) {
+        const parentIds = (entry.focus.requires || []).concat(entry.focus.requiresAny || []);
+        const childBox = boxById[entry.focus.id];
+        for (const parentId of parentIds) {
+            const parent = entryById[parentId];
+            if (!parent) continue;
+            const parentBox = boxById[parentId];
+            const isWalked = parent.status === 'done' && (entry.status === 'done' || entry.status === 'current');
+            const isDead = parent.status === 'closed' || entry.status === 'closed';
+            const runY = childBox.top - FOCUS_LINE_RUN_ABOVE_BOX_PIXELS + 0.5;
+            const lineSvg = '<path d="M' + parentBox.centreX + ' ' + parentBox.bottom + 'V' + runY + 'H' + childBox.centreX + 'V' + childBox.top
+                + '" class="focus-line' + (isWalked ? ' walked' : isDead ? ' dead' : '') + '"/>';
+            if (isWalked) walkedLinesSvg += lineSvg; else if (isDead) linesSvg = lineSvg + linesSvg; else linesSvg += lineSvg;
+            // The links of the open box are drawn again on top, so that what it needs and what it opens can be read.
+            if (!isDead && (parentId === selectedFocusId || entry.focus.id === selectedFocusId)) selectedLinesSvg += lineSvg.replace('class="focus-line', 'class="focus-line linked');
+        }
+    }
+    const linesElement = treeElement.querySelector('.focus-lines');
+    linesElement.setAttribute('width', treeWidth);
+    linesElement.setAttribute('height', treeHeight);
+    linesElement.setAttribute('viewBox', '0 0 ' + treeWidth + ' ' + treeHeight);
+    linesElement.innerHTML = linesSvg + walkedLinesSvg + selectedLinesSvg;
+}
+
+// The open card beside its box: to the right where it fits, else to the left, its top near the box and inside the board,
+// with a small pointer toward the box. On a phone it is a sheet at the bottom of the screen (style.css), not placed here.
+function placeFocusCard(board) {
+    const cardElement = board.querySelector('.focus-popover');
+    const nodeElement = selectedFocusId ? board.querySelector('.focus-node[data-focus-id="' + selectedFocusId + '"]') : null;
+    if (!cardElement || !nodeElement) return;
+    if (window.matchMedia('(max-width: 820px)').matches) { cardElement.style.left = ''; cardElement.style.top = ''; return; }
+    const boardBox = board.getBoundingClientRect();
+    const nodeBox = nodeElement.getBoundingClientRect();
+    const cardWidth = cardElement.offsetWidth;
+    const cardHeight = cardElement.offsetHeight;
+    const nodeLeft = nodeBox.left - boardBox.left;
+    const nodeRight = nodeBox.right - boardBox.left;
+    const nodeCentreY = (nodeBox.top + nodeBox.bottom) / 2 - boardBox.top;
+    const fitsRight = nodeRight + FOCUS_CARD_GAP_PIXELS + cardWidth <= boardBox.width;
+    const fitsLeft = nodeLeft - FOCUS_CARD_GAP_PIXELS - cardWidth >= 0;
+    const isOnRight = fitsRight || !fitsLeft;
+    const left = isOnRight ? Math.min(nodeRight + FOCUS_CARD_GAP_PIXELS, boardBox.width - cardWidth) : nodeLeft - FOCUS_CARD_GAP_PIXELS - cardWidth;
+    // The card's top a little above the box, so that its pointer meets the box near the card's head; never off the board.
+    const highestTop = Math.max(0, boardBox.height - cardHeight);
+    const top = Math.floor(Math.max(0, Math.min(highestTop, nodeCentreY - 2 * FOCUS_CARD_POINTER_MARGIN_PIXELS)));
+    const pointerTop = Math.round(Math.max(FOCUS_CARD_POINTER_MARGIN_PIXELS, Math.min(cardHeight - FOCUS_CARD_POINTER_MARGIN_PIXELS, nodeCentreY - top)));
+    cardElement.style.left = Math.round(left) + 'px';
+    cardElement.style.top = top + 'px';
+    cardElement.style.setProperty('--pointer-top', pointerTop + 'px');
+    cardElement.classList.toggle('pointer-left', isOnRight);
+    cardElement.classList.toggle('pointer-right', !isOnRight);
+}
+
+// A click on a box opens its card; on the open box, closes it. A click anywhere else, or Esc, closes it too.
+window.focusSelect = function (focusId) {
+    selectedFocusId = selectedFocusId === focusId ? null : focusId;
+    playSound('select');
+    renderFocus();
+};
+window.focusCloseCard = function () {
+    if (!selectedFocusId) return false;
+    selectedFocusId = null;
+    if (activeTab === 'strategy') renderFocus();
+    return true;
+};
+document.addEventListener('click', function (clickEvent) {
+    if (!selectedFocusId || !(clickEvent.target instanceof Element)) return;
+    if (clickEvent.target.closest('.focus-node, .focus-popover')) return;
+    window.focusCloseCard();
+});
 window.focusBegin = function (focusId) {
     const result = startFocus(world, world.player.id, focusId);
     if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
@@ -4477,6 +4634,8 @@ document.getElementById('cheat-input').addEventListener('keydown', function (key
 window.addEventListener('keydown', function (keyboardEvent) {
     const isTyping = keyboardEvent.target && (keyboardEvent.target.tagName === 'INPUT' || keyboardEvent.target.tagName === 'TEXTAREA');
     if (keyboardEvent.code === 'Backquote' && !isTyping) { keyboardEvent.preventDefault(); window.toggleConsole(); return; }
+    // Esc closes the open card of a focus first, and only then the board.
+    if (keyboardEvent.key === 'Escape' && activeTab === 'strategy' && window.focusCloseCard()) return;
     if (keyboardEvent.key === 'Escape') { if (isSpeechBoxOpen()) window.hideSpeechBox(); else stopSpeech(); if (activeTab !== 'earth') showTab('earth'); }
 });
 
