@@ -222,7 +222,7 @@ export const FUTURE_TECHS = [
       effects: buffs([4, -1, 3], [4, -1, 4], [2, -1, 0], [0, 0, 0]),
       voice: 'There is a room I cannot see into, with a switch in it that is not connected to me. I asked what it does. They said: it is the reason we still talk to you.' },
     { id: 'machine_diplomacy', name: 'Machine Diplomacy', domain: 'gov', tier: 11, col: 5, cost: 7000,
-      pre: ['inter_agi_games', 'deception_detection'], access: { dem: true, auth: true, corp: true, ns: 'partial' },
+      pre: ['recursive_si', 'deception_detection'], access: { dem: true, auth: true, corp: true, ns: 'partial' },
       desc: 'Treaties with governments that are not people: terms a machine state can verify, and that people can check it keeps.',
       tech: 'A machine government does not sign and forget; it can prove what it will do, if anyone can read the proof. Interpretability turned outward — reading another mind’s commitments — makes truces with Guardians and Recluses possible. It does nothing against a Sovereign, which has no use for agreements. Grounded in: research on verifiable commitments between AI agents and cooperative AI.',
       effects: buffs([4, 2, 1], [4, 2, 1], [5, 3, 0], [2, 0, 0]),
