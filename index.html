@@ -17,8 +17,8 @@
 <div id="screen-intro" class="screen off">
     <div class="box">
         <div class="art-wide art-title" id="title-art"></div>
-        <div class="game-title">THE LAST DAY OF AIs</div>
-        <div class="game-sub">2027 to 2055, as the machines arrive. Nine ways the world can end, and a cause of your own.</div>
+        <h1 class="game-title">THE LAST DAY OF <span class="game-title-machine">AIs</span></h1>
+        <div class="label game-sub">2027 to 2055, as the machines arrive. Nine ways the world can end, and a cause of your own.</div>
         <div id="story-text"></div>
         <div class="intro-buttons">
             <button class="button button-primary" onclick="enterFullScreen(); showScreen('role')">Choose your role →</button>
@@ -45,25 +45,25 @@
         <div class="secondary role-lead">Choose a kind of player, then who.</div>
         <div class="role-grid">
             <div class="role-card" id="rc-major" onclick="pickRole('major')">
-                <div class="ico">🏛️</div>
+                <div class="ico"></div>
                 <h3>Major power</h3>
                 <p>The USA, China, India or the EU: an army, a camp of client states, and the laboratories that build the machines.</p>
                 <div class="tags"><span class="tag">War</span><span class="tag">Diplomacy</span><span class="tag">AI Policy</span><span class="tag">Sanctions</span></div>
             </div>
             <div class="role-card" id="rc-minor" onclick="pickRole('minor')">
-                <div class="ico">🏴</div>
+                <div class="ico"></div>
                 <h3>Smaller state</h3>
                 <p>You cannot outspend a giant. Manoeuvre, secrecy and the right patron weigh more than your size.</p>
                 <div class="tags"><span class="tag">Survival</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
             </div>
             <div class="role-card" id="rc-tech" onclick="pickRole('tech')">
-                <div class="ico">💻</div>
+                <div class="ico"></div>
                 <h3>Big Tech company</h3>
                 <p>Build the machines and sell them; lobby or buy the governments meant to regulate you, or bind your models by treaty.</p>
                 <div class="tags"><span class="tag">Markets</span><span class="tag">Lobbying</span><span class="tag">AI Race</span><span class="tag">Private Army</span></div>
             </div>
             <div class="role-card" id="rc-nsa" onclick="pickRole('nsa')">
-                <div class="ico">🕯️</div>
+                <div class="ico"></div>
                 <h3>Movement</h3>
                 <p>A church, a network, an army without a state: preach, organise, wait for the crisis, convert a ruler.</p>
                 <div class="tags"><span class="tag">Ideology</span><span class="tag">Influence</span><span class="tag">Disruption</span></div>

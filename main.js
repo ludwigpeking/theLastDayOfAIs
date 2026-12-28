@@ -257,6 +257,9 @@ let briefWorld = null;
 let lastReportHtml = '';
 let isReportAfterDecisions = false;   // NEXT YEAR stopped for a decision: the season report waits until it is answered
 document.getElementById('title-art').innerHTML = titleArtSvg();
+// Each kind of player wears an emblem on its card: a great power's shield, a small state's, a company's hexagon, a movement's arch.
+const ROLE_CARD_EMBLEMS = { major: 'democracy', minor: 'alib', tech: 'corporation', nsa: 'opensoc' };
+for (const role of Object.keys(ROLE_CARD_EMBLEMS)) document.querySelector('#rc-' + role + ' .ico').innerHTML = emblemSvg(ROLE_CARD_EMBLEMS[role]);
 
 function emblemKeyFor(actorType, actor) {
     if (actorType === 'state') return actor.regime;
@@ -459,7 +462,7 @@ function renderBrief() {
                 return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
                     + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
                     + '<div class="win-now muted">now: ' + escapeHtml(String(condition.status).replace(/\s*—\s*$/, '').replace(/\s+now$/, '')) + '</div>'
-                    + '<div class="gauge-bar"><span class="gauge-fill' + (condition.met ? ' good' : ' accent') + '" style="width:' + Math.round(100 * condition.progress) + '%"></span></div></div>';
+                    + '<div class="gauge-bar"><span class="gauge-fill' + (condition.met ? ' good' : '') + '" style="width:' + Math.round(100 * condition.progress) + '%"></span></div></div>';
             }).join('') + '</div>')
         + '</div><div>' + (hasFocusTree(pickedEntity) ? briefSituationHtml() : briefDoctrinesHtml(actorType)) + '</div></div>';
     element.classList.add('on');
@@ -2327,7 +2330,7 @@ function controlWarningPageHtml() {
     const homeName = nameInSentenceOf(home);
     const isOwnState = playerType() === 'state';
     const age = ageOf(world);
-    let html = pageHeadHtml(momentArtSvg('threshold'), CONTROL_WARNING_TITLE, 'moment-threshold', seasonLabel(world) + ' · Age ' + age.numeral + ' · ' + home.name + (isOwnState ? '' : ', your home'));
+    let html = pageHeadHtml(momentArtSvg('threshold'), CONTROL_WARNING_TITLE, 'loss-of-control', seasonLabel(world) + ' · Age ' + age.numeral + ' · ' + home.name + (isOwnState ? '' : ', your home'));
     if (!home.machineWarning) {
         // Pressed on this page, and the systems answer again.
         return html + '<p class="page-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, and the systems take their orders again. '

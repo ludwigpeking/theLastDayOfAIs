@@ -2002,7 +2002,7 @@ export function doctrineIconSvg(doctrineId) {
     const iconMarkup = motifName ? (DOCTRINE_ICON_DRAWERS[motifName] || FOCUS_ICON_DRAWERS[motifName])(accent, PALETTE.pale) : generatedSigil(randomGenerator, accent, PALETTE.pale);
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
         radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
-        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', ' rx="9"' + strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
+        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
         iconMarkup + '</svg>';
 }
 
@@ -2172,7 +2172,7 @@ export function focusIconSvg(iconName, tone) {
     const iconMarkup = drawer ? drawer(accent, PALETTE.pale) : generatedSigil(createRandomGenerator(seed), accent, PALETTE.pale);
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
         radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
-        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', ' rx="9"' + strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
+        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
         iconMarkup + '</svg>';
 }
 

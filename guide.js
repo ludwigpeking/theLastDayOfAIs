@@ -465,7 +465,7 @@ function currentCard() {
             buildHtml: function () {
                 const context = { playerName: hooks.playerName(), actorType: playerActorType(), causeName: chosenCause ? chosenCause.name : null };
                 return '<div class="label guide-step">Guide · step ' + (stepIndex + 1) + ' of ' + tourSteps.length + '</div>'
-                    + '<div class="strong guide-title">' + step.title + '</div><div class="guide-text">' + step.text(context) + '</div>'
+                    + '<div class="title guide-title">' + step.title + '</div><div class="guide-text">' + step.text(context) + '</div>'
                     + (isWaiting ? '<div class="guide-wait">▸ ' + step.waitText + '</div>' : '')
                     + (isTooPoorToAct ? '<div class="guide-wait">▸ You cannot pay for any of these yet. Power points arrive when the season ends. Press NEXT.</div>' : '')
                     + (isPanelTooDear ? '<div class="guide-wait">▸ Too dear here: pick a smaller country. Or press NEXT and act later.</div>' : '')
@@ -485,7 +485,7 @@ function currentCard() {
                 const labels = lesson.opensEverything ? { usableLabels: [], laterLabels: [] } : lessonActionLabels(lesson);
                 const laterText = labels.laterLabels.length ? '<br><br>Later in this group, once it can be used: <b>' + labels.laterLabels.join('</b>, <b>') + '</b>.' : '';
                 return '<div class="label guide-step">New this season · ' + guideState.pendingLessonNumber + ' of ' + lessons.length + '</div>'
-                    + '<div class="strong guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + laterText + '</div>'
+                    + '<div class="title guide-title">' + lesson.title + '</div><div class="guide-text">' + lesson.text + (lesson.hasMilestoneNote && !hooks.hasFocusTree() ? MILESTONE_NOTE : '') + laterText + '</div>'
                     + (labels.usableLabels.length ? '<div class="guide-list">' + labels.usableLabels.map(function (label) { return '<span>' + label + '</span>'; }).join('') + '</div>' : '')
                     + '<div class="guide-foot">' + (lesson.opensEverything ? '' : endButtonHtml) + '<button class="button button-primary" onclick="guideNext()">Got it →</button></div>';
             },
