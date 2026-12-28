@@ -104,6 +104,40 @@ function eraFactor(world) {
     return clamp((yearsIn - QUIET_YEARS) / 5, 0.04, 1);
 }
 
+// Where the target makes the chips everybody races for, the quarrel is also about a prize, and a race raises its price.
+function chipPrizeChancePerYearOf(world, targetId) {
+    return (CHIP_MAKERS[targetId] || 0) >= 0.1 ? CHIP_PRIZE_CHANCE_PER_YEAR * (1 + Math.max(0, raceIntensityOf(world))) : 0;
+}
+
+// The chance per year that a regime turns a quarrel it has put off into a crisis: trouble at home, world tension, the chip prize.
+function crisisChancePerYearOf(world, aggressor, quarrel) {
+    const tensionShare = world.globals.globalTension / 100;
+    return eraFactor(world) * (0.02 + 0.5 * internalCrisisOf(aggressor) + 0.12 * tensionShare + chipPrizeChancePerYearOf(world, quarrel.targetId));
+}
+
+// Who may fight whom, for the player: the crises open now, and the quarrels most likely to become crises this year.
+// Read only; draws no random numbers. A quarrel the player would open is listed too: the player decides it.
+export function warOutlookOf(world, quarrelCount) {
+    if (!world.flashpoints) world.flashpoints = { settled: {}, restUntil: {}, crises: [] };
+    const openCrisisList = world.flashpoints.crises.map(function (crisis) {
+        return { aggressorId: crisis.aggressorId, targetId: crisis.targetId, place: crisis.place,
+            seasonsToDecision: Math.max(0, CRISIS_SEASONS - (world.turn - crisis.startTurn)) };
+    });
+    const likelyQuarrels = [];
+    for (const aggressorId of Object.keys(FLASHPOINTS)) {
+        const aggressor = world.countries[aggressorId];
+        if (!aggressor || isMachineRuled(aggressor) || aggressor.ousted) continue;
+        if (isAtWar(world, aggressorId) || aggressor.warExhaustion > 0.3) continue;
+        if (world.flashpoints.crises.some(function (crisis) { return crisis.aggressorId === aggressorId; })) continue;
+        const quarrel = openFlashpointOf(world, aggressorId);
+        if (!quarrel) continue;
+        likelyQuarrels.push({ aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place,
+            crisisChancePerYear: crisisChancePerYearOf(world, aggressor, quarrel) });
+    }
+    likelyQuarrels.sort(function (first, second) { return second.crisisChancePerYear - first.crisisChancePerYear; });
+    return { openCrises: openCrisisList, likelyQuarrels: likelyQuarrels.slice(0, quarrelCount || 3) };
+}
+
 function openCrises(world) {
     const crises = world.flashpoints.crises;
     for (const aggressorId of Object.keys(FLASHPOINTS)) {
@@ -115,9 +149,8 @@ function openCrises(world) {
         const quarrel = openFlashpointOf(world, aggressorId);
         if (!quarrel) continue;
         const severity = internalCrisisOf(aggressor);
-        // Where the target makes the chips everybody races for, the quarrel is also about a prize, and a race raises its price.
-        const chipPrize = (CHIP_MAKERS[quarrel.targetId] || 0) >= 0.1 ? CHIP_PRIZE_CHANCE_PER_YEAR * (1 + Math.max(0, raceIntensityOf(world))) : 0;
-        const annualChance = eraFactor(world) * (0.02 + 0.5 * severity + 0.12 * world.globals.globalTension / 100 + chipPrize);
+        const chipPrize = chipPrizeChancePerYearOf(world, quarrel.targetId);
+        const annualChance = crisisChancePerYearOf(world, aggressor, quarrel);
         if (nextRandom(world) >= seasonalChance(annualChance)) continue;
         const crisis = { aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place, startTurn: world.turn };
         crises.push(crisis);
