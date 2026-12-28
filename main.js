@@ -3141,15 +3141,29 @@ function shownCauseIdNow() {
 function causeColumnHtml() {
     const chosen = causeOfPlayer(world);
     const shownId = shownCauseIdNow();
-    let html = '<div class="dom-section-title">Your cause</div>'
-        + '<div class="aims-note">Declare what you work for; change it when you like. At the end the world is read against it.</div>'
-        + '<div class="cause-list">' + CAUSES.map(function (cause) {
+    // While nothing is declared and nothing is open, the list itself is the thing to do: it says so, and its edges are gold.
+    const listNeedsChoice = !chosen && !shownId;
+    let html = '<div class="dom-section-title">Your cause' + (chosen ? '' : '<span class="choose-tag">Choose one ▸</span>') + '</div>'
+        + '<div class="aims-note">Your cause is the world you play for: your own goal, beyond what your role wants. '
+        + 'Every season you see whether the world stands as it asks; in 2055 the world is judged against it. '
+        + (chosen ? 'Change it when you like.' : 'Click one to see how it is measured and what serves it, then declare it.') + '</div>'
+        + '<div class="cause-list' + (listNeedsChoice ? ' needs-choice' : '') + '">' + CAUSES.map(function (cause) {
             const isChosen = Boolean(chosen && chosen.id === cause.id);
-            return '<button class="hud-btn cause-btn' + (cause.id === shownId ? ' shown' : '') + (isChosen ? ' chosen' : '') + '" onclick="showCause(\'' + cause.id + '\')">' + (isChosen ? '✔ ' : '') + escapeHtml(cause.name) + '</button>';
+            return '<button class="hud-btn cause-btn' + (cause.id === shownId ? ' shown' : '') + (isChosen ? ' chosen' : '') + '" onclick="showCause(\'' + cause.id + '\')">'
+                + '<span class="cause-marker">' + (isChosen ? '✔' : '') + '</span>'
+                + '<span class="cause-words"><span class="cause-name">' + escapeHtml(cause.name) + '</span>'
+                + '<span class="cause-line">' + escapeHtml(cause.text) + '</span></span></button>';
         }).join('') + '</div>';
-    if (!shownId) return html + '<div class="cause-card"><div class="aims-note">No cause declared. Open one above to read what it asks and how the world stands for it.</div></div>';
+    return html;
+}
+
+// The cause the player opened, at the head of the middle column beside the list, with the button that declares it.
+function causeCardHtml() {
+    const chosen = causeOfPlayer(world);
+    const shownId = shownCauseIdNow();
+    if (!shownId) return '';
     const cause = CAUSES.find(function (candidate) { return candidate.id === shownId; });
-    html += '<div class="cause-card"><div class="strong">' + escapeHtml(cause.name) + '</div><div class="aims-note">' + escapeHtml(cause.text) + '</div>';
+    let html = '<div class="cause-card"><div class="title">' + escapeHtml(cause.name) + '</div><div class="aims-note">' + escapeHtml(cause.text) + '</div>';
     // Declaring a cause is the thing to do on this page while none is declared; changing one is a quiet choice.
     html += chosen && chosen.id === shownId ? '<div class="cause-declared good">✔ This is your cause</div>'
         : '<button class="button' + (chosen ? '' : ' button-primary') + ' cause-pick" onclick="pickCause(\'' + shownId + '\')">' + (chosen ? 'Make this your cause instead' : 'Make this your cause') + '</button>';
@@ -3232,9 +3246,9 @@ function renderStrategy() {
     } else if (shownId) {
         servingColumnHtml = servingOptionsHtml(shownId) + causeOpponentsHtml(shownId);
     } else {
-        servingColumnHtml = '<div class="dom-section-title">What serves it</div><div class="aims-note">Open a cause to see which actions and answers serve it for your role.</div>';
+        servingColumnHtml = '<div class="dom-section-title">What serves it</div><div class="aims-note">Click a cause on the left to see which actions and answers serve it for your role.</div>';
     }
-    servingColumnHtml += reachHtml();
+    servingColumnHtml = causeCardHtml() + servingColumnHtml + reachHtml();
     // Third column: the cause's measures (for the tradition of the role: its standing), the great events ahead, the doctrine.
     const outlook = terminalOutlook(world, gameData.events).slice(0, 5);
     let standingHtml = shownId === 'own_side' ? scoreSectionHtml()

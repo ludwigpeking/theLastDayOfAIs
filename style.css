@@ -945,10 +945,26 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .aims-column { min-width: 0; }
 .aims-column .dom-section-title { margin-top: 20px; }
 .aims-column .dom-section-title:first-child { margin-top: 0; }
-.cause-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
-.cause-btn { justify-content: flex-start; text-align: left; white-space: normal; padding: 7px 10px; }
-.cause-btn.shown { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 7%, transparent); border-color: var(--color-line-strong); }
-.cause-btn.chosen { color: var(--color-good); border-color: color-mix(in srgb, var(--color-good) 60%, transparent); }
+.cause-list { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 10px; }
+/* the causes are choices: each a bright row with a square marker; under the pointer its edge turns gold; the open one is
+   filled and marked on its left edge; the declared one is green with a tick */
+.cause-btn { justify-content: flex-start; gap: 10px; text-align: left; white-space: normal; padding: 10px 12px; min-height: 44px;
+    font-size: var(--size-strong); color: var(--color-text); background: color-mix(in srgb, var(--color-text) 3%, transparent); }
+.cause-marker { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+    border: 1px solid var(--color-line-strong); font-size: var(--size-label); line-height: 1; color: var(--color-space); }
+.cause-btn:hover { color: var(--color-text); border-color: color-mix(in srgb, var(--color-accent) 75%, transparent); background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
+.cause-btn:hover .cause-marker { border-color: var(--color-accent); }
+.cause-list.needs-choice .cause-btn { border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); }
+.cause-btn.shown { background: color-mix(in srgb, var(--color-text) 10%, transparent); border-color: var(--color-line-strong); box-shadow: inset 3px 0 0 var(--color-text); }
+.cause-btn.shown .cause-marker { background: var(--color-text); border-color: var(--color-text); }
+.cause-btn.chosen { color: var(--color-good); border-color: color-mix(in srgb, var(--color-good) 70%, transparent); box-shadow: inset 3px 0 0 var(--color-good); }
+.cause-btn.chosen .cause-marker { background: var(--color-good); border-color: var(--color-good); }
+.choose-tag { margin-left: 12px; color: var(--color-accent); }
+.cause-btn { align-items: flex-start; }
+.cause-btn .cause-marker { margin-top: 3px; }
+.cause-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cause-line { font-family: var(--font); font-size: var(--size-body); letter-spacing: normal; text-transform: none; color: var(--color-text-secondary); line-height: 1.4; }
+.cause-btn.chosen .cause-line { color: var(--color-text-secondary); }
 .cause-card { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 16px 18px; background: var(--frame-corners), var(--panel-shade-dense); border: none; }
 .cause-card .aims-note { margin-bottom: 4px; }
 .cause-declared { font-weight: var(--weight-strong); }
