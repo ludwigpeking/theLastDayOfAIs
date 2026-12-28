@@ -414,6 +414,54 @@ export function initGlobe({ onReady, onClick, isInteractive, isTechOpen, getCoun
     sunLight.position.set(500, 50, 500);
     scene.add(sunLight);
     scene.add(sunLight.target);
+
+    // The sun itself, where the light comes from, as a camera in orbit sees it: no air to redden it, so a white disc too
+    // bright to look at, a tight bloom that fades fast into black, and the thin spikes a lens draws from a point of light.
+    // It sits inside the starfield, so the earth hides it when the camera looks from the night side.
+    const SUN_DISTANCE = 2800;
+    function sunTexture() {
+        const textureSize = 1024, centre = textureSize / 2;
+        const sunCanvas = document.createElement('canvas');
+        sunCanvas.width = sunCanvas.height = textureSize;
+        const sunContext = sunCanvas.getContext('2d');
+        sunContext.globalCompositeOperation = 'lighter';
+        function fillGlow(colorStops) {
+            const glowGradient = sunContext.createRadialGradient(centre, centre, 0, centre, centre, centre);
+            for (const colorStop of colorStops) glowGradient.addColorStop(colorStop[0], colorStop[1]);
+            sunContext.fillStyle = glowGradient;
+            sunContext.fillRect(0, 0, textureSize, textureSize);
+        }
+        fillGlow([[0, 'rgba(225,235,255,0.10)'], [0.35, 'rgba(210,225,255,0.035)'], [1, 'rgba(200,220,255,0)']]);   // faint wide halo
+        fillGlow([[0, 'rgba(255,255,255,1)'], [0.022, 'rgba(255,255,255,1)'], [0.04, 'rgba(255,253,245,0.55)'],
+            [0.09, 'rgba(250,248,240,0.14)'], [0.2, 'rgba(240,245,255,0.03)'], [1, 'rgba(240,245,255,0)']]);       // disc and bloom
+        function drawSpike(angleRadians, halfLength, lineWidth, peakOpacity) {
+            const directionX = Math.cos(angleRadians), directionY = Math.sin(angleRadians);
+            const spikeGradient = sunContext.createLinearGradient(centre - directionX * halfLength, centre - directionY * halfLength, centre + directionX * halfLength, centre + directionY * halfLength);
+            spikeGradient.addColorStop(0, 'rgba(255,255,255,0)');
+            spikeGradient.addColorStop(0.5, 'rgba(255,255,255,' + peakOpacity + ')');
+            spikeGradient.addColorStop(1, 'rgba(255,255,255,0)');
+            sunContext.strokeStyle = spikeGradient;
+            sunContext.lineWidth = lineWidth;
+            sunContext.lineCap = 'round';
+            sunContext.beginPath();
+            sunContext.moveTo(centre - directionX * halfLength, centre - directionY * halfLength);
+            sunContext.lineTo(centre + directionX * halfLength, centre + directionY * halfLength);
+            sunContext.stroke();
+        }
+        drawSpike(0, centre * 0.95, 2.2, 0.55);
+        drawSpike(Math.PI / 2, centre * 0.7, 2, 0.4);
+        drawSpike(Math.PI / 4, centre * 0.32, 1.4, 0.22);
+        drawSpike(-Math.PI / 4, centre * 0.32, 1.4, 0.22);
+        const texture = new THREE.CanvasTexture(sunCanvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+    }
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: sunTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+    }));
+    sunSprite.scale.set(1400, 1400, 1);
+    sunSprite.position.copy(sunLight.position).normalize().multiplyScalar(SUN_DISTANCE);
+    scene.add(sunSprite);
     scene.add(new THREE.AmbientLight(0x8ba5d3, 0.4));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
