@@ -81,6 +81,22 @@ const TC_COLUMN_STEP=TC_BOX_WIDTH+TC_COLUMN_GAP,TC_ROW_STEP=TC_BOX_HEIGHT+TC_ROW
 const TC_TREE_WIDTH=2*TC_PADDING+TC_TIER_COUNT*TC_COLUMN_STEP-TC_COLUMN_GAP;
 const TC_TREE_HEIGHT=TC_HEADER_HEIGHT+2*TC_PADDING+TC_ROW_COUNT*TC_ROW_STEP-TC_ROW_GAP;
 const TC_DPR=window.devicePixelRatio||1;
+// The tree is enlarged by a CSS transform, so it is drawn at the zoom it is shown at: pixels of the canvas per pixel of
+// the tree = screen pixels × zoom. Bounded, so the canvas stays within what browsers draw.
+const TC_LARGEST_CANVAS_SIDE=16000,TC_LARGEST_CANVAS_AREA=120e6;
+let tcDrawnPixelsPerTreePixel=0;
+function tcPixelsPerTreePixelNow(){
+  const wanted=TC_DPR*Math.max(1,tcT.s);
+  const bySide=TC_LARGEST_CANVAS_SIDE/Math.max(TC_TREE_WIDTH,TC_TREE_HEIGHT);
+  const byArea=Math.sqrt(TC_LARGEST_CANVAS_AREA/(TC_TREE_WIDTH*TC_TREE_HEIGHT));
+  return Math.min(wanted,bySide,byArea);
+}
+// After a zoom has settled, draw again at the new sharpness.
+let tcSharpenTimer=null;
+function tcSharpenSoon(){
+  clearTimeout(tcSharpenTimer);
+  tcSharpenTimer=setTimeout(function(){if(Math.abs(tcPixelsPerTreePixelNow()-tcDrawnPixelsPerTreePixel)>0.01)tcDraw();},150);
+}
 // The tree draws its interface in the colours of the design system (style.css): read from the tokens at every drawing, so
 // that the age of the world, which changes the accent, changes the tree too. Only the colours of the lines of work
 // (TC_DOM_META) are the tree's own: they carry data. Every token colour is a six-digit hex, so that an alpha can be added.
@@ -183,8 +199,9 @@ function tcNameLines(name,widthLimit){
 function tcDraw(){
   if(!tcCV)return;
   if(tcWrap.clientHeight&&tcWrap.clientHeight!==tcFittedViewHeight)tcFitView();
-  tcCV.width=TC_TREE_WIDTH*TC_DPR;tcCV.height=TC_TREE_HEIGHT*TC_DPR;tcCV.style.width=TC_TREE_WIDTH+'px';tcCV.style.height=TC_TREE_HEIGHT+'px';
-  tcCtx.setTransform(TC_DPR,0,0,TC_DPR,0,0);tcCtx.clearRect(0,0,TC_TREE_WIDTH,TC_TREE_HEIGHT);
+  tcDrawnPixelsPerTreePixel=tcPixelsPerTreePixelNow();
+  tcCV.width=Math.round(TC_TREE_WIDTH*tcDrawnPixelsPerTreePixel);tcCV.height=Math.round(TC_TREE_HEIGHT*tcDrawnPixelsPerTreePixel);tcCV.style.width=TC_TREE_WIDTH+'px';tcCV.style.height=TC_TREE_HEIGHT+'px';
+  tcCtx.setTransform(tcDrawnPixelsPerTreePixel,0,0,tcDrawnPixelsPerTreePixel,0,0);tcCtx.clearRect(0,0,TC_TREE_WIDTH,TC_TREE_HEIGHT);
   const colors=tcColors();
   const focusNode=tcFocusNode();
   const ancestors=focusNode?tcAncestorsOf(focusNode.id):new Set();
@@ -507,7 +524,7 @@ function tcInitLegend(){
 }
 function tcZoomAt(viewX,viewY,factor){
   const newScale=Math.min(Math.max(tcT.s*factor,TC_MINIMUM_SCALE),TC_MAXIMUM_SCALE);
-  tcT.x=viewX-(viewX-tcT.x)*(newScale/tcT.s);tcT.y=viewY-(viewY-tcT.y)*(newScale/tcT.s);tcT.s=newScale;tcApplyT();
+  tcT.x=viewX-(viewX-tcT.x)*(newScale/tcT.s);tcT.y=viewY-(viewY-tcT.y)*(newScale/tcT.s);tcT.s=newScale;tcApplyT();tcSharpenSoon();
 }
 function tcNodeAt(clientX,clientY){
   const bounds=tcWrap.getBoundingClientRect(),treeX=(clientX-bounds.left-tcT.x)/tcT.s,treeY=(clientY-bounds.top-tcT.y)/tcT.s;
