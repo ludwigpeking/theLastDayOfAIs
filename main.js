@@ -26,6 +26,7 @@ import { capabilityOf as capabilityOfActor } from './engine/capability.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
+import { flagSvg } from './flags.js';
 import { eventArtSvg, emblemSvg, endingArtSvg, finaleArtSvg, momentArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
 import { playSound, playEventSound, playMomentCue, playFinaleCue, setMusicAge, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, onMusicChange } from './sound.js';
 import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
@@ -103,9 +104,9 @@ function signed(value, digits) { const text = Number(value).toFixed(digits === u
 function escapeHtml(text) { return String(text).replace(/[&<>"]/g, function (character) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]; }); }
 
 // ── Flags: a flag emoji is two "regional indicator" letters, and Windows draws them as two plain letters. Wherever a flag
-//    stands as an icon it is drawn as those two letters in a small bordered badge, the same on every system. Another
-//    emblem (the icon of a corporation or a movement) stays as it is, in a box of the same size. In running text the flags
-//    are left out. ──
+//    stands as an icon it is drawn as a small vector flag (flags.js), the same on every system. Another emblem (the icon
+//    of a corporation or a movement) stands as it is, without a box, in the same space. In running text the flags are
+//    left out. ──
 const REGIONAL_INDICATOR_FIRST_CODE = 0x1F1E6;
 const REGIONAL_INDICATOR_LAST_CODE = 0x1F1FF;
 const LETTER_A_CODE = 65;
@@ -118,7 +119,9 @@ function flagLettersOf(symbol) {
 function flagBadgeHtml(symbol) {
     if (!symbol) return '';
     const letters = flagLettersOf(symbol);
-    return letters ? '<span class="flag-badge">' + letters + '</span>' : '<span class="flag-badge emblem-badge">' + escapeHtml(symbol) + '</span>';
+    if (!letters) return '<span class="flag-badge emblem-badge">' + escapeHtml(symbol) + '</span>';
+    const drawnFlag = flagSvg(letters);
+    return drawnFlag ? '<span class="flag-badge flag-drawn" title="' + letters + '">' + drawnFlag + '</span>' : '<span class="flag-badge">' + letters + '</span>';
 }
 function withoutFlags(text) { return String(text).replace(FLAG_PATTERN, ''); }
 // Running text in a dialog: without the flags and without the emblems of corporations and movements.
