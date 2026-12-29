@@ -17,14 +17,14 @@
 // holds (requiresWorldTech), and opensAt = { moment, year }: the Upheaval, the Threshold, the Reckoning or two years
 // into it, or that year, whichever comes first. The late rows of both trees are opened this way, so that a world held
 // back still reaches them.
-import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, listActors, seasonalFactor, normalizeMarketShares, capFollowerTotal } from './world.js';
+import { getActor, actorTypeOf, clamp, addLogEntry, listCountries, listActors, seasonalFactor, normalizeMarketShares, capFollowerTotal, displayName, TURNS_PER_YEAR } from './world.js';
 import { TECH_BY_ID } from './techMechanics.js';
 import { ageOf, AGES } from './history.js';
 import { AI_POLICY_TREES } from './focusTreesAiPolicy.js';
 import { COUNTRY_PARAMETER_BOUNDS, WORLD_PARAMETER_BOUNDS } from './schema.js';
 import { researchOutputOf } from './research.js';
 import { DOCTRINE_BY_ID } from './doctrines.js';
-import { ACTIONS } from './actions.js';
+import { ACTIONS, findAction, performAction } from './actions.js';
 import { FOCUS_TREES } from './focusTrees.js';
 
 export { FOCUS_TREES, AI_POLICY_TREES };
@@ -115,7 +115,24 @@ export function findFocusOf(world, actorId, focusId) {
 }
 
 function newModifiers() {
-    return { costFactors: {}, effectFactors: {}, chanceBonuses: {}, unlockedActionIds: [], growthPerYear: 0, militaryGrowthPerYear: 0, perSeason: {}, lastingFactors: {} };
+    return {
+        costFactors: {}, effectFactors: {}, chanceBonuses: {}, unlockedActionIds: [], growthPerYear: 0, militaryGrowthPerYear: 0, perSeason: {}, lastingFactors: {},
+        closedActions: {}, steadyActionIds: [], yearlyActions: [],
+    };
+}
+
+// ── Focuses that change what the player can do ──
+// unlocks: actions the focus opens (even those of another doctrine). closes: actions it closes for good.
+// atOnce: [{ actionId, targetId }] done at completion, free and sure to work, if possible then.
+// everyYear: [{ actionId, targetId, costShare }] done by itself once a year from then on, at that share of its cost,
+// while it is possible and paid for. steadyActions: actions that no longer cost more with each use.
+const COST_SHARE_WORDS = { 0: 'free', 0.5: 'at half its cost', 1: 'at its full cost' };
+function costShareText(costShare) {
+    return COST_SHARE_WORDS[costShare] !== undefined ? COST_SHARE_WORDS[costShare] : 'at ' + Math.round(100 * costShare) + '% of its cost';
+}
+function actionStepText(world, step) {
+    const targetText = step.targetId ? ' → ' + (world ? displayName(world, step.targetId) : step.targetId) : '';
+    return (ACTION_LABEL_BY_ID[step.actionId] || step.actionId) + targetText;
 }
 
 // Gives the actor a tree to walk. Called when a game starts for a player who has one.
@@ -128,9 +145,15 @@ export function beginFocusTree(world, actorId) {
 
 // ── What a focus does, as lines for the player ──────────────────────────────
 // [{ text, tone }] with tone 'good', 'bad' or 'neutral'. Written from the same numbers the engine applies.
-export function focusEffectLines(focus) {
+export function focusEffectLines(focus, world) {
     const lines = [];
     function add(text, isGood) { lines.push({ text: text, tone: isGood === null ? 'neutral' : isGood ? 'good' : 'bad' }); }
+    // What the focus changes in play comes first: the actions it opens, closes and does; then the numbers.
+    for (const actionId of focus.unlocks || []) add('Opens the action “' + ACTION_LABEL_BY_ID[actionId] + '”', true);
+    for (const step of focus.atOnce || []) add('At once, free and certain: ' + actionStepText(world, step) + ' (if possible then)', true);
+    for (const step of focus.everyYear || []) add('Every year, by itself: ' + actionStepText(world, step) + ', ' + costShareText(step.costShare), (step.costShare || 0) < 1 ? true : null);
+    for (const actionId of focus.steadyActions || []) add('“' + ACTION_LABEL_BY_ID[actionId] + '” no longer costs more with each use', true);
+    for (const actionId of focus.closes || []) add('Closes “' + ACTION_LABEL_BY_ID[actionId] + '” to you for good', false);
     const now = focus.now || {};
     for (const key of Object.keys(now)) {
         const amount = now[key];
@@ -172,7 +195,6 @@ export function focusEffectLines(focus) {
     for (const actionId of Object.keys(chanceBonuses)) {
         add(ACTION_LABEL_BY_ID[actionId] + ': chance of success ' + signedText(100 * chanceBonuses[actionId]) + ' points', chanceBonuses[actionId] > 0);
     }
-    for (const actionId of focus.unlocks || []) add('New action: ' + ACTION_LABEL_BY_ID[actionId], true);
     if (focus.doctrine) add('Adopts the doctrine “' + DOCTRINE_BY_ID[focus.doctrine].name + '”: ' + DOCTRINE_BY_ID[focus.doctrine].description, null);
     if (focus.renewable) {
         const onceOnlyText = firstCampaignOnlyText(focus);
@@ -355,6 +377,10 @@ export function renewalFocusOf(focus, campaignNumber) {
         militaryGrowthPerYear: focus.militaryGrowthPerYear ? amountScale(focus.militaryGrowthPerYear) : undefined,
         incomeBonus: focus.incomeBonus && !onceOnlyKeys.includes('incomeBonus') ? amountScale(focus.incomeBonus) : undefined,
         unlocks: undefined,
+        closes: undefined,
+        atOnce: undefined,
+        everyYear: undefined,
+        steadyActions: undefined,
         doctrine: undefined,
     });
     for (const key of Object.keys(renewal)) if (renewal[key] === undefined) delete renewal[key];
@@ -514,6 +540,32 @@ function foldLastingEffects(actor, focus) {
     if (!modifiers.lastingFactors) modifiers.lastingFactors = {};
     for (const factorName of Object.keys(focus.lastingFactors || {})) modifiers.lastingFactors[factorName] = (modifiers.lastingFactors[factorName] || 1) * focus.lastingFactors[factorName];
     if (focus.incomeBonus) actor.incomeBonus = (actor.incomeBonus || 0) + focus.incomeBonus;
+    if (!modifiers.closedActions) modifiers.closedActions = {};
+    if (!modifiers.steadyActionIds) modifiers.steadyActionIds = [];
+    if (!modifiers.yearlyActions) modifiers.yearlyActions = [];
+    for (const actionId of focus.closes || []) modifiers.closedActions[actionId] = focus.name;
+    for (const actionId of focus.steadyActions || []) if (!modifiers.steadyActionIds.includes(actionId)) modifiers.steadyActionIds.push(actionId);
+    for (const step of focus.everyYear || []) modifiers.yearlyActions.push({ actionId: step.actionId, targetId: step.targetId || null, costShare: step.costShare || 0, focusName: focus.name });
+}
+
+// Does one action for a focus: atOnce steps (free and sure) and yearly steps. Logs what could not be done.
+function performFocusStep(world, actorId, step, costShare, focusName) {
+    const action = findAction(actorTypeOf(world, actorId), step.actionId);
+    if (!action) return;
+    const targetId = action.targets === 'self' ? actorId : step.targetId;
+    const result = performAction(world, actorId, step.actionId, targetId, { costShare: costShare, sureSuccess: costShare === 0 });
+    if (!result.ok) {
+        addLogEntry(world, { kind: 'focus', actorId: actorId, importance: 1,
+            text: displayName(world, actorId) + ': “' + focusName + '” could not do ' + actionStepText(world, step) + ' (' + result.text + ')' });
+    }
+}
+
+// The yearly steps of completed focuses: once a year, in the season the game began.
+function performYearlyFocusSteps(world, actorId) {
+    const actor = getActor(world, actorId);
+    const yearlyActions = actor.focus.modifiers.yearlyActions || [];
+    if (!yearlyActions.length || world.turn % TURNS_PER_YEAR !== 0) return;
+    for (const step of yearlyActions) performFocusStep(world, actorId, step, step.costShare, step.focusName);
 }
 
 function completeFocus(world, actorId, focus, trackId) {
@@ -530,6 +582,7 @@ function completeFocus(world, actorId, focus, trackId) {
     delete trackState.currentCampaign;
     applyOneTimeChanges(world, actorId, focus);
     foldLastingEffects(actor, focus);
+    for (const step of focus.atOnce || []) performFocusStep(world, actorId, step, 0, focus.name);
     if (focus.doctrine) {
         actor.doctrine = focus.doctrine;
         actor.doctrineChosenTurn = world.turn;
@@ -555,6 +608,7 @@ export function advanceFocus(world, actorId) {
     if (!focusTreeOf(world, actorId)) return [];
     const actor = getActor(world, actorId);
     applySeasonalEffects(world, actorId);
+    performYearlyFocusSteps(world, actorId);
     const completedFocuses = [];
     for (const trackId of FOCUS_TRACK_IDS) {
         const tree = focusTrackTreeOf(world, actorId, trackId);
@@ -621,7 +675,12 @@ export function validateFocusTrees(world) {
                 const other = findFocus(tree, otherId);
                 if (other && !(other.exclusiveWith || []).includes(focus.id)) problems.push(where + 'exclusion with ' + otherId + ' is one-sided');
             }
-            for (const actionId of Object.keys(focus.costFactors || {}).concat(Object.keys(focus.effectFactors || {}), Object.keys(focus.chanceBonuses || {}), focus.unlocks || [])) {
+            const stepActionIds = (focus.atOnce || []).concat(focus.everyYear || []).map(function (step) { return step.actionId; });
+            for (const step of (focus.atOnce || []).concat(focus.everyYear || [])) {
+                const stepAction = findAction(actorType, step.actionId);
+                if (stepAction && stepAction.targets !== 'self' && !getActor(world, step.targetId)) problems.push(where + step.actionId + ' needs a known target, not ' + step.targetId);
+            }
+            for (const actionId of Object.keys(focus.costFactors || {}).concat(Object.keys(focus.effectFactors || {}), Object.keys(focus.chanceBonuses || {}), focus.unlocks || [], focus.closes || [], focus.steadyActions || [], stepActionIds)) {
                 if (!knownActionIds.includes(actionId)) problems.push(where + 'unknown action ' + actionId);
             }
             if (focus.doctrine && !DOCTRINE_BY_ID[focus.doctrine]) problems.push(where + 'unknown doctrine ' + focus.doctrine);

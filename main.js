@@ -3438,7 +3438,7 @@ function focusIconHtml(focus) {
 }
 
 function focusEffectLinesHtml(focus, lineClass) {
-    return focusEffectLines(focus).map(function (line) { return '<div class="' + lineClass + ' tone-' + line.tone + '">' + escapeHtml(line.text) + '</div>'; }).join('');
+    return focusEffectLines(focus, world).map(function (line) { return '<div class="' + lineClass + ' tone-' + line.tone + '">' + escapeHtml(line.text) + '</div>'; }).join('');
 }
 
 // One tree, drawn: a frame of equal row bands with their labels, and the boxes, the crosses and the lines placed on a

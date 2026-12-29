@@ -85,9 +85,20 @@ function repetitionKey(action, targetId) { return action.id + '|' + targetId; }
 // Research spending is exempt (it is paid for by the season's output); so are changes of regime. Everything else,
 // treaties and the other technology actions included, does less each time it is repeated.
 const ACTIONS_WITHOUT_DIMINISHING_RETURNS = ['fund_research', 'research_sprint'];
+// The name of the completed focus that closed an action for the actor for good, or null.
+export function focusClosingNameOf(actor, actionId) {
+    const closedActions = actor && actor.focus && actor.focus.modifiers.closedActions;
+    return closedActions && closedActions[actionId] ? closedActions[actionId] : null;
+}
+function isSteadyActionOf(actor, actionId) {
+    const steadyActionIds = actor && actor.focus && actor.focus.modifiers.steadyActionIds;
+    return Boolean(steadyActionIds && steadyActionIds.includes(actionId));
+}
+
 export function repetitionFactorOf(world, actorId, action, targetId) {
     if (ACTIONS_WITHOUT_DIMINISHING_RETURNS.includes(action.id) || action.category === 'regime') return 1;
     const actor = getActor(world, actorId);
+    if (isSteadyActionOf(actor, action.id)) return 1;
     const uses = (actor.actionMemory && actor.actionMemory[repetitionKey(action, targetId)]) || [];
     let fadedUseCount = 0;
     for (const useTurn of uses) fadedUseCount += Math.pow(REPETITION_FADE_PER_SEASON, Math.max(0, world.turn - useTurn));
@@ -2147,6 +2158,7 @@ export function isActionAvailable(world, actorId, action, targetId) {
     if (action.regimes && !action.regimes.includes(actor.regime)) return false;
     if (action.onlyActors && !action.onlyActors.includes(actorId)) return false;
     if (!doctrineAllowsAction(world, actorId, action)) return false;
+    if (focusClosingNameOf(actor, action.id)) return false;
     if (!isActionOpenedFor(actor, action.id)) return false;
     if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) return false;
     if (action.isAvailable && !action.isAvailable(world, actor, targetId)) return false;
@@ -2182,6 +2194,7 @@ export function listLockedActions(world, actorId) {
         let reason = action.requirementText ? action.requirementText(world, actor) : action.requirement || 'not possible right now';
         if (action.regimes && !action.regimes.includes(actor.regime)) reason = 'only for ' + action.regimes.join(' / ') + ' governments';
         else if (!isActionOpenedFor(actor, action.id) && !action.requirementText) reason = techOpenerText(action.id);
+        else if (focusClosingNameOf(actor, action.id)) reason = 'closed for good by your focus “' + focusClosingNameOf(actor, action.id) + '”';
         else if (!doctrineAllowsAction(world, actorId, action)) reason = 'the doctrine “' + action.doctrines.map(function (doctrineId) { return DOCTRINE_NAMES[doctrineId]; }).join('” or “') + '”';
         else if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) reason = 'this policy already changed this season';
         else if (RACING_ACTION_IDS.includes(action.id) && isTreatyMember(world, actorId)) reason = 'Not while you are a member of the AI Safety Treaty: withdraw first';
@@ -2306,7 +2319,9 @@ function saturateCorporateChanges(world, actorType, targetId, changes) {
 }
 
 // Executes an action for an actor. Returns { ok, success, text } — ok=false when not allowed.
-export function performAction(world, actorId, actionId, targetId) {
+// options (for what a focus does by itself): costShare, the share of the cost paid (0: free); sureSuccess: it cannot fail.
+export function performAction(world, actorId, actionId, targetId, options) {
+    const performOptions = options || {};
     const actorType = actorTypeOf(world, actorId);
     const action = findAction(actorType, actionId);
     const actor = getActor(world, actorId);
@@ -2317,7 +2332,8 @@ export function performAction(world, actorId, actionId, targetId) {
     }
     const typedTarget = action.targets === 'war' ? Number(resolvedTarget) : resolvedTarget;
     if (!isActionAvailable(world, actorId, action, typedTarget)) return { ok: false, text: 'not available' };
-    const cost = actionCost(world, actorId, action, targetId);
+    const fullCost = actionCost(world, actorId, action, targetId);
+    const cost = typeof performOptions.costShare === 'number' ? Math.round(fullCost * performOptions.costShare) : fullCost;
     if (actor.powerPoints < cost) return { ok: false, text: 'not enough power points' };
 
     // Feedback is recorded for what the player does and for what is done to the player.
@@ -2335,8 +2351,8 @@ export function performAction(world, actorId, actionId, targetId) {
         actor.policyChangesThisTurn[action.policy] = true;
     }
 
-    const chance = actionSuccessChance(world, actorId, action, typedTarget);
-    const success = nextRandom(world) < chance;
+    const chance = performOptions.sureSuccess ? 1 : actionSuccessChance(world, actorId, action, typedTarget);
+    const success = performOptions.sureSuccess ? true : nextRandom(world) < chance;
     const expectedChanges = success && action.applyExpectedChanges !== false ? expectedChangesOf(world, actorId, action, typedTarget) : null;
     rememberUse(world, actor, action, typedTarget);
     let detail = '';
