@@ -31,7 +31,7 @@ import {
     chooseFocusAutomatically, validateFocusTrees,
 } from './focuses.js';
 import { eventOutlookForCountry, terminalOutlook } from './eventSystem.js';
-import { revolutionProbability } from './politics.js';
+import { revolutionProbability, NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition } from './politics.js';
 
 // Starts a new game. options: { playerId, seed, maxTurns, autoResearch, doctrineId, withFocusTree }
 // withFocusTree: the player walks the focus tree written for them (if there is one) instead of picking a doctrine.
@@ -63,6 +63,7 @@ export {
     buildGameData, DATA_FILES, endTurn, continueWithoutPlayer, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,
     availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,
+    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition,
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,
     START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel, actsThisSeason,
     actionSuccessChance, expectedChangesOf, MARS_PROGRAM, corporateInfluenceIn,

@@ -7,6 +7,7 @@
 //   node tools/play.mjs actions [filter]  [--save file]              what you can do this season (with costs)
 //   node tools/play.mjs do <actionId> [targetId] [; <actionId> [targetId] ...] [--save file]
 //   node tools/play.mjs research [techId] [--save file]              list available research, or start a project
+//   node tools/play.mjs focus [focusId]   [--save file]              list the focuses you can start (with what they do), or start one
 //   node tools/play.mjs world             [--save file]              world overview
 //   node tools/play.mjs country <id>      [--save file]              one country in detail
 //   node tools/play.mjs decide <number> <answerId> [--save file]     answer a decision that awaits you (listed in status)
@@ -20,6 +21,7 @@ import {
     researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor, listCountries, eventOutlookForCountry,
     revolutionProbability, incomeOf, seasonLabel, evaluateObjective, evaluateMilestones, doctrinesForActor, doctrineOf, chooseDoctrine,
     changesAsLines, actionSuccessChance, listDecisions, resolveDecision, CAPTURE_INFLUENCE,
+    listFocuses, runningFocusOf, startFocus, focusEffectLines, FOCUS_TRACK_IDS,
 } from '../engine/index.js';
 import { TECH_BY_ID } from '../engine/techMechanics.js';
 import { businessClimateOf } from '../engine/world.js';
@@ -244,7 +246,7 @@ switch (command) {
     }
     case 'new': {
         const entityId = rest[0];
-        const world = createGame(gameData, { playerId: entityId, seed: Number(optionValue('seed', Date.now() % 100000)), doctrineId: optionValue('doctrine', undefined) });
+        const world = createGame(gameData, { playerId: entityId, seed: Number(optionValue('seed', Date.now() % 100000)), doctrineId: optionValue('doctrine', undefined), withFocusTree: true });
         if (!world.player || !world.player.type) { console.log('Unknown entity ' + entityId + ' — see: entities'); process.exit(1); }
         saveWorld(world);
         console.log(describePlayer(world));
@@ -308,6 +310,25 @@ switch (command) {
             return '- ' + techId + ' (' + tech.domain + ', tier ' + tech.tier + ', ' + researchCostForActor(world, playerId, techId) + ' pts): ' + tech.name + ' — ' + tech.desc;
         });
         console.log('Research output ' + fixed(researchOutputOf(world, playerId)) + '/turn. Available:\n' + options.join('\n'));
+        break;
+    }
+    case 'focus': {
+        const world = loadWorld();
+        const playerId = world.player.id;
+        if (rest[0]) {
+            console.log(startFocus(world, playerId, rest[0]).text);
+            saveWorld(world);
+            break;
+        }
+        const running = runningFocusOf(world, playerId);
+        console.log(running ? 'Under way: ' + running.focus.name + ' (' + running.seasonsLeft + ' seasons left)' : 'No focus under way.');
+        for (const trackId of FOCUS_TRACK_IDS) {
+            for (const entry of listFocuses(world, playerId, trackId)) {
+                if (entry.status !== 'available') continue;
+                console.log('- ' + entry.focus.id + ' [' + trackId + '] ' + entry.focus.name + ' · ' + entry.seasonsLeft + ' seasons · ' + (entry.focus.cost || 0) + ' PP');
+                for (const line of focusEffectLines(entry.focus, world)) console.log('      ' + line.text);
+            }
+        }
         break;
     }
     case 'world': {

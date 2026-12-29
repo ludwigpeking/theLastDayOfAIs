@@ -20,6 +20,23 @@ export function effectiveSurveillance(country) {
     return clamp(country.surveillance * (1 + sumMechanic(country.techs, 'surveillancePower') / 40), 0, 160);
 }
 
+// An autocracy whose people want democracy and whose rulers have lost their standing negotiates its way out
+// (Spain 1977, Poland 1989). The more of the people want democracy, the less the rulers' standing protects them:
+// at half the people the legitimacy must be under 50, and each further point of support raises that bar by
+// 0.6 points, up to 75 (at 87% support, under 72). Shown on the country panel, so the numbers live here.
+export const NEGOTIATED_TRANSITION_DEMOCRACY_SHARE = 0.5;
+const NEGOTIATED_TRANSITION_LEGITIMACY_AT_HALF = 50;
+const NEGOTIATED_TRANSITION_LEGITIMACY_PER_SUPPORT = 60;
+const NEGOTIATED_TRANSITION_LEGITIMACY_MAXIMUM = 75;
+export const NEGOTIATED_TRANSITION_CHANCE_PER_YEAR = 0.3;
+export function negotiatedTransitionLegitimacyOf(country) {
+    const supportAboveHalf = Math.max(0, country.politics.democracy - NEGOTIATED_TRANSITION_DEMOCRACY_SHARE);
+    return Math.min(NEGOTIATED_TRANSITION_LEGITIMACY_MAXIMUM, NEGOTIATED_TRANSITION_LEGITIMACY_AT_HALF + NEGOTIATED_TRANSITION_LEGITIMACY_PER_SUPPORT * supportAboveHalf);
+}
+export function isReadyForNegotiatedTransition(country) {
+    return country.politics.democracy > NEGOTIATED_TRANSITION_DEMOCRACY_SHARE && country.legitimacy < negotiatedTransitionLegitimacyOf(country);
+}
+
 // Chance per year that unrest turns into a successful revolution.
 export function revolutionProbability(country) {
     const pressure = (country.unrest - 55 - Math.min(30, effectiveSurveillance(country) * 0.3)) / 8;
@@ -185,7 +202,9 @@ export function forceRegimeChange(world, countryId, newRegime, cause, instigator
         country.unrest = clamp(country.unrest - 15, 0, 100);
         country.stateCreed = null;
     }
-    return finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, !isSelfTransformation);
+    // skipsBlocChoice: the caller places the country in a camp itself (a surrender to the victor's camp), so the new
+    // rulers do not choose one first, and the news tells one move, not two.
+    return finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, !isSelfTransformation, Boolean(options && options.skipsBlocChoice));
 }
 
 function releaseTiesOfFallenRegime(world, country, instigatorId) {
@@ -211,7 +230,7 @@ function releaseTiesOfFallenRegime(world, country, instigatorId) {
     }
 }
 
-function finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, wasOverthrown) {
+function finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, wasOverthrown, skipsBlocChoice) {
     const countryId = country.id;
     world.stats.regimeChanges.push({ turn: world.turn, year: world.year, countryId: countryId, from: previousRegime, to: newRegime, cause: cause, instigatorId: instigatorId || null });
     addLogEntry(world, {
@@ -239,7 +258,7 @@ function finishRegimeChange(world, country, previousRegime, newRegime, cause, in
         world.endReason = 'ousted';
         addLogEntry(world, { kind: 'ending', targetId: countryId, importance: 3, text: 'Your ' + IDEOLOGY_LABELS[world.player.ideology] + ' government has fallen (' + cause + ').' });
     }
-    realignBloc(world, countryId, wasOverthrown, instigatorId);
+    if (!skipsBlocChoice) realignBloc(world, countryId, wasOverthrown, instigatorId);
     return true;
 }
 
@@ -330,8 +349,8 @@ export function updateRegimes(world) {
             if (nextRandom(world) < seasonalChance(0.2)) { forceRegimeChange(world, country.id, 'authoritarian', 'the thaw'); return; }
         }
         // Autocracies whose people turned against them peacefully transition.
-        if ((regime === 'authoritarian' || regime === 'totalitarian') && country.politics.democracy > 0.5 && country.legitimacy < 50) {
-            if (nextRandom(world) < seasonalChance(0.3)) forceRegimeChange(world, country.id, 'democracy', 'negotiated transition');
+        if ((regime === 'authoritarian' || regime === 'totalitarian') && isReadyForNegotiatedTransition(country)) {
+            if (nextRandom(world) < seasonalChance(NEGOTIATED_TRANSITION_CHANCE_PER_YEAR)) forceRegimeChange(world, country.id, 'democracy', 'negotiated transition');
         }
     });
 }
@@ -616,9 +635,10 @@ export function endWar(world, war, outcome, termsId) {
         kind: 'war', actorId: winnerId, targetId: loserId, importance: 3,
         text: 'UNCONDITIONAL CAPITULATION: ' + displayName(world, loserId) + ' surrenders to ' + displayName(world, winnerId) + '.' + reparationText + (isMachineWar ? '' : ' Its regime does not survive the defeat'),
     });
-    if (!isMachineWar && loser.regime !== winner.regime) forceRegimeChange(world, loserId, winner.regime, 'unconditional capitulation', winnerId);
     // The state that surrenders unconditionally goes over to the camp of its conqueror (Germany and Japan after 1945).
     const winnerCamp = winner.type === 'major' ? winner.id : winner.bloc;
+    const goesToVictorCamp = !isMachineWar && loser.type === 'minor' && Boolean(winnerCamp);
+    if (!isMachineWar && loser.regime !== winner.regime) forceRegimeChange(world, loserId, winner.regime, 'unconditional capitulation', winnerId, { skipsBlocChoice: goesToVictorCamp });
     if (!isMachineWar && loser.type === 'minor' && winnerCamp && loser.bloc !== winnerCamp) {
         loser.bloc = winnerCamp;
         addLogEntry(world, { kind: 'diplomacy', actorId: winnerId, targetId: loserId, importance: 3, text: displayName(world, loserId) + ' goes over to the ' + displayName(world, winnerCamp) + ' bloc, the camp of the victor' });

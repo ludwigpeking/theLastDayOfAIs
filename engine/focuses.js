@@ -334,8 +334,10 @@ function renewalIncomeTotalText(focus) {
     const firstIncomeBonus = focus.incomeBonus / Math.pow(renewalShare, (focus.campaign || 1) - 1);
     const secondIncomeBonus = firstIncomeBonus * renewalShare;
     const totalIncomeBonus = firstIncomeBonus / (1 - renewalShare);
-    return '; power points every season +' + Math.round(100 * firstIncomeBonus) + '% with the first campaign, +'
-        + roundedPercentText(secondIncomeBonus) + '% with the second, about +' + Math.round(100 * totalIncomeBonus) + '% in all';
+    // A campaign may cost income instead (a negative bonus): its sign is written once.
+    const sign = firstIncomeBonus < 0 ? '−' : '+';
+    return '; power points every season ' + sign + Math.round(100 * Math.abs(firstIncomeBonus)) + '% with the first campaign, ' + sign
+        + roundedPercentText(Math.abs(secondIncomeBonus)) + '% with the second, about ' + sign + Math.round(100 * Math.abs(totalIncomeBonus)) + '% in all';
 }
 function roundedPercentText(share) {
     const percent = 100 * share;

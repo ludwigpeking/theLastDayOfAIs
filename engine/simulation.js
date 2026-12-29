@@ -7,7 +7,7 @@ import {
     influenceDecayPerYearOf, INFLUENCE_DECAY_PER_YEAR, captureNewsImportanceOf, businessClimateOf, getActor, lastingFactorOf,
     keepCountryTotalsWithinBounds,
 } from './world.js';
-import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
+import { sumMechanic, sumPolityBuff, polityKeyOf, TECH_BY_ID } from './techMechanics.js';
 import { updateCapability, capabilityPresentIn, treatyLevelOf, treatyMemberIdsOf, TREATY_NAME } from './capability.js';
 import { updateTreatyMemberships } from './treaty.js';
 import { updateEconomyOf, updateWorldAiUse, computeAccessOf, ORDINARY_GROWTH_PER_YEAR } from './economy.js';
@@ -410,7 +410,7 @@ function updateIdeologies(world) {
 function assignAdvisorResearch(world, actor) {
     if (actor.research.techId) return;
     const chosen = chooseResearch(world, actor.id);
-    if (chosen) addLogEntry(world, { kind: 'tech', actorId: actor.id, importance: 1, text: 'Your advisors start researching ' + chosen + ' — change it in the tech tree if you prefer' });
+    if (chosen) addLogEntry(world, { kind: 'tech', actorId: actor.id, importance: 1, text: 'Your advisors start researching “' + (TECH_BY_ID[chosen] ? TECH_BY_ID[chosen].name : chosen) + '” — change it in the tech tree if you prefer' });
 }
 
 function updateResearch(world) {

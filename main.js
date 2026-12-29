@@ -4,7 +4,8 @@ import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, sto
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
-    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
+    listCountries, eventOutlookForCountry, revolutionProbability, incomeOf,
+    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
     ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, doctrinesForActor, doctrineOf, chooseDoctrine,
     FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
@@ -1441,7 +1442,7 @@ window.doAction = function (actionId, targetId) {
         + '</span><span class="toast-cost">−' + result.cost + ' PP</span></div>'
         + (result.detail ? '<div class="toast-line tone-neutral">' + escapeHtml(result.detail) + '</div>' : '')
         + (changes.length ? weighedChangeLinesHtml(changes) : '<div class="toast-line tone-neutral">No visible change.</div>')
-        + (Math.abs(progressChange) >= 0.1 ? '<div class="toast-obj">The tradition of your role (' + escapeHtml(evaluateObjective(world, world.player.id).title) + ') ' + signed(progressChange, 1) + ' pts → ' + percent(result.objectiveProgressAfter) + '</div>' : ''),
+        + (Math.abs(progressChange) >= 0.1 ? '<div class="toast-obj">Your cause · ' + escapeHtml(evaluateObjective(world, world.player.id).title) + ' ' + signed(progressChange, 1) + ' points → ' + percent(result.objectiveProgressAfter) + '</div>' : ''),
         result.success ? '' : 'fail');
     if (Math.abs(progressChange) >= 0.1) pulseElement('status-block', progressChange > 0 ? 'pulse-good' : 'pulse-bad');
     showMilestoneToasts(result.milestones);
@@ -1663,6 +1664,7 @@ function countryStatsHtml(country) {
         + statRowHtml('Surveillance', Math.round(country.surveillance))
         + statRowHtml('Democracy support', percent(country.politics.democracy));
     if (isAutocracy(country)) html += statRowHtml('Regime fragility', percent(regimeFragility(country)));
+    if (isAutocracy(country)) html += negotiatedTransitionRowHtml(country, isFogged);
     if (country.stateCreed) html += statRowHtml('State creed', world.nonStateActors[country.stateCreed].name, '', true);
     if (country.lowProfile) html += statRowHtml('Low profile', 'growing quietly', '', true);
     for (const war of world.wars.filter(function (candidate) { return candidate.attacker === country.id || candidate.defender === country.id; })) {
@@ -1670,6 +1672,18 @@ function countryStatsHtml(country) {
         html += statRowHtml(war.attacker === country.id ? 'Attacking' : 'Defending against', plainNameOf(enemyId), 'bad', true);
     }
     return html;
+}
+
+// How far an autocracy is from negotiating its way to democracy: what is still missing, or the chance once nothing is.
+// Under fog it is judged on the legitimacy the regime reports, as the row above it shows.
+function negotiatedTransitionRowHtml(country, isFogged) {
+    const legitimacyShown = Math.round(isFogged ? reportedLegitimacyOf(country) : country.legitimacy);
+    const legitimacyNeeded = Math.round(negotiatedTransitionLegitimacyOf(country));
+    const missing = [];
+    if (country.politics.democracy <= NEGOTIATED_TRANSITION_DEMOCRACY_SHARE) missing.push('democracy support over ' + percent(NEGOTIATED_TRANSITION_DEMOCRACY_SHARE) + ' (now ' + percent(country.politics.democracy) + ')');
+    if (legitimacyShown >= legitimacyNeeded) missing.push('legitimacy under ' + legitimacyNeeded + ' (now ' + legitimacyShown + (isFogged ? ' reported' : '') + '; the bar rises with democracy support)');
+    const text = missing.length ? 'needs ' + missing.join(' and ') : (isFogged ? 'may be under way: ' : 'under way: ') + percent(NEGOTIATED_TRANSITION_CHANCE_PER_YEAR) + ' a year';
+    return statRowHtml('Peaceful transition', text, missing.length ? '' : 'good', true);
 }
 
 // One line in plain words: how the country stands with the player.

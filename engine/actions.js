@@ -631,7 +631,7 @@ const STATE_ACTIONS = [
     },
     {
         id: 'sanctions', label: 'Impose Sanctions', category: 'diplomacy', targets: 'foreign_country',
-        description: 'For 3 years the target loses up to 3% of its economy: the full 3% if your economy is at least as large as its own, less in proportion if it is smaller (a tenth its size: 0.3%). You lose a little trade.',
+        description: 'For 3 years the target loses up to 3% of its economy: the full 3% if your economy is at least as large as its own, less in proportion if it is smaller (a tenth its size: 0.3%). An autocracy also loses face: legitimacy −3 and unrest +2, in the same proportion. You lose a little trade.',
         cost: function () { return 25; },
         isAvailable: function (world, actor, targetId) {
             const target = world.countries[targetId];

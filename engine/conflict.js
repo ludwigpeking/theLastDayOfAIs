@@ -173,6 +173,8 @@ function openCrises(world) {
         const annualChance = crisisChancePerYearOf(world, aggressor, quarrel);
         if (nextRandom(world) >= seasonalChance(annualChance)) continue;
         const crisis = { aggressorId: aggressorId, targetId: quarrel.targetId, place: quarrel.place, startTurn: world.turn };
+        // The odds as things stand, so the player can weigh an answer that moves them.
+        crisis.warChanceAtStart = warChanceAfterCrisisOf(world, aggressor, quarrel.targetId);
         crises.push(crisis);
         raiseCrisisDecision(world, crisis);
         changeWorldParameter(world, 'globalTension', { add: 6 });

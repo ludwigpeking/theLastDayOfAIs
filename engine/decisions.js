@@ -92,7 +92,7 @@ const ANSWER_RESULT_GAUGES = [
     { field: 'unemployment', label: 'Unemployment', scale: 100, decimals: 1, unit: ' points', isMoreBetter: false },
     { field: 'gdp', label: 'Economy', relative: true, isMoreBetter: true },
     { field: 'military', label: 'Army', relative: true, isMoreBetter: true },
-    { field: 'aiPolicy', label: 'AI policy (toward acceleration)', scale: 100, isMoreBetter: null },
+    { field: 'aiPolicy', label: 'AI policy (toward deregulation)', scale: 100, isMoreBetter: null },
     { field: 'tradition', label: 'Tradition', scale: 1, isMoreBetter: null },
     { field: 'surveillance', label: 'Surveillance', scale: 1, isMoreBetter: null },
 ];
@@ -331,6 +331,7 @@ function resolveHostileAct(world, decision, optionId) {
 // ── Crises ──────────────────────────────────────────────────────────────────
 
 // Called by conflict.js when a regime masses forces at a flashpoint.
+const WAR_CHANCE_NOT_WORTH_ASKING = 0.05;
 export function raiseCrisisDecision(world, crisis) {
     if (!world.player) return;
     ensureDecisionState(world);
@@ -341,6 +342,9 @@ export function raiseCrisisDecision(world, crisis) {
     // A crisis against the player is always put to it.
     const timesAskedHere = memory.crisisCountsByPlace[crisis.place] || 0;
     if (crisis.targetId !== playerId && timesAskedHere >= MAXIMUM_TIMES_ASKED) return;
+    // A crisis between others that will almost surely pass is news, not a question: no answer but encouragement
+    // would change anything.
+    if (crisis.targetId !== playerId && crisis.warChanceAtStart !== undefined && crisis.warChanceAtStart <= WAR_CHANCE_NOT_WORTH_ASKING) return;
     const aggressorName = displayName(world, crisis.aggressorId);
     const targetName = displayName(world, crisis.targetId);
     const base = { kind: 'crisis', fromId: crisis.aggressorId, data: { aggressorId: crisis.aggressorId, targetId: crisis.targetId, place: crisis.place }, defaultOptionId: 'stay_out' };
@@ -352,38 +356,48 @@ export function raiseCrisisDecision(world, crisis) {
         aggressorName + ' masses forces at ' + crisis.place + ' once more. Nobody in ' + targetName + ' expects the next column to stop at the border. ',
     ];
     let text = crisisOpenings[Math.min(timesAskedHere, crisisOpenings.length - 1)];
+    // What an answer does to the odds of war, from the odds as things stand (as the crisis is decided: 3% to 97%).
+    const warChanceNow = crisis.warChanceAtStart;
+    function oddsAfter(shiftPoints, startsSentence) {
+        const opening = startsSentence ? 'Odds of war ' : 'odds of war ';
+        if (warChanceNow === undefined) return opening + (shiftPoints > 0 ? '+' : '−') + Math.abs(shiftPoints) + ' points';
+        const before = Math.round(100 * Math.min(0.97, Math.max(0.03, warChanceNow)));
+        const after = Math.round(100 * Math.min(0.97, Math.max(0.03, warChanceNow + shiftPoints / 100)));
+        return opening + before + '% → ' + after + '%';
+    }
+    const oddsNowText = warChanceNow === undefined ? 'The odds stay as they are' : 'The odds of war stay at ' + Math.round(100 * Math.min(0.97, Math.max(0.03, warChanceNow))) + '%';
     const othersCrisisTitle = crisisTitles[Math.min(timesAskedHere, crisisTitles.length - 1)] + ': ' + aggressorName + ' against ' + targetName;
     if (crisis.targetId === playerId) {
         base.title = aggressorName + ' threatens you at ' + crisis.place;
         text = aggressorName + ' masses forces at ' + crisis.place + ' — against you. War may be two seasons away. ';
         base.defaultOptionId = 'stand_firm';
         options = [
-            option('stand_firm', 'Stand firm', 0, 'The odds stay as they are'),
-            option('mobilise', 'Mobilise', 30, 'Army +10%; war is less tempting for them (odds of war −15 points)'),
-            option('appeal', 'Appeal to the world', 15, 'Odds of war −20 points; tension +2'),
+            option('stand_firm', 'Stand firm', 0, oddsNowText),
+            option('mobilise', 'Mobilise', 30, 'Army +10%; war is less tempting for them (' + oddsAfter(-15) + ')'),
+            option('appeal', 'Appeal to the world', 15, oddsAfter(-20, true) + '; tension +2'),
             option('concede', 'Give ground', 0, 'War is almost surely averted (−60 points); legitimacy −6, they gain face'),
         ];
     } else if (world.player.type === 'state') {
         base.title = othersCrisisTitle;
         const isSmall = playerOf(world).type !== 'major';
         options = [
-            option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
-            option('mediate', isSmall ? 'Offer neutral ground' : 'Mediate', 25, 'Odds of war −' + (isSmall ? 30 : 22) + ' points; if they stand down you are credited'),
-            option('arm_target', 'Arm ' + targetName, 20, 'Their army +8%; odds of war −10 points; they lean on you (+10 dependence)'),
-            option('back_aggressor', 'Encourage ' + aggressorName, 15, 'Odds of war +15 points; ' + aggressorName + ' leans on you (+10 dependence); tension +2'),
+            option('stay_out', 'Stay out', 0, oddsNowText),
+            option('mediate', isSmall ? 'Offer neutral ground' : 'Mediate', 25, oddsAfter(isSmall ? -30 : -22, true) + '; if they stand down you are credited'),
+            option('arm_target', 'Arm ' + targetName, 20, 'Their army +8%; ' + oddsAfter(-10) + '; they lean on you (+10 dependence)'),
+            option('back_aggressor', 'Encourage ' + aggressorName, 15, oddsAfter(15, true) + '; ' + aggressorName + ' leans on you (+10 dependence); tension +2'),
         ];
     } else if (world.player.type === 'corporation') {
         base.title = othersCrisisTitle;
         options = [
-            option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
-            option('sell_both', 'Sell to both sides', 0, '+25 PP now; odds of war +6 points; world AI risk +1'),
-            option('lobby_restraint', 'Lobby for restraint', 25, 'Odds of war −15 points; influence in ' + aggressorName + ' +6'),
+            option('stay_out', 'Stay out', 0, oddsNowText),
+            option('sell_both', 'Sell to both sides', 0, '+25 PP now; ' + oddsAfter(6) + '; world AI risk +1'),
+            option('lobby_restraint', 'Lobby for restraint', 25, oddsAfter(-15, true) + '; influence in ' + aggressorName + ' +6'),
         ];
     } else {
         base.title = othersCrisisTitle;
         options = [
-            option('stay_out', 'Stay out', 0, 'The odds stay as they are'),
-            option('peace_marches', 'Call peace marches', 15, 'Odds of war −14 points; your following grows in both countries'),
+            option('stay_out', 'Stay out', 0, oddsNowText),
+            option('peace_marches', 'Call peace marches', 15, oddsAfter(-14, true) + '; your following grows in both countries'),
             option('relief', 'Prepare relief', 15, 'Your following in ' + targetName + ' grows by 1.5 points of its people'),
         ];
     }
