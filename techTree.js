@@ -126,9 +126,10 @@ function tcSharpenSoon(){
 function tcTokenColor(tokenName){return getComputedStyle(document.body).getPropertyValue(tokenName).trim();}
 function tcColors(){
   return {
-    ready:tcTokenColor('--color-good'),         // can be researched now
-    thread:tcTokenColor('--color-accent'),      // still to be researched on the way to the technology in view
-    researching:tcTokenColor('--color-accent'), // in research now
+    // The states read as in the focus trees: gold can be begun now, bright is under way, solid is held, grey is not yet.
+    ready:tcTokenColor('--color-accent'),       // can be researched now
+    thread:tcTokenColor('--color-text-secondary'), // still to be researched on the way to the technology in view
+    researching:tcTokenColor('--color-text'),   // in research now
     walked:tcTokenColor('--color-good'),        // the way already researched
     opens:tcTokenColor('--color-text-secondary'),
     upstream:tcTokenColor('--color-text'),      // a pinned technology: everything it needs (solid)
@@ -316,11 +317,13 @@ function tcDraw(){
     const isReady=!isDone&&!isResearching&&!isClosed&&node.pre.every(research.isResearched);
     const isUnreachable=isClosed||(!isDone&&!isResearching&&!isReady);
     let fill,border,borderWidth,textColor,borderDash=[];
+    // Held: a solid box in the colour of its line of work, dark letters. In research: bright edge, glow and the work done
+    // as a bright fill. Can be begun: gold. Not yet: dark, a faint edge, muted letters.
     if(isClosed){fill=colors.space+'b3';border=colors.muted+'55';borderWidth=1;textColor=colors.muted;}
-    else if(isDone){fill=domain.bg+'40';border=domain.bg+'aa';borderWidth=1;textColor=colors.text;}
-    else if(isResearching){fill=colors.space+'f5';border=colors.researching;borderWidth=2.5;textColor=colors.text;}
-    else if(isReady){fill=domain.bg+'38';border=colors.ready;borderWidth=2;textColor=colors.text;}
-    else{fill=colors.space+'f2';border=domain.bg+'55';borderWidth=1;textColor=domain.bg+'cc';}
+    else if(isDone){fill=domain.bg+'e6';border=domain.bg;borderWidth=1;textColor=domain.textDark;}
+    else if(isResearching){fill=colors.space+'f5';border=colors.researching;borderWidth=3;textColor=colors.text;}
+    else if(isReady){fill=colors.ready+'1f';border=colors.ready;borderWidth=2;textColor=colors.text;}
+    else{fill=colors.space+'f2';border=colors.muted+'77';borderWidth=1;textColor=colors.muted;}
     if(isChainShown){
       if(isThread&&!isFocus&&!isDone&&!isResearching&&!isReady&&!isClosed){border=colors.upstream;borderWidth=2;textColor=colors.text;}
       if(isDownstream&&!isDone&&!isResearching&&!isReady&&!isClosed){border=colors.downstream;borderWidth=1.5;borderDash=TC_DOWNSTREAM_DASH;textColor=colors.text;}
@@ -334,10 +337,11 @@ function tcDraw(){
       const project=tcGetResearch(node.id),projectCost=research.costFor(node.id)||node.cost;
       const doneShare=projectCost>0?Math.min(1,project.progress/projectCost):1;
       tcCtx.save();tcRoundedRect(box.x,box.y,box.w,box.h,TC_BOX_CORNER_RADIUS);tcCtx.clip();
-      tcCtx.fillStyle=colors.researching+'55';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
+      tcCtx.fillStyle=colors.researching+'33';tcCtx.fillRect(box.x,box.y,box.w*doneShare,box.h);tcCtx.restore();
     }
     tcRoundedRect(box.x,box.y,box.w,box.h,TC_BOX_CORNER_RADIUS);
     if(isReady){tcCtx.shadowColor=colors.ready;tcCtx.shadowBlur=10;}
+    if(isResearching){tcCtx.shadowColor=colors.researching;tcCtx.shadowBlur=14;}
     tcCtx.setLineDash(borderDash);tcCtx.strokeStyle=border;tcCtx.lineWidth=borderWidth;tcCtx.stroke();tcCtx.shadowBlur=0;tcCtx.setLineDash([]);
     if(isFocus){tcRoundedRect(box.x-4,box.y-4,box.w+8,box.h+8,TC_BOX_CORNER_RADIUS);tcCtx.strokeStyle=colors.text;tcCtx.lineWidth=2;tcCtx.stroke();}
     // A strip of the colour of its line of work, so that a box says what kind it is whatever its state.
@@ -352,7 +356,7 @@ function tcDraw(){
     const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+5.5;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+TC_BOX_TEXT_INSET,firstBaseline+index*lineHeight);});
     if(isDone){
-      tcCtx.textAlign='right';tcCtx.font=TC_LABEL_FONT_WEIGHT+' '+TC_DONE_MARK_PIXELS+'px '+colors.font;tcCtx.fillStyle=colors.walked;
+      tcCtx.textAlign='right';tcCtx.font=TC_LABEL_FONT_WEIGHT+' '+TC_DONE_MARK_PIXELS+'px '+colors.font;tcCtx.fillStyle=domain.textDark;
       tcCtx.fillText('\u2713',box.x+box.w-5,box.y+TC_DONE_MARK_PIXELS+2);
     }
     tcCtx.globalAlpha=1;
@@ -548,39 +552,21 @@ function tcUpdateCard(){
   });
   inner.appendChild(statRow);
 
-  // What it leads to: your AI capability with it, the rules of the game that name it, and the technologies it opens.
+  // Its effects, as a strategy game lists them: one modifier a row, its name and its signed value, green when good for
+  // you, red when bad; then the rules of the game that name it; then the technologies it opens.
   const leads=research.leadsTo?research.leadsTo(selectedNode.id):null;
   const opened=tcChildrenOf(selectedNode.id);
-  if(opened.length||(leads&&(leads.lines.length||leads.capabilityText))){
-    inner.appendChild(tcSectionLabel('Leads to'));
-    const leadList=tcEl('div','tc-nc-events');
-    function addLead(markText,text,markClass){
-      const row=tcEl('div','tc-nc-event'),mark=tcEl('b',markClass),body=tcEl('span','secondary');
-      mark.textContent=markText;body.textContent=text;
-      row.appendChild(mark);row.appendChild(body);leadList.appendChild(row);
+  if(leads&&(leads.capabilityText||leads.modifiers.length||leads.lines.length)){
+    inner.appendChild(tcSectionLabel('Effects'));
+    function addModifier(labelText,valueText,toneClass){
+      const row=tcEl('div','stat'),label=tcEl('span','stat-k'),value=tcEl('span','stat-v'+(toneClass?' '+toneClass:''));
+      label.textContent=labelText;value.textContent=valueText;row.appendChild(label);row.appendChild(value);inner.appendChild(row);
     }
-    if(leads&&leads.capabilityText)addLead('AI',leads.capabilityText,'machine');
-    if(leads)leads.lines.forEach(function(line){addLead('\u2192',line,'muted');});
-    if(leadList.children.length)inner.appendChild(leadList);
-    if(opened.length)inner.appendChild(tcTechLinks(opened));
+    if(leads.capabilityText)addModifier('Your progress to the Threshold',leads.capabilityText,'machine');
+    leads.modifiers.forEach(function(row){addModifier(row.label,row.valueText,row.isGood===true?'good':row.isGood===false?'bad':'');});
+    leads.lines.forEach(function(line){inner.appendChild(tcTextLine('\u2192 '+line,'tc-nc-desc'));});
   }
-
-  // What it does to the world: the engine's summary, one number per tile ("AI risk +1.2" -> "+1.2" over "AI risk").
-  const worldParts=String(research.mechanicsSummary(selectedNode.id)||'').split(' \u00b7 ').filter(Boolean);
-  const hasWorldNumbers=worldParts.some(function(part){return /[0-9%]$/.test(part);});
-  if(worldParts.length){
-    inner.appendChild(tcSectionLabel('Does to the world'));
-    if(!hasWorldNumbers)inner.appendChild(tcTextLine(worldParts.join(' \u00b7 '),'tc-nc-desc'));
-    else{
-      const worldRow=tcEl('div','tc-nc-nums tc-nc-wrap');
-      worldParts.forEach(function(part){
-        const lastSpace=part.lastIndexOf(' ');
-        const valueText=lastSpace>0?part.slice(lastSpace+1):part,caption=lastSpace>0?part.slice(0,lastSpace):'';
-        worldRow.appendChild(tcNumberTile(valueText,caption,''));
-      });
-      inner.appendChild(worldRow);
-    }
-  }
+  if(opened.length){inner.appendChild(tcSectionLabel('Opens the way to'));inner.appendChild(tcTechLinks(opened));}
 
   // Events it makes more likely: the three most likely, each with its yearly chance.
   const drivenEvents=research.drivenEvents(selectedNode.id).slice().sort(function(first,second){return second.probability-first.probability;});
@@ -693,6 +679,13 @@ const tcSetPolity = window.tcSetPolity = function(p){
 };
 function tcInitLegend(){
   const leg=document.getElementById('tc-legend');if(!leg||leg.children.length)return;
+  // First what the states look like, then the lines of work.
+  const colors=tcColors();
+  [['Researched',TC_DOM_META.found.bg,TC_DOM_META.found.textDark,TC_DOM_META.found.bg],['In research','transparent',colors.text,colors.text],
+   ['Can start now',colors.ready+'1f',colors.text,colors.ready],['Not yet','transparent',colors.muted,colors.muted+'77']].forEach(function(state){
+    const el=document.createElement('div');el.className='tc-ll';el.textContent=state[0];
+    el.style.background=state[1];el.style.color=state[2];el.style.borderColor=state[3];leg.appendChild(el);
+  });
   Object.keys(TC_DOM_META).forEach(function(domainKey){const d=TC_DOM_META[domainKey];const el=document.createElement('div');el.className='tc-ll';el.textContent=d.label;el.style.borderColor=d.bg+'66';el.style.color=d.bg;leg.appendChild(el);});
 }
 function tcZoomAt(viewX,viewY,factor){

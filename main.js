@@ -21,7 +21,7 @@ import { lastingFactorOf } from './engine/world.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
-import { techConsequencesOf } from './engine/techLeads.js';
+import { techConsequencesOf, techModifiersOf } from './engine/techLeads.js';
 import { capabilityOf as capabilityOfActor } from './engine/capability.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
@@ -142,10 +142,6 @@ function flavorKeyForPlayer() {
 // ═══════════════════════════════════════════
 //  TECH TREE ADAPTER
 // ═══════════════════════════════════════════
-const MECHANIC_LABELS = {
-    automation: 'automation', displacementBoost: 'labour displacement', surveillancePower: 'surveillance power', mediaPower: 'media power',
-    safety: 'AI safety', risk: 'AI risk', militaryPower: 'military power', frontier: 'Leading AI', welfareEfficiency: 'cheaper welfare', cultureProtection: 'protects tradition',
-};
 const researchAdapter = {
     isResearched: function (techId) { return Boolean(world) && player().techs.includes(techId); },
     currentProject: function () {
@@ -174,10 +170,9 @@ const researchAdapter = {
     },
     // What a technology leads to: the technologies it opens, the player's AI capability with it, the rules that name it.
     leadsTo: function (techId) { return techLeadsOf(techId); },
+    // What it does, on one line: its modifiers, then the rules that name it (the card of the tree shows them as rows).
     mechanicsSummary: function (techId) {
-        const mechanics = TECH_MECHANICS[techId];
-        const parts = Object.keys(MECHANIC_LABELS).filter(function (name) { return mechanics[name] > 0; })
-            .map(function (name) { return MECHANIC_LABELS[name] + ' ' + (mechanics[name] < 1 ? percent(mechanics[name]) : '+' + mechanics[name].toFixed(1)); });
+        const parts = techModifiersOf(techId).map(function (row) { return row.label + ' ' + row.valueText; }).concat(techConsequencesOf(techId));
         return parts.length ? parts.join(' · ') : 'Mostly a stepping stone to other technologies.';
     },
 };
@@ -187,9 +182,9 @@ function techLeadsOf(techId) {
     if (world && !player().techs.includes(techId)) {
         const capabilityNow = capabilityOfActor(player());
         const capabilityWithIt = capabilityOfActor({ techs: player().techs.concat([techId]) });
-        if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = 'Your AI capability ' + Math.round(capabilityNow) + ' → ' + Math.round(capabilityWithIt) + ' (100 is the Threshold)';
+        if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = Math.round(capabilityNow) + '% → ' + Math.round(capabilityWithIt) + '%';
     }
-    return { opens: opens, lines: techConsequencesOf(techId), capabilityText: capabilityText };
+    return { opens: opens, lines: techConsequencesOf(techId), modifiers: techModifiersOf(techId), capabilityText: capabilityText };
 }
 // One line for the report and the log: the first thing a technology leads to, and what it opens.
 function techLeadsLine(techId) {
@@ -3389,7 +3384,7 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) 
             const other = entries.find(function (candidate) { return candidate.focus.id === otherId; });
             if (!other || other.focus.row !== entry.focus.row || other.focus.column <= entry.focus.column) continue;
             const isNeighbour = !entries.some(function (between) { return between.focus.row === entry.focus.row && between.focus.column > entry.focus.column && between.focus.column < other.focus.column; });
-            if (isNeighbour) crossesHtml += '<div class="focus-cross" data-left-id="' + entry.focus.id + '" data-right-id="' + other.focus.id + '" aria-label="closes the other for good"></div>';
+            if (isNeighbour) crossesHtml += '<div class="focus-cross" data-left-id="' + entry.focus.id + '" data-right-id="' + other.focus.id + '" title="Taking one closes the other for good">or</div>';
         }
     }
     const nodesHtml = entries.map(function (entry) {
@@ -3399,11 +3394,12 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) 
             const seasonsSpent = Math.max(0, entry.focus.seasons - entry.seasonsLeft);
             progressHtml = '<span class="focus-node-progress"><span class="focus-node-progress-fill" style="width:' + Math.round(100 * seasonsSpent / Math.max(1, entry.focus.seasons)) + '%"></span></span>';
         }
-        // A focus that cannot be taken yet, for no reason worth naming, shows only its name.
+        // On the board a focus is its emblem and its name; where it stands is said by its colour, and in words when the
+        // pointer rests on it and in its card.
         const standingText = focusStandingText(entry);
-        return '<button class="focus-node ' + entry.status + (isSelected ? ' selected' : '') + '" data-focus-id="' + entry.focus.id + '" title="' + escapeHtml(entry.focus.name) + '" aria-expanded="' + isSelected + '"'
-            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-text"><span class="focus-node-name"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span>' + escapeHtml(entry.focus.name)
-            + '</span>' + (standingText ? '<span class="focus-node-state">' + standingText + '</span>' : '') + '</span>' + progressHtml + '</button>';
+        return '<button class="focus-node ' + entry.status + (isSelected ? ' selected' : '') + '" data-focus-id="' + entry.focus.id + '" title="' + escapeHtml(entry.focus.name + (standingText ? ' · ' + standingText : '')) + '" aria-expanded="' + isSelected + '"'
+            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-badge"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span></span>'
+            + '<span class="focus-node-plate"><span class="focus-node-name">' + escapeHtml(entry.focus.name) + '</span>' + progressHtml + '</span></button>';
     }).join('');
     const rowBandsHtml = rowLabels.map(function (label) {
         return '<div class="focus-row-band"><span class="focus-row-label">' + label + '</span></div>';
@@ -3413,13 +3409,13 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) 
     // Over each tree, what it is doing now: the one focus under way, here or in the other tree, or that a choice waits.
     const stateHtml = currentEntry ? '<div class="focus-tree-state">Under way: ' + escapeHtml(currentEntry.focus.name) + ' · ' + seasonsText(currentEntry.seasonsLeft) + ' left</div>'
         : running ? '<div class="focus-tree-state">Waiting · the focus under way is in ' + FOCUS_TRACK_NAMES_IN_TEXT[running.trackId] + '</div>'
-        : isIdle ? '<div class="focus-tree-state idle">Nothing under way · choose a focus with a white border</div>' : '<div class="focus-tree-state">Nothing more to begin now</div>';
+        : isIdle ? '<div class="focus-tree-state idle">Nothing under way: begin one of the gold boxes</div>' : '<div class="focus-tree-state">Nothing more to begin now</div>';
     return '<section class="focus-tree-panel ' + trackId + '" style="--column-count:' + columnCount + ';--row-count:' + rowCount + ';--board-row-count:' + boardRowCount + '">'
         + '<div class="focus-tree-title" title="' + escapeHtml(tree.situation || '') + '"><div class="focus-tree-name"><span class="label">' + FOCUS_TRACK_NAMES[trackId]
         + '</span><span class="muted">' + doneCount + ' of ' + entries.length + ' done</span></div>' + stateHtml + '</div>'
         + '<div class="focus-tree-area"><div class="focus-tree ' + trackId + '" data-track-id="' + trackId + '">' + rowBandsHtml
         + '<svg class="focus-lines"></svg>' + crossesHtml + nodesHtml + '</div>'
-        + (trackId === 'course' ? '<div class="focus-foot-note muted">One focus at a time, from either tree. Click a box to read it and begin it. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>' : '')
+        + (trackId === 'course' ? '<div class="focus-foot-note muted">One focus at a time, from either tree. Gold boxes can be begun now; click one to read it. Boxes joined by “or” close each other for good. Later rows open with a moment of the world or a given year.</div>' : '')
         + '</div></section>';
 }
 
@@ -3456,7 +3452,8 @@ function renderFocus() {
         const treeData = focusBoardTrees[trackId];
         return focusTreeHtml(trackId, treeData.entries, treeData.rowLabels, treeData.columnCount, boardRowCount);
     }).join('');
-    element.innerHTML = '<div class="focus-board">' + treesHtml + (selectedEntry ? focusCardHtml(selectedEntry.entry, selectedEntry.trackId) : '') + '</div>';
+    // While nothing is under way the boxes that can be begun are gold: the one thing to do now.
+    element.innerHTML = '<div class="focus-board' + (isFocusIdle() ? ' idle' : '') + '">' + treesHtml + (selectedEntry ? focusCardHtml(selectedEntry.entry, selectedEntry.trackId) : '') + '</div>';
     layoutFocusBoard();
     if (!focusBoardResizeObserver) {
         // The board is laid out again whenever it changes size: the window, or the board coming into view.
@@ -3503,6 +3500,11 @@ function focusCardHtml(selected, trackId) {
     if (reasonText) html += '<div class="focus-popover-line tone-bad">' + escapeHtml(reasonText.charAt(0).toUpperCase() + reasonText.slice(1)) + '.</div>';
     html += '<div class="focus-popover-text">' + escapeHtml(focus.problem) + '</div>'
         + '<div class="section-label">When complete</div>' + focusEffectLinesHtml(focus, 'focus-popover-line');
+    // Where this leads: the boxes of the next rows that need it.
+    const leadsToNames = treeData.entries.filter(function (candidate) {
+        return (candidate.focus.requires || []).concat(candidate.focus.requiresAny || []).indexOf(focus.id) >= 0 && candidate.status !== 'closed';
+    }).map(function (candidate) { return candidate.focus.name; });
+    if (leadsToNames.length) html += '<div class="focus-popover-line tone-neutral">Leads to: “' + leadsToNames.map(escapeHtml).join('”, “') + '”</div>';
     if (campaignsDone) html += '<div class="focus-popover-line tone-good">A standing campaign: fought ' + (campaignsDone === 1 ? 'once' : campaignsDone === 2 ? 'twice' : campaignsDone + ' times') + ' so far. It can be fought again until the game ends.</div>';
     if (closedNames.length && selected.status !== 'closed') {
         html += '<div class="focus-popover-line tone-bad">' + (selected.status === 'done' || selected.status === 'current' ? 'Closed' : 'Closes') + ' for good: “' + closedNames.map(escapeHtml).join('”, “') + '”</div>';
@@ -3543,10 +3545,18 @@ function focusCardHtml(selected, trackId) {
 const FOCUS_ROW_LABEL_PIXELS = 18;
 // The least space left below a box before the next row's lines.
 const FOCUS_ROW_SPARE_PIXELS = 6;
-// The height a box needs for three lines of name and the line of its standing.
-const FOCUS_BOX_HEIGHT_FOR_THREE_LINES_PIXELS = 84;
+// The height a focus needs for its full emblem and two lines of name at the reading size; a lower one has a smaller
+// emblem and smaller letters.
+const FOCUS_BOX_HEIGHT_FOR_FULL_EMBLEM_PIXELS = 80;
+// The emblem takes the height the name plate leaves: two lines of name (17 pixels a line, 16 in a low focus), the plate's
+// padding and edges, less the part of the plate tucked under the emblem (style.css).
+const FOCUS_NAME_LINE_PIXELS = 17;
+const FOCUS_LOW_NAME_LINE_PIXELS = 16;
+const FOCUS_PLATE_PADDING_AND_EDGES_PIXELS = 13;
+const FOCUS_PLATE_UNDER_EMBLEM_PIXELS = 6;
+const FOCUS_SMALLEST_EMBLEM_PIXELS = 22;
+const FOCUS_LARGEST_EMBLEM_PIXELS = 42;
 const FOCUS_LINE_RUN_ABOVE_BOX_PIXELS = 10;
-const FOCUS_CARD_GAP_PIXELS = 14;
 const FOCUS_CARD_POINTER_MARGIN_PIXELS = 22;
 
 // Places every box on its tree's grid of equal columns and equal row bands, the crosses midway between rivals, the lines
@@ -3576,8 +3586,11 @@ function layoutFocusBoard() {
     const wantedBoxHeight = parseFloat(getComputedStyle(board).getPropertyValue('--focus-box-height')) || 0;
     const boxHeight = Math.min(wantedBoxHeight, rowHeight - FOCUS_ROW_LABEL_PIXELS - FOCUS_ROW_SPARE_PIXELS);
     if (!isPhone) board.style.setProperty('--focus-box-height', boxHeight + 'px');
-    // A low box has room for two lines of name only.
-    board.classList.toggle('low-boxes', !isPhone && boxHeight < FOCUS_BOX_HEIGHT_FOR_THREE_LINES_PIXELS);
+    const isLow = !isPhone && boxHeight < FOCUS_BOX_HEIGHT_FOR_FULL_EMBLEM_PIXELS;
+    board.classList.toggle('low-boxes', isLow);
+    const emblemPixels = Math.max(FOCUS_SMALLEST_EMBLEM_PIXELS, Math.min(FOCUS_LARGEST_EMBLEM_PIXELS,
+        boxHeight + FOCUS_PLATE_UNDER_EMBLEM_PIXELS - 2 * (isLow ? FOCUS_LOW_NAME_LINE_PIXELS : FOCUS_NAME_LINE_PIXELS) - FOCUS_PLATE_PADDING_AND_EDGES_PIXELS));
+    if (isPhone) board.style.removeProperty('--focus-badge-size'); else board.style.setProperty('--focus-badge-size', emblemPixels + 'px');
     for (const treeElement of treeElements) layoutFocusTree(treeElement, focusBoardTrees[treeElement.dataset.trackId]);
     placeFocusCard(board);
 }
@@ -3593,6 +3606,9 @@ function layoutFocusTree(treeElement, treeData) {
     if (!nodeElements.length) return;
     const boxWidth = nodeElements[0].offsetWidth;
     const boxHeight = nodeElements[0].offsetHeight;
+    // The middle of a name plate, below the top of its focus: the level of the "or" between two rivals.
+    const plateElement = nodeElements[0].querySelector('.focus-node-plate');
+    const plateMiddleBelowTop = plateElement ? plateElement.offsetTop + plateElement.offsetHeight / 2 : boxHeight / 2;
     const boxById = {};
     for (const entry of treeData.entries) {
         const centreX = columnWidth * (entry.focus.column + 0.5);
@@ -3607,12 +3623,12 @@ function layoutFocusTree(treeElement, treeData) {
         nodeElement.style.left = box.left + 'px';
         nodeElement.style.top = box.top + 'px';
     }
-    // A cross midway between the facing edges of two rivals, on the middle line of their row.
+    // An "or" midway between the facing edges of two rivals, level with the middle of their name plates.
     for (const crossElement of treeElement.querySelectorAll('.focus-cross')) {
         const leftBox = boxById[crossElement.dataset.leftId];
         const rightBox = boxById[crossElement.dataset.rightId];
         crossElement.style.left = Math.round((leftBox.right + rightBox.left) / 2 - crossElement.offsetWidth / 2) + 'px';
-        crossElement.style.top = Math.round(leftBox.top + boxHeight / 2 - crossElement.offsetHeight / 2) + 'px';
+        crossElement.style.top = Math.round(leftBox.top + plateMiddleBelowTop - crossElement.offsetHeight / 2) + 'px';
     }
     // Lines from each focus to the ones it needs: down from the parent, across just above the child's row, down into the
     // child. Lines of one row run across on one level and join there. Walked lines are drawn last, on top.
@@ -3645,8 +3661,8 @@ function layoutFocusTree(treeElement, treeData) {
     linesElement.innerHTML = linesSvg + walkedLinesSvg + selectedLinesSvg;
 }
 
-// The open card beside its box: to the right where it fits, else to the left, its top near the box and inside the board,
-// with a small pointer toward the box. On a phone it is a sheet at the bottom of the screen (style.css), not placed here.
+// The open card on the far side of the board from its box, so that the tree being read stays in view; its top near the
+// box's row and inside the board. On a phone it is a sheet at the bottom of the screen (style.css), not placed here.
 function placeFocusCard(board) {
     const cardElement = board.querySelector('.focus-popover');
     const nodeElement = selectedFocusId ? board.querySelector('.focus-node[data-focus-id="' + selectedFocusId + '"]') : null;
@@ -3659,19 +3675,13 @@ function placeFocusCard(board) {
     const nodeLeft = nodeBox.left - boardBox.left;
     const nodeRight = nodeBox.right - boardBox.left;
     const nodeCentreY = (nodeBox.top + nodeBox.bottom) / 2 - boardBox.top;
-    const fitsRight = nodeRight + FOCUS_CARD_GAP_PIXELS + cardWidth <= boardBox.width;
-    const fitsLeft = nodeLeft - FOCUS_CARD_GAP_PIXELS - cardWidth >= 0;
-    const isOnRight = fitsRight || !fitsLeft;
-    const left = isOnRight ? Math.min(nodeRight + FOCUS_CARD_GAP_PIXELS, boardBox.width - cardWidth) : nodeLeft - FOCUS_CARD_GAP_PIXELS - cardWidth;
+    const isBoxOnLeftHalf = (nodeLeft + nodeRight) / 2 < boardBox.width / 2;
+    const left = isBoxOnLeftHalf ? boardBox.width - cardWidth : 0;
     // The card's top a little above the box, so that its pointer meets the box near the card's head; never off the board.
     const highestTop = Math.max(0, boardBox.height - cardHeight);
     const top = Math.floor(Math.max(0, Math.min(highestTop, nodeCentreY - 2 * FOCUS_CARD_POINTER_MARGIN_PIXELS)));
-    const pointerTop = Math.round(Math.max(FOCUS_CARD_POINTER_MARGIN_PIXELS, Math.min(cardHeight - FOCUS_CARD_POINTER_MARGIN_PIXELS, nodeCentreY - top)));
     cardElement.style.left = Math.round(left) + 'px';
     cardElement.style.top = top + 'px';
-    cardElement.style.setProperty('--pointer-top', pointerTop + 'px');
-    cardElement.classList.toggle('pointer-left', isOnRight);
-    cardElement.classList.toggle('pointer-right', !isOnRight);
 }
 
 // A click on a box opens its card; on the open box, closes it. A click anywhere else, or Esc, closes it too.

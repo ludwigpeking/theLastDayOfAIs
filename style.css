@@ -869,14 +869,14 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #strategy-tabs:empty { display: none; }
 #focus-body.fills-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 28px 14px; }
 /* Each tree takes as much width as it has columns, so a column is equally wide in both. */
-.focus-board { --focus-box-gap: 18px; --focus-box-height: 86px; --focus-icon-size: 18px; --focus-row-label-width: 108px; position: relative; flex: 1; min-height: 0; display: flex; gap: 28px; }
+.focus-board { --focus-box-gap: 20px; --focus-box-height: 86px; --focus-badge-size: 42px; --focus-row-label-width: 108px; position: relative; flex: 1; min-height: 0; display: flex; gap: 28px; }
 /* each tree first takes its column of row names, then a share of the rest by its number of columns, so the columns of both trees are equally wide */
 .focus-tree-panel { flex: var(--column-count) 1 var(--focus-row-label-width); min-width: 0; display: flex; flex-direction: column; }
 .focus-tree-title { flex: none; height: 52px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding-bottom: 8px; cursor: help; }
 .focus-tree-name { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
 .focus-tree-name > .label { font-size: var(--size-strong); color: var(--color-text); }
 .focus-tree-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
-.focus-tree-state.idle { color: var(--color-accent); font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
+.focus-tree-state.idle { color: var(--color-accent); }
 .focus-tree-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* A tree of fewer rows is as much shorter: the row bands of the two trees lie side by side. The trees sit on the board
    itself, with no frame or fill: only a faint rule between rows, and the space between the two trees. */
@@ -891,49 +891,60 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-line.walked { stroke: var(--color-good); stroke-width: 2; }
 .focus-line.dead { stroke: color-mix(in srgb, var(--color-text) 10%, transparent); }
 .focus-line.linked { stroke: var(--color-text); stroke-width: 2; stroke-dasharray: 5 4; }
-/* A box: one size for all. Icon, name (two lines at most) and where it stands, at fixed places. Its state is its border. */
+/* A focus, as on a war-room board: an emblem (its picture in a round badge) over a name plate. Its state is its colour:
+   gold may be begun now, bright is under way, green is done, grey is not yet open, struck through is closed for good.
+   Its seasons and price are in its card and its hover text. */
 .focus-node { position: absolute; z-index: 3; width: var(--focus-box-width, calc(100% / var(--column-count) - var(--focus-box-gap))); height: var(--focus-box-height);
-    display: block; padding: 0 8px; overflow: hidden;
-    font-family: inherit; text-align: left; background: var(--color-space); border: 1px solid var(--color-line); color: var(--color-text-secondary); cursor: pointer;
-    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
-/* the icon stands at the start of the name's first line, so the lines after it have the whole width of the box */
-.focus-node-icon { display: inline-block; width: var(--focus-icon-size); height: var(--focus-icon-size); margin-right: 6px; vertical-align: -4px; line-height: 0; }
+    display: flex; flex-direction: column; align-items: center; padding: 0; overflow: visible;
+    font-family: inherit; text-align: center; background: none; border: none; color: var(--color-text-secondary); cursor: pointer; }
+.focus-node-badge { position: relative; z-index: 1; flex: none; width: var(--focus-badge-size); height: var(--focus-badge-size); display: grid; place-items: center; border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-text) 12%, var(--color-space)), var(--color-space) 75%); border: 1px solid var(--color-line);
+    transition: border-color 0.15s, box-shadow 0.15s; }
+.focus-node-icon { width: 64%; height: 64%; line-height: 0; }
 .focus-node-icon svg { width: 100%; height: 100%; }
-/* name and standing as one block, centred in the box, so that a one-line name and a three-line name sit alike */
-.focus-node-text { height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 0; }
-.focus-node-name { font-size: var(--size-body); line-height: 17px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.focus-board.low-boxes .focus-node-name { -webkit-line-clamp: 2; }
-.focus-node-state { font-size: var(--size-label); line-height: 16px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.focus-node:hover { background: color-mix(in srgb, var(--color-text) 7%, var(--color-space)); }
-.focus-node.locked .focus-node-icon { opacity: 0.8; }
-.focus-node.available { border-color: var(--color-text); color: var(--color-text); }
-.focus-node.available .focus-node-state { color: var(--color-text-secondary); }
-/* under way: information, not the thing to do; a doubled bright edge, a soft glow and the seasons done as a bar */
-.focus-node.current { border-color: var(--color-text); color: var(--color-text); background: color-mix(in srgb, var(--color-text) 8%, var(--color-space)); box-shadow: inset 0 0 0 1px var(--color-text), 0 0 16px color-mix(in srgb, var(--color-text) 30%, transparent); }
-.focus-node.current .focus-node-state { color: var(--color-text); font-weight: var(--weight-strong); }
+/* the plate tucks under the emblem; the name centred on it */
+.focus-node-plate { position: relative; flex: 1; min-height: 0; align-self: stretch; margin-top: -6px; display: flex; flex-direction: column; justify-content: center; gap: 0;
+    padding: 7px 4px 4px; background: var(--color-surface-raised); border: 1px solid var(--color-line); transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.focus-node-name { font-size: var(--size-body); line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.focus-board.low-boxes .focus-node-name { font-size: var(--size-label); line-height: 16px; }
+.focus-node:hover .focus-node-plate { background: color-mix(in srgb, var(--color-text) 9%, var(--color-space)); }
+.focus-node:hover .focus-node-badge { border-color: var(--color-text-secondary); }
+/* not yet open: it recedes, a faint plate, a muted name and a grey emblem */
+.focus-node.locked { color: var(--color-text-muted); }
+.focus-node.locked .focus-node-plate { border-color: var(--color-line-faint); background: var(--color-space); }
+.focus-node.locked .focus-node-badge { border-color: var(--color-line-faint); }
+.focus-node.locked .focus-node-icon { opacity: 0.45; filter: grayscale(1); }
+.focus-node.available { color: var(--color-text); }
+.focus-node.available .focus-node-plate, .focus-node.available .focus-node-badge { border-color: var(--color-text-secondary); }
+/* open while nothing is under way: gold, the one thing to do now */
+.focus-board.idle .focus-node.available .focus-node-badge { border-color: var(--color-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.focus-board.idle .focus-node.available .focus-node-plate { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, var(--color-space)); }
+.focus-board.idle .focus-node.available:hover .focus-node-plate { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-space)); }
+/* under way: bright, a soft glow, and the seasons done as a bar along the foot of the plate */
+.focus-node.current { color: var(--color-text); }
+.focus-node.current .focus-node-badge { border: 2px solid var(--color-text); box-shadow: 0 0 16px color-mix(in srgb, var(--color-text) 35%, transparent); }
+.focus-node.current .focus-node-plate { border-color: var(--color-text); background: color-mix(in srgb, var(--color-text) 10%, var(--color-space)); }
 .focus-node-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--color-line-faint); }
 .focus-node-progress-fill { display: block; height: 100%; background: var(--color-text); }
-.focus-node.done { border-color: var(--color-good); color: var(--color-good); }
-.focus-node.done .focus-node-state { color: var(--color-good); }
-.focus-node.closed { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); color: var(--color-text-muted); }
+/* done: green, with a check on the emblem */
+.focus-node.done { color: var(--color-text); }
+.focus-node.done .focus-node-badge { border: 2px solid var(--color-good); background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-good) 28%, var(--color-space)), var(--color-space) 80%); }
+.focus-node.done .focus-node-badge::after { content: '✔'; position: absolute; right: -6px; bottom: -2px; font-size: var(--size-label); line-height: 1; color: var(--color-good); }
+.focus-node.done .focus-node-plate { border-color: var(--color-good); background: color-mix(in srgb, var(--color-good) 12%, var(--color-space)); }
+.focus-node.closed { color: var(--color-text-muted); }
+.focus-node.closed .focus-node-badge { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); }
 .focus-node.closed .focus-node-icon { opacity: 0.3; filter: grayscale(1); }
+.focus-node.closed .focus-node-plate { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); background: var(--color-space); }
 .focus-node.closed .focus-node-name { text-decoration: line-through; }
-.focus-node.closed .focus-node-state { color: var(--color-bad); }
-/* the box whose card is open: a ring around it, never a larger box */
-.focus-node.selected { outline: 2px solid var(--color-text); outline-offset: 3px; box-shadow: 0 0 22px color-mix(in srgb, var(--color-text) 40%, transparent); }
-.focus-node.current.selected { box-shadow: inset 0 0 0 1px var(--color-text), 0 0 22px color-mix(in srgb, var(--color-text) 40%, transparent); }
-/* the cross between two boxes that close each other: two strokes about its exact middle */
-.focus-cross { position: absolute; z-index: 3; width: 12px; height: 12px; pointer-events: none; }
-.focus-cross::before, .focus-cross::after { content: ''; position: absolute; left: 0; top: 5px; width: 12px; height: 2px; background: var(--color-bad); }
-.focus-cross::before { transform: rotate(45deg); }
-.focus-cross::after { transform: rotate(-45deg); }
+/* the focus whose card is open: a ring around its plate and its emblem, never a larger focus */
+.focus-node.selected .focus-node-plate { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.focus-node.selected .focus-node-badge { box-shadow: 0 0 0 3px var(--color-space), 0 0 0 5px var(--color-text); }
+/* between two answers that close each other: a quiet "or", the words of a choice, not an alarm */
+.focus-cross { position: absolute; z-index: 3; font-family: var(--font-display); font-size: var(--size-label); line-height: 1; color: var(--color-text-secondary); cursor: help; }
 .focus-foot-note { flex: none; padding-top: 12px; max-width: 900px; }
-/* The card of one focus, beside its box, with a small pointer toward it */
+/* The card of one focus, on the far side of the board from it */
 .focus-popover { position: absolute; z-index: 20; width: 380px; max-height: 100%; display: flex; flex-direction: column;
     background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
-.focus-popover::before { content: ''; position: absolute; top: var(--pointer-top); width: 14px; height: 14px; background: var(--color-space); border: 1px solid var(--color-line); transform: translateY(-50%) rotate(45deg); }
-.focus-popover.pointer-left::before { left: -8px; border-top: none; border-right: none; }
-.focus-popover.pointer-right::before { right: -8px; border-bottom: none; border-left: none; }
 .focus-popover-head { flex: none; display: flex; gap: 14px; align-items: flex-start; padding: 18px 14px 12px 20px; }
 .focus-popover-icon { width: 52px; height: 52px; flex: none; line-height: 0; }
 .focus-popover-icon svg { width: 100%; height: 100%; }
@@ -957,17 +968,15 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     #board-strategy { display: block; }
     #strategy-tabs { padding: 0 10px 8px; }
     #focus-body.fills-board { display: block; padding: 0 10px 12px; }
-    .focus-board { --focus-box-gap: 16px; --focus-icon-size: 24px; display: block; }
+    .focus-board { --focus-box-gap: 16px; display: block; }
     .focus-tree-panel { margin-bottom: 22px; }
     .focus-tree-title { height: auto; padding-top: 4px; }
     .focus-tree-state { white-space: normal; }
     .focus-tree-area { overflow-x: auto; }
     .focus-tree { height: calc(var(--row-count) * 108px); min-width: calc(var(--column-count) * 156px); }
-    .focus-node { column-gap: 6px; padding: 0 6px; }
     .focus-tree { margin-left: 0; }
     .focus-row-label { right: auto; left: 6px; top: 4px; bottom: auto; width: auto; z-index: 2; padding: 0 6px; background: var(--color-space); }
     .focus-popover { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; width: auto; max-height: 72vh; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.75); }
-    .focus-popover::before { display: none; }
 }
 .aims-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start; }
 .aims-column { min-width: 0; }

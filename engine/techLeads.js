@@ -2,19 +2,63 @@
 // Every line here repeats a rule of the engine; a rule that changes there has to be followed here.
 import { TECH_MECHANICS } from './techMechanics.js';
 
-// What each kind of strength a technology carries does in the simulation.
-export const MECHANIC_MEANINGS = {
-    frontier: 'Raises your AI capability, and with it the capability at work wherever you are present.',
-    automation: 'Raises how far AI adoption can go where this technology is present: more growth from AI, and more work lost.',
-    displacementBoost: 'Each step of automation puts more people out of work.',
-    surveillancePower: 'The same surveillance holds down more unrest.',
-    mediaPower: 'Media and propaganda actions work better; an unfree government gains legitimacy; tradition erodes faster where it is present.',
-    safety: 'Lowers world AI risk, protects your country against a machine takeover, and makes restoring control more likely to succeed.',
-    risk: 'Raises world AI risk for everybody.',
-    militaryPower: 'Your forces are stronger in war.',
-    welfareEfficiency: 'Welfare costs fewer power points.',
-    cultureProtection: 'Tradition is lost more slowly.',
+// What a technology's strengths do, as modifiers in the manner of a strategy game: a name and a signed value, each value
+// the measure the simulation gives that strength (the formula is named beside each). isGood: true good for the holder,
+// false bad, null both (more AI is more growth and more work lost). Each row repeats a rule of the engine; a rule that
+// changes there has to be followed here.
+// AI_ADOPTION_CEILING_POINTS_PER_AUTOMATION: points by which the highest AI adoption an economy reaches rises for each unit
+// of automation, at a neutral AI policy (simulation.js: 0.0068 a unit).
+const AI_ADOPTION_CEILING_POINTS_PER_AUTOMATION = 0.68;
+// The divisors by which a strength multiplies what it works on (politics.js, actions.js, simulation.js).
+const MILITARY_POWER_PER_STRENGTH_DIVISOR = 30;
+const SURVEILLANCE_EFFECT_PER_STRENGTH_DIVISOR = 40;
+const PROPAGANDA_PER_MEDIA_STRENGTH_DIVISOR = 20;
+const UNFREE_LEGITIMACY_PER_MEDIA_STRENGTH_DIVISOR = 3;
+// simulation.js: a holder's own safety lowers the AI risk it carries by 0.6 a point; machines.js: each point of safety
+// divides the chance of a machine takeover by (1 + 0.05).
+const OWN_RISK_LOWERED_PER_SAFETY = 0.6;
+const TAKEOVER_PROTECTION_PER_SAFETY = 0.05;
+// A row is shown only when it matters: a change of at least one point or one percent.
+const LEAST_SHOWN_AMOUNT = 0.01;
+const LEAST_SHOWN_POINTS = 1;
+function signedPercentText(share) {
+    const percentAmount = 100 * Math.abs(share);
+    return (share < 0 ? '−' : '+') + (percentAmount < 9.5 ? percentAmount.toFixed(1) : Math.round(percentAmount)) + '%';
+}
+function signedPointsText(amount) { return (amount < 0 ? '−' : '+') + Math.round(Math.abs(amount)) + (Math.round(Math.abs(amount)) === 1 ? ' point' : ' points'); }
+// World AI risk (0 to 100) grows with the risk the riskiest actors carry, not in proportion to it: a technology's share
+// of it is said by its size among technologies, not as a number that would mislead.
+function riskSizeText(weight) { return weight < 0.5 ? 'small' : weight < 1.5 ? 'medium' : 'large'; }
+function shareRow(label, share, isGood) { return Math.abs(share) >= LEAST_SHOWN_AMOUNT ? [{ label: label, valueText: signedPercentText(share), isGood: isGood }] : []; }
+function pointsRow(label, amount, isGood) { return Math.abs(amount) >= LEAST_SHOWN_POINTS ? [{ label: label, valueText: signedPointsText(amount), isGood: isGood }] : []; }
+// The rows of each strength, named as the gauges of the game are named.
+const MODIFIERS_OF_STRENGTH = {
+    automation: function (weight) { return pointsRow('Max AI adoption', AI_ADOPTION_CEILING_POINTS_PER_AUTOMATION * weight, null); },
+    displacementBoost: function (weight) { return shareRow('Jobs lost to automation', weight, false); },
+    surveillancePower: function (weight) { return shareRow('Surveillance strength', weight / SURVEILLANCE_EFFECT_PER_STRENGTH_DIVISOR, true); },
+    mediaPower: function (weight) {
+        return shareRow('Propaganda strength', weight / PROPAGANDA_PER_MEDIA_STRENGTH_DIVISOR, true)
+            .concat(pointsRow('Legitimacy, if your government is unfree', weight / UNFREE_LEGITIMACY_PER_MEDIA_STRENGTH_DIVISOR, true));
+    },
+    safety: function (weight) { return shareRow('Chance your machines take over your country', 1 / (1 + TAKEOVER_PROTECTION_PER_SAFETY * weight) - 1, true); },
+    militaryPower: function (weight) { return shareRow('Army strength in war', weight / MILITARY_POWER_PER_STRENGTH_DIVISOR, true); },
+    welfareEfficiency: function (weight) { return shareRow('Welfare cost', -weight, true); },
+    cultureProtection: function (weight) { return shareRow('Tradition lost to AI and media', -weight, true); },
 };
+
+// → [{ label, valueText, isGood }]: what a technology's strengths do, the rows that matter only. Its risk and its safety
+// are one row, World AI risk, by what is left of the risk after the safety. Its weight toward frontier AI is said as the AI
+// capability it brings (main.js), not here.
+export function techModifiersOf(techId) {
+    const mechanics = TECH_MECHANICS[techId] || {};
+    const rows = [];
+    const netRisk = (mechanics.risk || 0) - OWN_RISK_LOWERED_PER_SAFETY * (mechanics.safety || 0);
+    if (Math.abs(netRisk) >= 0.05) rows.push({ label: 'World AI risk', valueText: (netRisk > 0 ? 'up, ' : 'down, ') + riskSizeText(Math.abs(netRisk)), isGood: netRisk < 0 });
+    for (const mechanicName of Object.keys(MODIFIERS_OF_STRENGTH)) {
+        if (mechanics[mechanicName] > 0) rows.push.apply(rows, MODIFIERS_OF_STRENGTH[mechanicName](mechanics[mechanicName]));
+    }
+    return rows;
+}
 
 // Rules that name one technology.
 const NAMED_CONSEQUENCES = {
@@ -39,12 +83,7 @@ const NAMED_CONSEQUENCES = {
     machine_diplomacy: ['Guardian and Recluse machine states do not attack you.'],
 };
 
-// → [text]: the named rules first, then what its strengths do.
+// → [text]: the rules of the game that name this technology (what it opens, what it changes in war and politics).
 export function techConsequencesOf(techId) {
-    const lines = (NAMED_CONSEQUENCES[techId] || []).slice();
-    const mechanics = TECH_MECHANICS[techId] || {};
-    for (const mechanicName of Object.keys(MECHANIC_MEANINGS)) {
-        if (mechanics[mechanicName] > 0 && !(techId === 'recursive_si' && mechanicName === 'frontier')) lines.push(MECHANIC_MEANINGS[mechanicName]);
-    }
-    return lines;
+    return (NAMED_CONSEQUENCES[techId] || []).slice();
 }
