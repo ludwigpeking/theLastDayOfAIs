@@ -15,6 +15,7 @@ import {
 } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
+import { techCostFactorOf, techEffectFactorOf, techChanceBonusOf, isActionOpenedFor, techOpenerText } from './techActions.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
 import { releaseWeights, capabilityPresentIn, capabilityOf, isTreatyMember, TREATY_BANNED_TECH_IDS } from './capability.js';
@@ -312,7 +313,7 @@ const STATE_ACTIONS = [
             // loses some of it, unless it watches everything.
             if (regimeIs(actor, ['authoritarian', 'totalitarian'])) {
                 const exposure = 1 - 0.5 * actor.surveillance / 100;
-                changes.push(param(actor.id, 'unrest', 6 * exposure), param(actor.id, 'legitimacy', -4 * exposure), politics(actor.id, 'democracy', 0.02 * exposure));
+                changes.push(param(actor.id, 'unrest', 3 * exposure), param(actor.id, 'legitimacy', -2 * exposure), politics(actor.id, 'democracy', 0.02 * exposure));
             }
             return changes;
         },
@@ -569,7 +570,7 @@ const STATE_ACTIONS = [
         cost: function () { return 35; },
         successChance: function (world, actor, targetId) {
             const target = world.countries[targetId];
-            return clamp(0.5 + (militaryTechOf(actor) - militaryTechOf(target)) / 40 + (actor.techs.includes('cyberweapons') ? 0.2 : 0), 0.15, 0.9);
+            return clamp(0.5 + (militaryTechOf(actor) - militaryTechOf(target)) / 40, 0.15, 0.9);
         },
         changes: function (world, actor, targetId) {
             return [param(targetId, 'infrastructure', -3), param(targetId, 'gdp', -0.01), worldChange('globalTension', 2)];
@@ -1361,6 +1362,84 @@ const CORPORATION_ACTIONS = [
             return 'scandal — the appointments are blocked';
         },
     },
+    // ── A government you hold: what a captured state does for its owner ──
+    {
+        id: 'dictate_ai_law', label: 'Write Its AI Law', category: 'captured', targets: 'any_country',
+        description: 'Your people in its ministries write the AI law: its AI policy moves a quarter of the way toward acceleration at once, and the safety rules your products had to pass are dropped. '
+            + 'Voters notice whose law it is: its legitimacy falls, and spending your hold weakens it.',
+        cost: function () { return 25; },
+        isAvailable: function (world, actor, countryId) { return isGovernmentHeldBy(world, countryId, actor) && world.countries[countryId].aiPolicy < 0.95; },
+        requirementText: heldRequirementText(''),
+        changes: function (world, actor, countryId) {
+            return [param(countryId, 'aiPolicy', 0.25), param(countryId, 'legitimacy', -3), influence(countryId, actor.id, -4)];
+        },
+    },
+    {
+        id: 'state_contracts', label: 'State Contracts', category: 'captured', targets: 'any_country',
+        description: 'The treasury buys from you, on your terms: power points at once, more from a larger economy. Its economy pays for the waste and its streets grow angry. Once a year in each country.',
+        cost: function () { return 10; },
+        isAvailable: function (world, actor, countryId) { return isGovernmentHeldBy(world, countryId, actor) && seasonsSinceUsedOn(world, actor, 'state_contracts', countryId) >= TURNS_PER_YEAR; },
+        requirementText: heldRequirementText('; once a year in each country'),
+        changes: function (world, actor, countryId) {
+            return [{ kind: 'powerPoints', actorId: actor.id, delta: stateContractPowerPointsOf(world.countries[countryId]) }, param(countryId, 'gdp', -0.006),
+                param(countryId, 'unrest', 3), influence(countryId, actor.id, -3)];
+        },
+        onSuccess: function (world, actor, countryId) { markUsedOn(world, actor, 'state_contracts', countryId); return ''; },
+    },
+    {
+        id: 'shut_out_rival', label: 'Shut Out a Rival', category: 'captured', targets: 'any_country',
+        description: 'The government expels your largest foreign rival in its market, and you take over half of its customers. The rival is banned there for good. Its people see the deal: legitimacy falls. Once a year in each country.',
+        cost: function () { return 40; },
+        isAvailable: function (world, actor, countryId) {
+            return isGovernmentHeldBy(world, countryId, actor) && Boolean(largestForeignRivalIn(world, actor, countryId)) && seasonsSinceUsedOn(world, actor, 'shut_out_rival', countryId) >= TURNS_PER_YEAR;
+        },
+        requirementText: heldRequirementText(' where a foreign rival holds at least 1% of the market; once a year in each country'),
+        changes: function (world, actor, countryId) {
+            const rival = largestForeignRivalIn(world, actor, countryId);
+            const rivalShare = rival.shares[countryId] || 0;
+            return [{ countryId: countryId, kind: 'bannedCorporation', key: rival.id }, { countryId: countryId, kind: 'share', key: rival.id, delta: -rivalShare },
+                { countryId: countryId, kind: 'share', key: actor.id, delta: 0.5 * rivalShare }, param(countryId, 'legitimacy', -4), influence(countryId, actor.id, -6)];
+        },
+        onSuccess: function (world, actor, countryId) {
+            markUsedOn(world, actor, 'shut_out_rival', countryId);
+            return displayName(world, largestForeignRivalOnRecord(world, actor, countryId)) + ' is expelled';
+        },
+    },
+    {
+        id: 'public_laboratories', label: 'Its Laboratories Work for You', category: 'captured', targets: 'any_country',
+        description: 'Its public laboratories and universities are given your research: half of a year of its research output goes to the technology you are researching. Once a year in each country.',
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, countryId) {
+            return isGovernmentHeldBy(world, countryId, actor) && Boolean(actor.research && actor.research.techId) && seasonsSinceUsedOn(world, actor, 'public_laboratories', countryId) >= TURNS_PER_YEAR;
+        },
+        requirementText: heldRequirementText(', while you research a technology; once a year in each country'),
+        changes: function (world, actor, countryId) {
+            return [{ kind: 'research', actorId: actor.id, delta: 0.5 * annualResearchOutputOf(world, countryId) }, influence(countryId, actor.id, -3)];
+        },
+        onSuccess: function (world, actor, countryId) { markUsedOn(world, actor, 'public_laboratories', countryId); return ''; },
+    },
+    {
+        id: 'take_out_of_treaty', label: 'Take It Out of the Treaty', category: 'captured', targets: 'any_country',
+        description: 'The government you hold leaves the AI Safety Treaty, and every laboratory its law bound is free with it. The whole world is told who asked; its legitimacy falls.',
+        cost: function () { return 60; },
+        isAvailable: function (world, actor, countryId) {
+            return isGovernmentHeldBy(world, countryId, actor) && isTreatyMember(world, countryId) && !treatyWithdrawalBlockerOf(world, countryId);
+        },
+        requirementText: heldRequirementText(' that is a member of the AI Safety Treaty'),
+        changes: function (world, actor, countryId) { return [param(countryId, 'legitimacy', -6), influence(countryId, actor.id, -8), { kind: 'treaty' }]; },
+        onSuccess: function (world, actor, countryId) { withdrawFromTreaty(world, countryId, 'at the bidding of ' + displayName(world, actor.id)); return ''; },
+    },
+    {
+        id: 'sign_into_treaty', label: 'Sign It to the Treaty', category: 'captured', targets: 'any_country',
+        description: 'The government you hold signs the AI Safety Treaty, and its laboratories at home with it: your rivals there may no longer race. It must meet the treaty\'s conditions.',
+        cost: function () { return 40; },
+        isAvailable: function (world, actor, countryId) {
+            return isGovernmentHeldBy(world, countryId, actor) && !isTreatyMember(world, countryId) && !treatySigningBlockerOf(world, countryId);
+        },
+        requirementText: heldRequirementText(' that meets the conditions of the AI Safety Treaty and is not yet a member'),
+        changes: function (world, actor, countryId) { return [influence(countryId, actor.id, -6), { kind: 'treaty' }]; },
+        onSuccess: function (world, actor, countryId) { joinTreaty(world, countryId, 'at the bidding of ' + displayName(world, actor.id)); return ''; },
+    },
     {
         id: 'bundle_ecosystem', label: 'Bundle the Ecosystem', category: 'economy', targets: 'self', doctrines: ['platform_monopoly'],
         description: 'Tie your products together in every market where you already hold 4%: share grows in all of them at once.',
@@ -1720,6 +1799,41 @@ const NONSTATE_ACTIONS = [
 const LEND_LEASE_COST = 40;
 
 function isPlayerActor(world, actor) { return Boolean(world.player && world.player.id === actor.id); }
+
+// ── Governments held by a corporation ──
+function isGovernmentHeldBy(world, countryId, corporation) {
+    const country = world.countries[countryId];
+    return Boolean(country) && !corporation.bannedIn[countryId] && !isMachineRuled(country) && corporateInfluenceIn(corporation, countryId) >= CAPTURE_INFLUENCE;
+}
+function heldRequirementText(conditionText) {
+    return function () { return 'Only with a government you hold (influence ' + CAPTURE_INFLUENCE + ' in its country)' + conditionText; };
+}
+// What the contracts of a state pay: more from a larger economy, but not in proportion (about 25 PP for a small state, 45 for the largest;
+// the order costs more in a larger state too).
+function stateContractPowerPointsOf(country) { return Math.round(10 + 8 * Math.log10(Math.max(10, country.gdp))); }
+// The rival a held government can expel: the foreign corporation with the largest share in its market, that does not hold it too.
+function largestForeignRivalIn(world, corporation, countryId) {
+    let largest = null;
+    for (const rival of Object.values(world.corporations)) {
+        if (rival.id === corporation.id || rival.home === countryId || rival.bannedIn[countryId]) continue;
+        if ((rival.shares[countryId] || 0) < 1 || corporateInfluenceIn(rival, countryId) >= CAPTURE_INFLUENCE) continue;
+        if (!largest || rival.shares[countryId] > largest.shares[countryId]) largest = rival;
+    }
+    return largest;
+}
+// After the expulsion the rival has no share left there: the last one expelled is remembered for the news.
+function largestForeignRivalOnRecord(world, corporation, countryId) {
+    const expelled = Object.values(world.corporations).filter(function (rival) { return rival.id !== corporation.id && rival.bannedIn[countryId] && (rival.shares[countryId] || 0) === 0; });
+    return expelled.length ? expelled[expelled.length - 1].id : countryId;
+}
+function seasonsSinceUsedOn(world, actor, actionId, countryId) {
+    const lastTurn = actor.lastUseTurns && actor.lastUseTurns[actionId + ':' + countryId];
+    return lastTurn === undefined ? Infinity : world.turn - lastTurn;
+}
+function markUsedOn(world, actor, actionId, countryId) {
+    actor.lastUseTurns = actor.lastUseTurns || {};
+    actor.lastUseTurns[actionId + ':' + countryId] = world.turn;
+}
 function enemyOfBelligerent(war, countryId) { return war.attacker === countryId ? war.defender : war.attacker; }
 function supportersOfBelligerent(war, countryId) { return war.attacker === countryId ? war.attackerSupporters : war.defenderSupporters; }
 function isLenderTo(war, actorId, countryId) { return (war.loans || []).some(function (loan) { return loan.lenderId === actorId && loan.borrowerId === countryId; }); }
@@ -1959,7 +2073,8 @@ export function targetSizeCostFactorOf(world, actorId, action, targetId) {
 export function actionCost(world, actorId, action, targetId) {
     const actor = getActor(world, actorId);
     const usedThisTurn = (actor.actionsThisTurn && actor.actionsThisTurn[action.id]) || 0;
-    return Math.round(action.cost(world, actor) * (1 + 0.75 * usedThisTurn) * doctrineCostFactor(world, actorId, action.id) * targetSizeCostFactorOf(world, actorId, action, targetId));
+    return Math.round(action.cost(world, actor) * (1 + 0.75 * usedThisTurn) * doctrineCostFactor(world, actorId, action.id) * targetSizeCostFactorOf(world, actorId, action, targetId)
+        * techCostFactorOf(actor, action.id));
 }
 
 export function isActionAvailable(world, actorId, action, targetId) {
@@ -1970,6 +2085,7 @@ export function isActionAvailable(world, actorId, action, targetId) {
     if (action.regimes && !action.regimes.includes(actor.regime)) return false;
     if (action.onlyActors && !action.onlyActors.includes(actorId)) return false;
     if (!doctrineAllowsAction(world, actorId, action)) return false;
+    if (!isActionOpenedFor(actor, action.id)) return false;
     if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) return false;
     if (action.isAvailable && !action.isAvailable(world, actor, targetId)) return false;
     // A member of the AI Safety Treaty may not race; it must withdraw first.
@@ -2003,6 +2119,7 @@ export function listLockedActions(world, actorId) {
         if (anyTarget) continue;
         let reason = action.requirementText ? action.requirementText(world, actor) : action.requirement || 'not possible right now';
         if (action.regimes && !action.regimes.includes(actor.regime)) reason = 'only for ' + action.regimes.join(' / ') + ' governments';
+        else if (!isActionOpenedFor(actor, action.id) && !action.requirementText) reason = techOpenerText(action.id);
         else if (!doctrineAllowsAction(world, actorId, action)) reason = 'the doctrine “' + action.doctrines.map(function (doctrineId) { return DOCTRINE_NAMES[doctrineId]; }).join('” or “') + '”';
         else if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) reason = 'this policy already changed this season';
         else if (RACING_ACTION_IDS.includes(action.id) && isTreatyMember(world, actorId)) reason = 'Not while you are a member of the AI Safety Treaty: withdraw first';
@@ -2195,10 +2312,17 @@ export function performAction(world, actorId, actionId, targetId) {
     return result;
 }
 
-// Success chance of an action, the actor's doctrine included.
+// The country an action is aimed at, whose technologies may defend it; null for actions on oneself, a corporation, a movement or a war.
+function countryTargetOf(world, action, targetId) {
+    return action.targets === 'foreign_country' || action.targets === 'any_country' ? world.countries[targetId] || null : null;
+}
+
+// Success chance of an action, the actor's doctrine and technologies, and the target's technologies, included.
 export function actionSuccessChance(world, actorId, action, targetId) {
     if (!action.successChance) return 1;
-    return clamp(action.successChance(world, getActor(world, actorId), targetId) + doctrineChanceBonus(world, actorId, action.id) + leverageOf(world, actorId, action, targetId).chanceBonus, 0.02, 0.95);
+    const actor = getActor(world, actorId);
+    return clamp(action.successChance(world, actor, targetId) + doctrineChanceBonus(world, actorId, action.id) + leverageOf(world, actorId, action, targetId).chanceBonus
+        + techChanceBonusOf(actor, countryTargetOf(world, action, targetId), action.id), 0.02, 0.95);
 }
 
 // The changes an action is expected to make if it succeeds, scaled by the actor's doctrine.
@@ -2212,6 +2336,8 @@ function expectedChangesWhileWorldIsRead(world, actorId, action, targetId) {
     let effectFactor = doctrineEffectFactor(world, actorId, action.id) * factionEffectFactor(world, actorId, action.id);
     if (world.nonStateActors[actorId] && world.countries[targetId] && action.category !== 'technology') effectFactor *= crisisWindowFactor(world, targetId);
     effectFactor *= repetitionFactorOf(world, actorId, action, targetId);
+    // What the actor's technologies add, and what the target's take away.
+    effectFactor *= techEffectFactorOf(getActor(world, actorId), countryTargetOf(world, action, targetId), action.id);
     const leverageEffectFactor = leverageOf(world, actorId, action, targetId).effectFactor;
     return changes.map(function (change) {
         if (!SCALED_CHANGE_KINDS.includes(change.kind)) return change;

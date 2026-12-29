@@ -632,6 +632,9 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #cn-details[open] > summary::after { content: ' ▾'; }
 #cn-details > summary:hover { color: var(--color-text-secondary); }
 #cn-stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; padding-top: 8px; }
+/* the result of an answer: how the dice fell, in large letters, then the story and what changed */
+.decision-outcome { margin-top: 12px; font-family: var(--font-display); font-size: var(--size-title); letter-spacing: var(--tracking-title); }
+.decision-story { margin: 10px 0 6px; color: var(--color-text-secondary); }
 .stat { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--color-line-faint); }
 .stat.wide { grid-column: 1 / -1; }
 .stat-k { color: var(--color-text-secondary); }

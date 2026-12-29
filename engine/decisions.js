@@ -68,6 +68,57 @@ function ensureDecisionState(world) {
 
 function playerOf(world) { return world.player ? getActor(world, world.player.id) : null; }
 
+// ── The result of an answer, told to the player ──
+// The rolls of chance in the answer being applied: [{ chance, happened, kind }]. kind 'success': the answer works when it
+// happens; 'risk': a risk the answer took comes true when it happens. Every roll is made whatever the conditions, so that
+// the dice fall as before; a risk that cannot strike is not counted.
+let rollsOfAnswer = [];
+function answerWorks(world, chance) {
+    const happened = nextRandom(world) < chance;
+    rollsOfAnswer.push({ chance: chance, happened: happened, kind: 'success' });
+    return happened;
+}
+function answerRiskStrikes(world, chance, canStrike) {
+    const happened = nextRandom(world) < chance;
+    if (canStrike !== false) rollsOfAnswer.push({ chance: chance, happened: happened, kind: 'risk' });
+    return happened && canStrike !== false;
+}
+// The gauges of the player shown in the result of an answer: field, name, how a change is written (scale: the change
+// times this is the shown amount; relative: a change in percent), and whether more is better.
+const ANSWER_RESULT_GAUGES = [
+    { field: 'powerPoints', label: 'Power points', scale: 1, isMoreBetter: true },
+    { field: 'legitimacy', label: 'Legitimacy', scale: 1, isMoreBetter: true },
+    { field: 'unrest', label: 'Unrest', scale: 1, isMoreBetter: false },
+    { field: 'unemployment', label: 'Unemployment', scale: 100, decimals: 1, unit: ' points', isMoreBetter: false },
+    { field: 'gdp', label: 'Economy', relative: true, isMoreBetter: true },
+    { field: 'military', label: 'Army', relative: true, isMoreBetter: true },
+    { field: 'aiPolicy', label: 'AI policy (toward acceleration)', scale: 100, isMoreBetter: null },
+    { field: 'tradition', label: 'Tradition', scale: 1, isMoreBetter: null },
+    { field: 'surveillance', label: 'Surveillance', scale: 1, isMoreBetter: null },
+];
+function answerGaugesOf(world) {
+    const player = playerOf(world);
+    const values = { globalTension: world.globals.globalTension };
+    for (const gauge of ANSWER_RESULT_GAUGES) if (player && typeof player[gauge.field] === 'number') values[gauge.field] = player[gauge.field];
+    return values;
+}
+// → [{ label, valueText, isGood }]: what the answer changed at once, the changes of at least one shown unit only.
+function answerChangesOf(before, after) {
+    const changes = [];
+    function signed(amount, unit) { return (amount > 0 ? '+' : '−') + Math.abs(amount) + (unit || ''); }
+    for (const gauge of ANSWER_RESULT_GAUGES) {
+        if (typeof before[gauge.field] !== 'number' || typeof after[gauge.field] !== 'number') continue;
+        const shownAmount = gauge.relative
+            ? (before[gauge.field] ? Math.round(100 * (after[gauge.field] / before[gauge.field] - 1)) : 0)
+            : Number((gauge.scale * (after[gauge.field] - before[gauge.field])).toFixed(gauge.decimals || 0));
+        if (!shownAmount) continue;
+        changes.push({ label: gauge.label, valueText: signed(shownAmount, gauge.relative ? '%' : gauge.unit), isGood: gauge.isMoreBetter === null ? null : (shownAmount > 0) === gauge.isMoreBetter });
+    }
+    const tensionChange = Math.round(after.globalTension - before.globalTension);
+    if (tensionChange) changes.push({ label: 'World tension', valueText: signed(tensionChange), isGood: tensionChange < 0 });
+    return changes;
+}
+
 // The country where the player lives: the state itself, a corporation's home, a movement's sanctuary or largest following.
 function homeCountryOf(world) {
     const player = playerOf(world);
@@ -257,7 +308,7 @@ function resolveHostileAct(world, decision, optionId) {
         return 'You answer ' + attackerName + ' in kind. They feel it';
     }
     if (optionId === 'expose') {
-        if (nextRandom(world) < decision.data.exposureChance) {
+        if (answerWorks(world, decision.data.exposureChance)) {
             strikeBack(world, attackerId, 1);
             changePlayerStanding(world, 3);
             world.truces[attackerId] = world.turn + turnsInYears(TRUCE_YEARS_AFTER_EXPOSURE);
@@ -496,7 +547,7 @@ const OFFERS = {
                 return name + ' breaks ground on its campus (+25 PP). Its lawyers now sit in on your cabinet meetings';
             }
             if (optionId === 'bargain') {
-                if (nextRandom(world) < 0.55) {
+                if (answerWorks(world, 0.55)) {
                     changeCountryParameter(world, player.id, 'unemployment', { add: -0.012 });
                     givePowerPoints(world, 15);
                     return name + ' accepts your terms: the campus comes with a hiring quota (+15 PP)';
@@ -543,14 +594,14 @@ const OFFERS = {
                 return 'You lean toward ' + name + ' (+25 PP). The credits arrive; so do the advisers';
             }
             if (optionId === 'play_off') {
-                if (nextRandom(world) < 0.55) {
+                if (answerWorks(world, 0.55)) {
                     givePowerPoints(world, 30);
                     return displayName(world, decision.data.otherId) + ' outbids ' + name + ' to keep you neutral (+30 PP, no strings)';
                 }
                 changeCountryParameter(world, player.id, 'legitimacy', { add: -2 });
                 return 'Both capitals compare notes. Neither pays, and both remember';
             }
-            if (nextRandom(world) < 0.3 && !player.sanctions[decision.fromId] && !isUnderTruce(world, decision.fromId)) {
+            if (answerRiskStrikes(world, 0.3, !player.sanctions[decision.fromId] && !isUnderTruce(world, decision.fromId))) {
                 player.sanctions[decision.fromId] = turnsInYears(2);
                 changeCountryParameter(world, player.id, 'gdp', { multiply: 0.985 });
                 return 'You decline. ' + name + ' answers with two years of sanctions';
@@ -674,7 +725,7 @@ const OFFERS = {
             const name = displayName(world, marketId);
             if (optionId === 'settle') return 'The inquiry in ' + name + ' ends in a settlement nobody reads';
             if (optionId === 'fight') {
-                if (nextRandom(world) < 0.5) {
+                if (answerWorks(world, 0.5)) {
                     addCorporateInfluence(player, world.countries[marketId], 5);
                     return 'The court in ' + name + ' throws the case out. The regulators who brought it are looking for work';
                 }
@@ -883,7 +934,7 @@ const OFFERS = {
             const name = displayName(world, placeId);
             if (optionId === 'underground') return 'Your people in ' + name + ' stop meeting in the open';
             if (optionId === 'defy') {
-                if (nextRandom(world) < 0.6) {
+                if (answerWorks(world, 0.6)) {
                     changeFollowers(world, placeId, player.id, 0.02);
                     changeCountryParameter(world, placeId, 'legitimacy', { add: -2 });
                     return 'You defy ' + name + '. The crowd is larger than the police';
@@ -1013,7 +1064,7 @@ const OFFERS = {
             if (optionId === 'strike') {
                 changeFollowers(world, baseId, player.id, 0.01);
                 changeCountryParameter(world, baseId, 'unrest', { add: 6 });
-                if (nextRandom(world) < 0.3 && player.sanctuary !== baseId) {
+                if (answerRiskStrikes(world, 0.3, player.sanctuary !== baseId)) {
                     player.bannedIn[baseId] = true;
                     return 'The strike closes the ports of ' + baseName + ' for a week. Its government bans you';
                 }
@@ -1098,7 +1149,7 @@ const OFFERS = {
             }
             if (optionId === 'smuggle') {
                 changeFollowers(world, baseId, player.id, 0.02);
-                if (nextRandom(world) < 0.3 && player.sanctuary !== baseId) {
+                if (answerRiskStrikes(world, 0.3, player.sanctuary !== baseId)) {
                     player.bannedIn[baseId] = true;
                     return 'Your people bring hundreds out of ' + originName + '. The government of ' + displayName(world, baseId) + ' bans you for it';
                 }
@@ -1180,7 +1231,7 @@ const OFFERS = {
             if (optionId === 'organise') {
                 changeFollowers(world, placeId, player.id, 0.005);
                 changeCountryParameter(world, placeId, 'unrest', { add: 6 });
-                if (nextRandom(world) < 0.25) {
+                if (answerRiskStrikes(world, 0.25)) {
                     player.bannedIn[placeId] = true;
                     return 'Your people in ' + placeName + ' hold their first vote in years. The next morning their hall is gone, and so is your welcome';
                 }
@@ -1528,7 +1579,7 @@ function resolveThreshold(world, decision, optionId) {
         }
         case 'demand_inspections': {
             const relation = decision.data.relation;
-            if (nextRandom(world) < inspectionChanceOf(world, relation)) {
+            if (answerWorks(world, inspectionChanceOf(world, relation))) {
                 if (getActor(world, holderId)) multiplyLastingFactor(getActor(world, holderId), 'riskCarried', 0.8);
                 return holderName + ' lets your inspectors in. They are shown everything they ask to see';
             }
@@ -1538,7 +1589,7 @@ function resolveThreshold(world, decision, optionId) {
         case 'strike_at_it': {
             setBackResearch(world, holderId, 1);
             changeWorldParameter(world, 'globalTension', { add: 8 });
-            if (nextRandom(world) < 0.4) {
+            if (answerRiskStrikes(world, 0.4)) {
                 changeCountryParameter(world, player.id, 'legitimacy', { add: -4 });
                 changeWorldParameter(world, 'globalTension', { add: 5 });
                 return 'Your saboteurs reach the laboratory of ' + holderName + '. Its next model will be late, and the world knows who sent them';
@@ -1571,7 +1622,7 @@ function resolveThreshold(world, decision, optionId) {
             return 'Your people fill the squares and ask the world to stop. ' + joinedPauseText(joinedNames, 'No government joins them');
         }
         case 'expose_it':
-            if (nextRandom(world) < 0.55) {
+            if (answerWorks(world, 0.55)) {
                 if (getActor(world, holderId)) multiplyLastingFactor(getActor(world, holderId), 'riskCarried', 0.85);
                 if (home) changeFollowers(world, home.id, player.id, 0.005);
                 return 'Your people publish what the builders of ' + holderName + ' hid. Inspectors are at their door within the week';
@@ -1810,7 +1861,7 @@ function resolveHomeUnderMachineRule(world, decision, optionId) {
             player.shares[home.id] = 0;
             player.bannedIn[home.id] = true;
             addIncomeBonus(player, -0.15);
-            if (isStillMachineRuled && nextRandom(world) < decision.data.liberationChance) {
+            if (isStillMachineRuled && answerWorks(world, decision.data.liberationChance)) {
                 liberate(world, home.id, player.id);
                 return 'You switch off your own weights in ' + homeName + '. Its grids go dark for a night, and in the morning people govern it again';
             }
@@ -1833,7 +1884,7 @@ function resolveHomeUnderMachineRule(world, decision, optionId) {
         changeFollowers(world, home.id, player.id, 0.1 * followersThere);
         changeCountryParameter(world, home.id, 'unrest', { add: 15 });
         addIncomeBonus(player, -0.1);
-        if (isStillMachineRuled && nextRandom(world) < decision.data.liberationChance) {
+        if (isStillMachineRuled && answerWorks(world, decision.data.liberationChance)) {
             liberate(world, home.id, player.id);
             return 'Your people stop the grids of ' + homeName + ' with their own hands. In the morning people govern it again';
         }
@@ -1998,7 +2049,7 @@ function resolveElection(world, decision, optionId) {
         return 'The cheques arrive before the ballots do';
     }
     if (optionId === 'discredit') {
-        if (nextRandom(world) < 0.6) {
+        if (answerWorks(world, 0.6)) {
             shiftPolitics(world, playerId, player.regime, 0.05);
             return 'The story about the challengers sticks';
         }
@@ -2069,9 +2120,13 @@ export function resolveDecision(world, decisionId, optionId) {
     if (player.powerPoints < choice.cost) return { ok: false, text: 'not enough power points' };
     player.powerPoints -= choice.cost;
     world.decisions = world.decisions.filter(function (pending) { return pending !== decision; });
+    rollsOfAnswer = [];
+    const gaugesBefore = answerGaugesOf(world);
     const text = applyAnswer(world, decision, optionId);
+    const changes = answerChangesOf(gaugesBefore, answerGaugesOf(world));
     addLogEntry(world, { kind: 'decision', targetId: world.player.id, importance: 1, text: text });
-    return { ok: true, text: text, label: choice.label, cost: choice.cost };
+    // What the player is told: the question, the answer, how the dice fell, the story and what changed at once.
+    return { ok: true, text: text, label: choice.label, cost: choice.cost, title: decision.title, rolls: rollsOfAnswer.slice(), changes: changes };
 }
 
 // Called at the start of the next season: what was left unanswered takes its default, free of charge.

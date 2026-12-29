@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════
 
 import { TECHS, NEW_TIER, NEW_COL } from './engine/techData.js';
+import { flatBuffOf } from './engine/techMechanics.js';
 import { drawTechIcon, techIconSvg } from './techIcons.js';
 
 // Module-level vars set by initTechTree.
@@ -164,6 +165,12 @@ const TC_CARD_GAP_PIXELS=16,TC_CARD_EDGE_PIXELS=8,TC_CARD_POINTER_HALF_PIXELS=9;
 const TC_CARD_LINK_COUNT=4;
 
 let speakUtter=null;
+// The recorded voice of each technology: voice/tech/<id>.mp3, the same voice as the browser's live speech, made as loud as
+// the game wants it (the live voice cannot be made louder from a page). Live speech reads a technology without a file.
+const TC_VOICE_FILE_FOLDER='voice/tech/';
+// On once the recorded files are in the folder; until then every technology is read by the live voice.
+const TC_HAS_VOICE_FILES=false;
+let speakAudio=null;
 let tcCV=null,tcCtx=null,tcWrap=null,tcDetail=null,tcMain=null,tcCardPointer=null;
 let tcCP='dem';
 // The technology pinned by a click (its card stays open, its whole chain is lit), and the one the pointer rests on.
@@ -542,12 +549,12 @@ function tcUpdateCard(){
 
   inner.appendChild(tcTextLine(selectedNode.desc,'tc-nc-desc'));
 
-  // What it gives you: three large numbers.
+  // What it gives you: two large numbers, as they work in the game (research speed and economic growth).
   inner.appendChild(tcSectionLabel('Gives you, as '+TC_PL[tcCP]));
   const statRow=tcEl('div','tc-nc-nums');
-  const statCaptions={tech_buff:'Research',gdp_buff:'Economy',mil_buff:'Military'};
-  ['tech_buff','gdp_buff','mil_buff'].forEach(function(statKey){
-    const statPercent=effects[statKey];
+  const statCaptions={tech_buff:'Research',gdp_buff:'Economy'};
+  ['tech_buff','gdp_buff'].forEach(function(statKey){
+    const statPercent=Math.round(10*flatBuffOf(selectedNode.id,tcCP,statKey))/10;
     statRow.appendChild(tcNumberTile((statPercent>0?'+':'')+statPercent+'%',statCaptions[statKey],statPercent>0?'good':statPercent<0?'bad':'muted'));
   });
   inner.appendChild(statRow);
@@ -565,6 +572,14 @@ function tcUpdateCard(){
     if(leads.capabilityText)addModifier('Your progress to the Threshold',leads.capabilityText,'machine');
     leads.modifiers.forEach(function(row){addModifier(row.label,row.valueText,row.isGood===true?'good':row.isGood===false?'bad':'');});
     leads.lines.forEach(function(line){inner.appendChild(tcTextLine('\u2192 '+line,'tc-nc-desc'));});
+  }
+  // What it changes in the player's actions: cheaper, stronger, likelier, possible.
+  if(leads&&leads.actionRows&&leads.actionRows.length){
+    inner.appendChild(tcSectionLabel('Your actions'));
+    leads.actionRows.forEach(function(row){
+      const line=tcEl('div','stat'),label=tcEl('span','stat-k'),value=tcEl('span','stat-v '+(row.isGood?'good':'bad'));
+      label.textContent=row.label;value.textContent=row.valueText;line.appendChild(label);line.appendChild(value);inner.appendChild(line);
+    });
   }
   if(opened.length){inner.appendChild(tcSectionLabel('Opens the way to'));inner.appendChild(tcTechLinks(opened));}
 
@@ -780,6 +795,19 @@ function speakTech(id, btnEl) {
     if (speechHooks.showSpeech && TC_NM[id]) speechHooks.showSpeech(TC_NM[id], text || '', canSpeak);
     if (!canSpeak) return;
 
+    // The recorded file first; the live voice if there is none or it cannot play.
+    if (!TC_HAS_VOICE_FILES) { speakLive(); return; }
+    const audio = new Audio(TC_VOICE_FILE_FOLDER + id + '.mp3');
+    speakAudio = audio;
+    audio.volume = 1.0;
+    function onAudioEnded() { if (speakAudio === audio) { speakAudio = null; if (btnEl) btnEl.classList.remove('active'); if (speechHooks.speechEnded) speechHooks.speechEnded(); } }
+    function speakLiveInstead() { if (speakAudio !== audio) return; speakAudio = null; speakLive(); }
+    audio.addEventListener('ended', onAudioEnded);
+    audio.addEventListener('error', speakLiveInstead);
+    if (btnEl) btnEl.classList.add('active');
+    audio.play().catch(speakLiveInstead);
+
+    function speakLive() {
     const doSpeak = () => {
         speakUtter = new SpeechSynthesisUtterance(text);
         const voices = speechSynthesis.getVoices();
@@ -806,9 +834,11 @@ function speakTech(id, btnEl) {
     } else {
         speechSynthesis.addEventListener('voiceschanged', doSpeak, { once: true });
     }
+    }
 }
 
 function stopSpeech() {
+    if (speakAudio) { const audio = speakAudio; speakAudio = null; audio.pause(); }
     if (window.speechSynthesis) speechSynthesis.cancel();
     speakUtter = null;
 }

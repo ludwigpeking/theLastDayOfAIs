@@ -21,6 +21,7 @@ import { lastingFactorOf } from './engine/world.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
+import { TECH_ACTION_ROWS, techRowPhrasesOf, isTechRowGood, techRowsAtWorkOn } from './engine/techActions.js';
 import { techConsequencesOf, techModifiersOf } from './engine/techLeads.js';
 import { capabilityOf as capabilityOfActor } from './engine/capability.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
@@ -176,6 +177,25 @@ const researchAdapter = {
         return parts.length ? parts.join(' · ') : 'Mostly a stepping stone to other technologies.';
     },
 };
+// What a technology changes in the player's actions: one row an action, "State Propaganda · effect +50%". Rows that work
+// against the player's attackers are shown only to a state, the only target they defend.
+function techActionRowsOf(techId) {
+    const actorType = playerType();
+    if (!actorType) return [];
+    // Only the actions this player could take: a democracy is not shown the propaganda of a dictatorship.
+    const ownActionIds = ACTIONS[actorType].filter(function (action) { return !action.regimes || action.regimes.includes(player().regime); }).map(function (action) { return action.id; });
+    const rows = [];
+    for (const row of TECH_ACTION_ROWS[techId] || []) {
+        for (const actionId of row.actions) {
+            if (row.against ? actorType !== 'state' : !ownActionIds.includes(actionId)) continue;
+            rows.push({ label: (row.against ? 'Against you: ' : '') + (ACTION_LABELS[actionId] || actionId), valueText: techRowPhrasesOf(row).join(', '), isGood: isTechRowGood(row) });
+        }
+    }
+    return rows;
+}
+function techActionRowsHtml(rows) {
+    return rows.map(function (row) { return '<div class="stat"><span class="stat-k">' + escapeHtml(row.label) + '</span><span class="stat-v ' + (row.isGood ? 'good' : 'bad') + '">' + escapeHtml(row.valueText) + '</span></div>'; }).join('');
+}
 function techLeadsOf(techId) {
     const opens = Object.values(TECH_BY_ID).filter(function (tech) { return tech.pre.includes(techId); }).map(function (tech) { return tech.name; });
     let capabilityText = '';
@@ -184,7 +204,7 @@ function techLeadsOf(techId) {
         const capabilityWithIt = capabilityOfActor({ techs: player().techs.concat([techId]) });
         if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = Math.round(capabilityNow) + '% → ' + Math.round(capabilityWithIt) + '%';
     }
-    return { opens: opens, lines: techConsequencesOf(techId), modifiers: techModifiersOf(techId), capabilityText: capabilityText };
+    return { opens: opens, lines: techConsequencesOf(techId), modifiers: techModifiersOf(techId), capabilityText: capabilityText, actionRows: techActionRowsOf(techId) };
 }
 // One line for the report and the log: the first thing a technology leads to, and what it opens.
 function techLeadsLine(techId) {
@@ -212,6 +232,7 @@ function showSpeechBox(techNode, spokenText, isSpoken) {
     box.innerHTML = '<div class="dialog-head"><span class="label">' + (isSpoken ? 'Read aloud · ' : '') + 'Technology acquired</span></div>'
         + '<div class="dialog-body"><div class="title">' + escapeHtml(techNode.name) + '</div><div class="secondary">' + escapeHtml(techNode.desc || '') + '</div>'
         + (spokenText ? '<div class="rp-quote">' + escapeHtml(spokenText) + '</div>' : '')
+        + (techActionRowsOf(techNode.id).length ? '<div class="section-label">Your actions now</div>' + techActionRowsHtml(techActionRowsOf(techNode.id)) : '')
         + '<div class="muted">' + escapeHtml(mechanics) + '</div></div>'
         + '<div class="dialog-foot"><button class="button button-quiet" onclick="showTab(\'tech\');hideSpeechBox()">Open technology</button><button class="button" id="btn-speech-close" onclick="hideSpeechBox()">' + (isSpoken ? 'Stop the voice' : 'Close') + '</button></div>';
     box.classList.remove('off');
@@ -1131,7 +1152,7 @@ function boardActionsHtml(place, categories, title) {
         + options.map(function (option) { return actionButtonHtml(option); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
-    diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
+    captured: 'THE GOVERNMENT YOU HOLD', diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
     technology: 'TECHNOLOGY', covert: 'COVERT', violence: 'VIOLENCE', military: 'WAR AND ARMS', policy: 'STANDING POLICIES', regime: 'THE REGIME',
 };
 const SECTIONED_ACTION_COUNT = 7;
@@ -1248,7 +1269,8 @@ function describeExpectedChange(change) {
         case 'research': return 'Research ' + signed(change.delta, 0) + ' points';
         case 'sanction': return 'Sanctions on ' + plainNameOf(change.toId) + ' for ' + Math.round(change.delta / 4) + ' years';
         case 'dependence': return plainNameOf(change.toId) + ': dependence on you ' + signed(change.delta, 0) + ' (a client at 100)';
-        case 'influence': return where + 'your influence up to ' + signed(change.delta, 0) + ' (captured at ' + CAPTURE_INFLUENCE + '; less in large economies, and less the more you already hold)';
+        case 'influence': if (change.delta < 0) return where + 'your influence ' + signed(change.delta, 0) + ' (spent)';
+            return where + 'your influence up to ' + signed(change.delta, 0) + ' (captured at ' + CAPTURE_INFLUENCE + '; less in large economies, and less the more you already hold)';
         case 'powerPoints': return signed(change.delta, 0) + ' power points';
         case 'privateArmy': return 'Private army ' + signed(change.delta, 0);
         case 'regime': return change.delta > 0 ? 'Victory may bring ' + regimeLabel(change.key) + ' to ' + plainNameOf(change.countryId) : null;
@@ -1271,6 +1293,7 @@ window.previewAction = function (actionId, targetId, element) {
     preview.innerHTML = '<div class="pv-title">' + escapeHtml(option.action.label) + '</div><div class="pv-desc">' + escapeHtml(option.action.description) + '</div>'
         + '<div class="pv-line">Cost <b>' + option.cost + ' PP</b> of ' + Math.floor(player().powerPoints) + (chance < 1 ? ' · success chance <b>' + percent(chance) + '</b>' : ' · certain') + '</div>'
         + (isFavouredByDoctrine(option.action) ? '<div class="pv-line"><span class="act-star">★</span>favoured by your doctrine</div>' : '')
+        + techAtWorkHtml(option)
         + (lines.length ? '<div class="pv-head">IF IT SUCCEEDS</div>' + lines.slice(0, 9).map(function (line) { return '<div class="pv-line">' + escapeHtml(line) + '</div>'; }).join('') : '');
     preview.classList.remove('off');
     const box = element.getBoundingClientRect();
@@ -1278,6 +1301,18 @@ window.previewAction = function (actionId, targetId, element) {
     preview.style.left = Math.max(8, left) + 'px';
     preview.style.top = Math.max(60, Math.min(window.innerHeight - preview.offsetHeight - 60, box.top - 20)) + 'px';
 };
+// The technologies that change this action now: the player's own, and the target's defences.
+function techAtWorkHtml(option) {
+    const target = option.action.targets === 'foreign_country' || option.action.targets === 'any_country' ? world.countries[option.targetId] : null;
+    const rowsAtWork = techRowsAtWorkOn(player(), target, option.action.id).filter(function (entry) { return !entry.row.opens; });
+    if (!rowsAtWork.length) return '';
+    return '<div class="pv-head">TECHNOLOGY AT WORK</div>' + rowsAtWork.map(function (entry) {
+        const techName = TECH_BY_ID[entry.techId] ? TECH_BY_ID[entry.techId].name : entry.techId;
+        const isGoodForPlayer = entry.isAgainst ? !isTechRowGood(entry.row) : isTechRowGood(entry.row);
+        return '<div class="pv-line">' + escapeHtml((entry.isAgainst ? 'Their ' : 'Your ') + techName + ': ') + '<span class="' + (isGoodForPlayer ? 'good' : 'bad') + '">'
+            + escapeHtml(techRowPhrasesOf(entry.row).join(', ')) + '</span></div>';
+    }).join('');
+}
 window.hidePreview = function () { document.getElementById('action-preview').classList.add('off'); };
 
 // The result card of an action is weighed: what changed for the world first (AI risk, the treaties, tension), then the
@@ -1327,7 +1362,8 @@ function animateNumber(element, targetValue) {
     element.classList.add(targetValue > startValue ? 'num-up' : 'num-down');
     function step(now) {
         if (Number(element.dataset.shownValue) !== targetValue) return;
-        const fraction = Math.min(1, (now - startTime) / durationMilliseconds);
+        // A frame can be stamped a little before the count began: never a fraction below 0, which would overshoot.
+        const fraction = Math.max(0, Math.min(1, (now - startTime) / durationMilliseconds));
         const eased = 1 - Math.pow(1 - fraction, 3);
         element.textContent = Math.round(startValue + (targetValue - startValue) * eased);
         if (fraction < 1) requestAnimationFrame(step);
@@ -1463,8 +1499,40 @@ function answerEffectLinesOf(effectText) {
     return String(effectText).split(/;\s+|\.\s+(?=\S)/).map(function (part) { return part.trim().replace(/\.$/, ''); }).filter(Boolean)
         .map(function (part) { return part.charAt(0).toUpperCase() + part.slice(1); });
 }
+// The result of the answer just given, shown in the dialog until the player goes on: null when there is none.
+let decisionResultShown = null;
+function decisionResultHtml(result) {
+    // How the dice fell: for an answer that may work, whether it did; for a risk it took, whether it came true.
+    const rollsHtml = result.rolls.map(function (roll) {
+        const chanceText = Math.round(100 * roll.chance) + '%';
+        const isGood = roll.kind === 'success' ? roll.happened : !roll.happened;
+        const text = roll.kind === 'success' ? (roll.happened ? 'It worked' : 'It failed') + ' (' + chanceText + ' chance)'
+            : (roll.happened ? 'The risk came true' : 'The risk passed') + ' (' + chanceText + ' risk)';
+        return '<div class="decision-outcome ' + (isGood ? 'good' : 'bad') + '">' + text + '</div>';
+    }).join('');
+    const changesHtml = result.changes.length ? '<div class="section-label">Changed now</div>' + result.changes.map(function (change) {
+        return '<div class="stat"><span class="stat-k">' + escapeHtml(change.label) + '</span><span class="stat-v' + (change.isGood === true ? ' good' : change.isGood === false ? ' bad' : '') + '">' + escapeHtml(change.valueText) + '</span></div>';
+    }).join('') : '';
+    return '<div class="dialog-head"><span class="label decision-kind">Your answer</span></div>'
+        + '<div class="dialog-body"><div class="title decision-title">' + escapeHtml(plainTextOf(result.label)) + '</div>'
+        + '<div class="muted">' + escapeHtml(plainTextOf(result.title)) + (result.cost ? ' · ' + result.cost + ' PP' : '') + '</div>'
+        + rollsHtml + '<div class="decision-story">' + escapeHtml(plainTextOf(result.text)) + '.</div>' + changesHtml + '</div>'
+        + '<div class="dialog-foot"><span></span><button class="button button-primary" id="decision-result-continue" onclick="closeDecisionResult()">Continue</button></div>';
+}
+window.closeDecisionResult = function () {
+    decisionResultShown = null;
+    renderDecisionDialog();
+    showReportAfterDecisions();
+};
+
 function renderDecisionDialog() {
     const dialog = document.getElementById('decision-dialog');
+    if (decisionResultShown) {
+        dialog.className = 'dialog decision-result';
+        dialog.innerHTML = decisionResultHtml(decisionResultShown);
+        dialog.classList.remove('off');
+        return;
+    }
     const isReportOpen = !document.getElementById('report').classList.contains('off');
     const postponedIds = postponedDecisionIdsNow();
     const everyDecision = pendingDecisions();
@@ -1513,10 +1581,13 @@ window.answerDecision = function (decisionId, optionId) {
     const result = resolveDecision(world, decisionId, optionId);
     if (!result.ok) { addMessage(result.text, 'crit'); return; }
     addMessage(result.label.toUpperCase() + ': ' + result.text, 'hi');
-    playSound('season');
+    // The dialog tells what came of the answer before the next question or the season's report.
+    decisionResultShown = result;
+    const isWorse = result.rolls.some(function (roll) { return roll.kind === 'success' ? !roll.happened : roll.happened; });
+    playSound(isWorse ? 'fail' : 'season');
     refreshAll();
     autosave();
-    showReportAfterDecisions();
+    renderDecisionDialog();
 };
 
 // ON THE WORLD STAGE opens from the menu or the player's own flag. In the guided first game the few actions there are stay
@@ -2570,7 +2641,7 @@ function showReportAfterDecisions() {
 
 // Whether the season may end now: nothing that must be seen first is on screen.
 function isSeasonReadyToEnd() {
-    return document.getElementById('report').classList.contains('off') && !isMomentPageOpen() && !afterSpeechBox;
+    return document.getElementById('report').classList.contains('off') && !isMomentPageOpen() && !afterSpeechBox && !decisionResultShown;
 }
 
 window.endTurn = function () {
@@ -3997,7 +4068,7 @@ function renderDomestic() {
             + markets.map(function (market) {
                 const influence = corporateInfluenceIn(actor, market.country.id);
                 return '<tr class="ldg-clickable" onclick="showLedgerDetail(\'country\',\'' + market.country.id + '\')"><td class="ldg-flag">' + flagBadgeHtml(market.country.flag) + '</td><td>' + escapeHtml(market.country.name) + '</td><td class="ldg-num">' + market.share.toFixed(1) + '%</td><td class="ldg-num">' + Math.round(market.revenue).toLocaleString() + '</td>'
-                    + '<td class="ldg-num">' + Math.round(influence) + ' of ' + CAPTURE_INFLUENCE + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td>'
+                    + '<td class="ldg-num">' + Math.round(influence) + (influence >= CAPTURE_INFLUENCE ? '' : ' of ' + CAPTURE_INFLUENCE) + '</td><td class="ldg-num">' + market.country.aiPolicy.toFixed(2) + '</td>'
                     + '<td class="ldg-dim">' + (actor.bannedIn[market.country.id] ? '<span class="bad">banned</span>' : influence >= CAPTURE_INFLUENCE ? '<span class="good">captured</span>' : '') + '</td></tr>';
             }).join('') + '</tbody></table></div></section>';
     } else {
@@ -4017,8 +4088,32 @@ function renderDomestic() {
     const homeHtml = '<section class="board-section"><div class="section-label">' + (actorType === 'corporation' ? 'The company' : 'The movement') + ': what you can do</div>'
         + '<div class="section-lead">To act in a country, click it on Earth.</div>'
         + (boardActionsHtml('domestic', null, '') || '<div class="stat-na">Nothing at home right now.</div>') + '</section>'
+        + (actorType === 'corporation' ? heldGovernmentsSectionHtml(actor) : '')
         + powerSectionHtml() + warsSectionHtml();
     element.innerHTML = boardHeadHtml(actor.flag || actor.icon, actor.name, subtitleHtml, figuresHtml) + domesticColumnsHtml([homeHtml, listHtml], 'wide-right');
+}
+
+// The governments a corporation holds, each with what it can make that government do.
+function heldGovernmentsSectionHtml(corporation) {
+    const heldCountries = capturedCountriesOf(world, corporation);
+    let bodyHtml;
+    if (!heldCountries.length) {
+        bodyHtml = '<div class="section-lead">None yet. A government is yours when your influence in its country reaches ' + CAPTURE_INFLUENCE
+            + ': Lobby Government, Revolving Door, Media Campaign and Social Programs build it. A government you hold writes your AI law, buys from you, expels your rivals, lends you its laboratories, and signs or leaves the AI Safety Treaty at your word.</div>';
+    } else {
+        const options = listAvailableActions(world, corporation.id).filter(function (option) { return option.action.category === 'captured'; });
+        bodyHtml = '<div class="section-lead">What a government you hold does at your word. Each order spends some of your influence there.</div>'
+            + heldCountries.map(function (country) {
+                const countryOptions = options.filter(function (option) { return option.targetId === country.id; });
+                return '<div class="act-hdr">' + flagBadgeHtml(country.flag) + ' ' + escapeHtml(country.name) + ' · influence ' + Math.round(corporateInfluenceIn(corporation, country.id)) + '</div>'
+                    + (countryOptions.length ? '<div class="action-grid">' + countryOptions.map(function (option) { return actionButtonHtml(option); }).join('') + '</div>'
+                        : '<div class="stat-na">Nothing to order here this season.</div>');
+            }).join('');
+        // The orders no government you hold can take now, each with what it needs.
+        const lockedOrders = listLockedActions(world, corporation.id).filter(function (entry) { return entry.action.category === 'captured'; });
+        if (lockedOrders.length) bodyHtml += '<div class="act-hdr">Not now</div>' + lockedOrders.map(lockedButtonWithReasonHtml).join('');
+    }
+    return '<section class="board-section"><div class="section-label">Governments you hold</div>' + bodyHtml + '</section>';
 }
 
 // ═══════════════════════════════════════════

@@ -429,7 +429,9 @@ function playAmbientChord() {
 // ── Background music: the album, the synthesized loop, or none ──
 export const MUSIC_MODES = ['album', 'synth', 'off'];
 const MUSIC_MODE_STORAGE_KEY = 'lastDayOfAIs.musicMode';
-const ALBUM_VOLUME = 0.32;
+// The music is background: the voice that reads a technology is the browser's own speech, which plays at its fullest
+// and cannot be made louder from here, so the music is set well under it and steps much further down while it speaks.
+const ALBUM_VOLUME = 0.2;
 const ALBUM_FADE_SECONDS = 3;
 // The overture opens every session; the requiem follows the finale cue on the ending screen.
 // volumeFactor evens the tracks out: each is brought to the loudness of the quietest-sounding, by its measured integrated
@@ -545,7 +547,7 @@ function isMusicHeld() { return Date.now() < musicHeldUntilMilliseconds; }
 
 // While the voice reads a technology, the music steps back to a quarter of its loudness so that the words are heard
 // (the voice is already at the loudest the browser allows), and comes back when the voice ends or is stopped.
-const MUSIC_SHARE_UNDER_VOICE = 0.25;
+const MUSIC_SHARE_UNDER_VOICE = 0.1;
 const VOICE_FADE_SECONDS = 0.8;
 let isMusicUnderVoice = false;
 function albumVolumeNow() { return ALBUM_VOLUME * (albumTrack && albumTrack.volumeFactor ? albumTrack.volumeFactor : 1) * (isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1); }

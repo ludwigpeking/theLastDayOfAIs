@@ -137,14 +137,19 @@ export function sumMechanic(techIds, mechanicName) {
     return total;
 }
 
+// The share of each flat buff in techData.js that works: technologies act mostly through the actions they change
+// (techActions.js), so their flat research buff counts at a fraction of its listed size.
+export const FLAT_BUFF_SHARES = { tech_buff: 0.5, gdp_buff: 1, mil_buff: 1 };
+// One technology's buff for a polity, in percent, as it works in the game.
+export function flatBuffOf(techId, polityKey, buffName) {
+    const tech = TECH_BY_ID[techId];
+    const buffs = tech && tech.effects && tech.effects[polityKey];
+    return buffs && buffs[buffName] ? buffs[buffName] * FLAT_BUFF_SHARES[buffName] : 0;
+}
 // Sum of a per-polity buff (tech_buff, gdp_buff, mil_buff — percentages) over a set of tech ids.
 export function sumPolityBuff(techIds, polityKey, buffName) {
     let total = 0;
-    for (const techId of techIds) {
-        const tech = TECH_BY_ID[techId];
-        const buffs = tech && tech.effects && tech.effects[polityKey];
-        if (buffs && buffs[buffName]) total += buffs[buffName];
-    }
+    for (const techId of techIds) total += flatBuffOf(techId, polityKey, buffName);
     return total;
 }
 
