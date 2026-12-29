@@ -105,6 +105,43 @@ export function shareSpoils(world, countryId) {
     }
 }
 
+// A self-coup, the move from authoritarian to totalitarian rule, is carried out by the army and the security services
+// and paid for by everyone else. Both must be loyal enough even to try it; how surely it succeeds depends on how loyal
+// all four groups are, the two that hold the guns counting most.
+export const SELF_COUP_LEAST_LOYALTY = 70;
+const SELF_COUP_BACKING_WEIGHTS = { army: 0.35, security: 0.35, apparatus: 0.2, oligarchs: 0.1 };
+export function selfCoupBackingOf(world, country) {
+    const factions = factionsOf(world, country);
+    if (!factions) return 0;
+    let backing = 0;
+    for (const factionId of FACTION_IDS) backing += SELF_COUP_BACKING_WEIGHTS[factionId] * factions[factionId].loyalty;
+    return backing;
+}
+export function selfCoupChanceOf(world, country) { return clamp((selfCoupBackingOf(world, country) - 45) / 40, 0.1, 0.9); }
+// The armed groups not yet loyal enough for a self-coup, as "The Army (loyalty 52)".
+export function selfCoupHoldoutsOf(world, country) {
+    const factions = factionsOf(world, country);
+    if (!factions) return [];
+    return ['army', 'security'].filter(function (factionId) { return factions[factionId].loyalty < SELF_COUP_LEAST_LOYALTY; })
+        .map(function (factionId) { return FACTION_NAMES[factionId] + ' (loyalty ' + Math.round(factions[factionId].loyalty) + ')'; });
+}
+// It worked: the security services grow, the oligarchs lose what independence they had and resent it.
+export function settleSuccessfulSelfCoup(world, country) {
+    const factions = factionsOf(world, country);
+    if (!factions) return;
+    factions.security.strength = clamp(factions.security.strength + 10, 0, 100);
+    factions.oligarchs.strength = clamp(factions.oligarchs.strength - 15, 0, 100);
+    factions.oligarchs.loyalty = clamp(factions.oligarchs.loyalty - 15, 0, 100);
+}
+// It failed: whichever of the army and the security services was less loyal turns on the ruler.
+export function settleFailedSelfCoup(world, country) {
+    const factions = factionsOf(world, country);
+    if (!factions) return '';
+    const turnedId = factions.army.loyalty <= factions.security.loyalty ? 'army' : 'security';
+    factionMoves(world, country, turnedId);
+    return FACTION_NAMES[turnedId] + ' turned on you';
+}
+
 // A strong and disloyal group moves against the ruler.
 function factionMoves(world, country, factionId) {
     const faction = country.factions[factionId];

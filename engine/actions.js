@@ -33,6 +33,7 @@ import { isNuclearState, nuclearStrike, answerNuclearStrike, FLASHPOINTS, quarre
 import { isMachineRuled, liberate } from './machines.js';
 import {
     factionEffectFactor, feedFaction, purgeStrongestFaction, shareSpoils, factionsOf, crisisWindowFactor, CONTRIBUTION_POINTS, addContribution,
+    SELF_COUP_LEAST_LOYALTY, selfCoupChanceOf, selfCoupHoldoutsOf, settleSuccessfulSelfCoup, settleFailedSelfCoup,
 } from './factions.js';
 
 const OPEN_REGIME_FACTOR = { alib: 1.5, democracy: 1.0, authoritarian: 0.6, totalitarian: 0.3 };
@@ -402,16 +403,33 @@ const STATE_ACTIONS = [
     },
     {
         id: 'seize_total_control', label: 'Seize Total Control', category: 'regime', targets: 'self', regimes: ['authoritarian'],
-        description: 'Abolish the last limits on power: the state becomes totalitarian. Your values change with it.',
-        cost: function () { return 60; },
-        isAvailable: function (world, actor) { return actor.surveillance >= 70 && actor.legitimacy >= 35 && mayTransformItself(world, actor); },
-        changes: function (world, actor) { return [{ kind: 'regime', countryId: actor.id, key: 'totalitarian', delta: 1 }, param(actor.id, 'surveillance', 10), param(actor.id, 'legitimacy', -5)]; },
+        description: 'A coup against your own state\'s last limits: courts, parliament and rivals inside the party go, and it becomes totalitarian. '
+            + 'The army and the security services carry it out, so both must be loyal even to try. If it fails, the less loyal of them turns on you. Your values change with it.',
+        requirementText: function (world, actor) {
+            const holdouts = actor ? selfCoupHoldoutsOf(world, actor) : [];
+            if (holdouts.length) return 'Needs the army and the security services at loyalty ' + SELF_COUP_LEAST_LOYALTY + ' or more. Not yet loyal enough: ' + holdouts.join(', ') + '.';
+            return 'Needs surveillance of 70 or more, legitimacy of 35 or more, and ten years since your state last changed its own regime.';
+        },
+        cost: function () { return 120; },
+        isAvailable: function (world, actor) {
+            return actor.surveillance >= 70 && actor.legitimacy >= 35 && mayTransformItself(world, actor) && selfCoupHoldoutsOf(world, actor).length === 0;
+        },
+        successChance: function (world, actor) { return selfCoupChanceOf(world, actor); },
+        changes: function (world, actor) { return [{ kind: 'regime', countryId: actor.id, key: 'totalitarian', delta: 1 }, param(actor.id, 'surveillance', 10), param(actor.id, 'legitimacy', -5), param(actor.id, 'unrest', 8)]; },
         applyExpectedChanges: false,
         onSuccess: function (world, actor) {
             changeCountryParameter(world, actor.id, 'surveillance', { add: 10 });
             changeCountryParameter(world, actor.id, 'legitimacy', { add: -5 });
+            changeCountryParameter(world, actor.id, 'unrest', { add: 8 });
+            settleSuccessfulSelfCoup(world, actor);
             transformRegime(world, actor.id, 'totalitarian', 'self-coup: total control');
-            return '';
+            return 'the oligarchs lose their independence and resent it';
+        },
+        onFailure: function (world, actor) {
+            changeCountryParameter(world, actor.id, 'legitimacy', { add: -8 });
+            changeCountryParameter(world, actor.id, 'unrest', { add: 10 });
+            actor.lastSelfTransformationTurn = world.turn;
+            return 'the coup failed: ' + settleFailedSelfCoup(world, actor);
         },
     },
     {
@@ -1963,15 +1981,35 @@ function brokeWithin(world, actorId, seasons) {
     return brokenTurn !== undefined && world.turn - brokenTurn < seasons;
 }
 
+// A treaty binds its signer, the signer's own laboratories and the obedient states of its camp. Whoever is bound by
+// another's signature is told: a great power's treaty is news, and the player bound by someone else's treaty hears of
+// it in the report of the season, with what it now costs to race.
 export function bindByTreaty(world, signerId, bindingAdded) {
     addTreatyBinding(world, signerId, bindingAdded);
-    if (!world.countries[signerId]) return;
+    const signer = world.countries[signerId];
+    if (!signer) return;
+    const playerId = world.player ? world.player.id : null;
+    const boundOthers = [];
+    function bindOther(actorId, addedBinding, reasonText) {
+        const bindingBefore = treatyBindingOf(world, actorId);
+        addTreatyBinding(world, actorId, addedBinding);
+        boundOthers.push(actorId);
+        if (actorId !== playerId || signerId === playerId) return;
+        addLogEntry(world, { kind: 'diplomacy', actorId: signerId, targetId: actorId, importance: 3,
+            text: displayName(world, signerId) + ' signs an AI safety treaty, and it binds you too, ' + reasonText + ': your treaty binding '
+                + Math.round(100 * bindingBefore) + '% → ' + Math.round(100 * treatyBindingOf(world, actorId)) + '%. Racing ahead (Accelerate AI, a megaproject, a sprint, open weights) now breaks it' });
+    }
     for (const corporation of Object.values(world.corporations)) {
-        if (corporation.home === signerId && !brokeWithin(world, corporation.id, REBINDING_REST_SEASONS)) addTreatyBinding(world, corporation.id, bindingAdded);
+        if (corporation.home === signerId && !brokeWithin(world, corporation.id, REBINDING_REST_SEASONS)) bindOther(corporation.id, bindingAdded, 'as a laboratory at home there');
     }
     for (const country of listCountries(world)) {
         if (country.id === signerId || country.machineRule || country.aiPolicy > 0) continue;
-        if (country.bloc === signerId || country.patron === signerId) addTreatyBinding(world, country.id, CAMP_BINDING_SHARE * bindingAdded);
+        if (country.bloc === signerId || country.patron === signerId) bindOther(country.id, CAMP_BINDING_SHARE * bindingAdded, 'as a member of its camp');
+    }
+    if (signerId !== playerId && signer.type === 'major') {
+        addLogEntry(world, { kind: 'diplomacy', actorId: signerId, targetId: 'world', importance: 2,
+            text: displayName(world, signerId) + ' signs an AI safety treaty: it slows and opens to inspection its own AI'
+                + (boundOthers.length ? ', and binds ' + boundOthers.length + (boundOthers.length === 1 ? ' other' : ' others') + ' with it: its laboratories and its camp' : '') });
     }
 }
 
