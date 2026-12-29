@@ -1049,13 +1049,16 @@ function refreshAll() {
 // ═══════════════════════════════════════════
 //  ACTIONS: buttons, preview, result cards
 // ═══════════════════════════════════════════
+// The moves on AI itself stand with research on the TECHNOLOGY board, whatever their kind: how far the country pushes AI,
+// and the AI Safety Treaty.
+const AI_MOVE_ACTION_IDS = ['accelerate_ai', 'restrict_ai', 'ai_safety_treaty', 'withdraw_from_treaty', 'safety_pledge'];
 // Where an action is done. EARTH: what is done to another country, in a war, or on the world stage.
 // DOMESTIC: what is built or decided at home. TECH: research and AI. LEDGER: what is done to one corporation or movement.
 function placeOfAction(action) {
     if (action.targets === 'foreign_country' || action.targets === 'any_country' || action.targets === 'war') return 'earth';
     // What is done to one corporation or one movement is done from its entry in the LEDGER.
     if (action.targets === 'own_corporation' || action.targets === 'own_movement') return 'ledger';
-    if (action.category === 'technology') return 'tech';
+    if (action.category === 'technology' || AI_MOVE_ACTION_IDS.includes(action.id)) return 'tech';
     if (action.category === 'diplomacy') return 'earth';
     return 'domestic';
 }
@@ -1145,17 +1148,24 @@ function sectionedActionsHtml(options) {
         return inCategory.length ? '<div class="act-hdr">' + CATEGORY_TITLES[category] + '</div>' + inCategory.map(function (option) { return actionButtonHtml(option); }).join('') : '';
     }).join('') + options.filter(function (option) { return !CATEGORY_TITLES[option.action.category]; }).map(function (option) { return actionButtonHtml(option); }).join('');
 }
-// The actions of the TECH board: research and AI.
+// The actions of the TECH board, research and AI: a bar under the tree, always in view. What can be done now comes first;
+// what cannot says in words what opens it.
 function renderTechActions() {
     const element = document.getElementById('tc-actions');
     if (!world) { element.innerHTML = ''; return; }
     const options = ownOptionsAt('tech');
     const locked = lockedActionsAt('tech');
-    element.innerHTML = options.length || locked.length
-        ? '<div class="act-hdr">Your actions on research and AI</div><div class="action-grid">' + options.map(function (option) { return actionButtonHtml(option); }).join('')
-            + locked.map(lockedButtonHtml).join('') + '</div>'
-
-        : '';
+    // Actions that only another doctrine opens are named together in one line, not one box each.
+    const lockedByDoctrine = locked.filter(function (entry) { return /^the doctrine /.test(entry.reason); });
+    const lockedOtherwise = locked.filter(function (entry) { return !/^the doctrine /.test(entry.reason); });
+    const lockedHtml = lockedOtherwise.map(function (entry) {
+        const reasonText = (/^[A-Z]/.test(entry.reason) ? '' : 'needs ') + entry.reason;
+        return '<div class="act-btn cant tc-locked"><span>🔒 ' + escapeHtml(entry.action.label) + ' <span class="act-reason">· ' + escapeHtml(reasonText) + '</span></span></div>';
+    }).join('');
+    const doctrineNoteHtml = lockedByDoctrine.length ? '<div class="tc-doctrine-note muted">With another doctrine: ' + lockedByDoctrine.map(function (entry) { return escapeHtml(entry.action.label); }).join(', ') + '</div>' : '';
+    element.innerHTML = '<div class="act-hdr">Your moves on research and AI</div><div class="tc-actions-row">'
+        + (options.length || lockedOtherwise.length ? options.map(function (option) { return actionButtonHtml(option); }).join('') + lockedHtml : '<span class="muted">None is open to you now.</span>')
+        + '</div>' + doctrineNoteHtml;
 }
 
 function actionOptionsFor(targetIds) {

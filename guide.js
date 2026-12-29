@@ -85,7 +85,7 @@ const STEP_LAYERS = { id: 'layers', reveals: ['layers'], targets: ['#map-view-bu
     waitText: 'Click IDEOLOGY.' };
 const STEP_TABS = { id: 'tabs', reveals: ['tabs'], targets: ['#tb-strategy', '#tb-chronicle'],
     title: 'The tabs at the top right',
-    text: function (context) { return '<b>EARTH</b>: the world, and what you do to other countries. <b>STRATEGY</b>: your course. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ', and what you do at home. <b>TECHNOLOGY</b>: research. <b>LEDGER</b>: every power in one table. <b>CHRONICLE</b>: the history so far, and every act of the last seasons.'; } };
+    text: function (context) { return '<b>EARTH</b>: the world, and what you do to other countries. <b>STRATEGY</b>: your course. <b>DOMESTIC</b>: ' + (context.actorType === 'state' ? 'your own country' : 'your own organisation') + ', and what you do at home. <b>TECHNOLOGY</b>: research, and your moves on AI (its pace at home, the AI Safety Treaty), in the bar under the tree. <b>LEDGER</b>: every power in one table. <b>CHRONICLE</b>: the history so far, and every act of the last seasons.'; } };
 const STEP_ON_YOUR_OWN = { id: 'onYourOwn', place: 'middle', reveals: [],
     title: 'You know the basics',
     text: function (context) { return 'Act, end the season, read what changed, keep a technology in research.<br><br>' + actionCountTextOf(context.actorType) + ' <b>Each season adds a small group of new ones</b>, with a short explanation.'; },
@@ -182,7 +182,7 @@ const CORPORATION_LESSONS = [
         text: 'The far end of corporate power: your people inside ministries, security forces of your own, and at last a failing state run as a company. All of it is expensive, and governments answer with bans.<br><br>Also new: <b>Road to the Threshold</b> and <b>Machine danger</b> top left, and the wars of the world at the top of the globe.',
         actionIds: ['revolving_door', 'private_army', 'corporate_takeover'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
-        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research and your moves on AI, in the bar under the tree. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
 ];
 
 const MOVEMENT_LESSONS = [
@@ -196,7 +196,7 @@ const MOVEMENT_LESSONS = [
         text: 'Strikes, sabotage, uprisings and violence. They can break a government, and they bring bans and enemies. Check the chance of success before you pay.<br><br>Also new: <b>Road to the Threshold</b> and <b>Machine danger</b> top left, and the wars of the world at the top of the globe.',
         actionIds: ['general_strike', 'sabotage', 'cyber_operation', 'incite_revolution', 'terror_attack', 'mercenary_contract', 'war_embargo', 'lend_lease', 'direct_support'] },
     { title: 'Everything else', reveals: [], opensEverything: true,
-        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
+        text: 'The rest is open now, the action of your doctrine included. From now on each tag has its own actions: <b>EARTH</b> for other countries and the world stage, <b>DOMESTIC</b> for what you build and decide at home, <b>TECHNOLOGY</b> for research and your moves on AI, in the bar under the tree. A greyed action says what would unlock it.<br><br>That was the guide. The whole game is on screen.' },
 ];
 
 function playerActorType() { const world = worldNow(); return actorTypeOf(world, world.player.id); }

@@ -703,20 +703,6 @@ function tcNodeAt(clientX,clientY){
   const bounds=tcWrap.getBoundingClientRect(),treeX=(clientX-bounds.left-tcT.x)/tcT.s,treeY=(clientY-bounds.top-tcT.y)/tcT.s;
   return TECHS.find(function(node){const box=tcBoxOf(node);return treeX>=box.x&&treeX<=box.x+box.w&&treeY>=box.y&&treeY<=box.y+box.h;})||null;
 }
-// The research actions (filled by the game into #tc-actions) open from a button of the top bar, which counts the ones
-// that can be taken now.
-function tcToggleActions(isOpen){
-  const panel=document.getElementById('tc-actions-panel'),toggle=document.getElementById('tc-actions-toggle');
-  if(!panel||!toggle)return;
-  const willOpen=isOpen===undefined?panel.classList.contains('off'):isOpen;
-  panel.classList.toggle('off',!willOpen);toggle.classList.toggle('active',willOpen);
-}
-function tcCountActions(){
-  const toggle=document.getElementById('tc-actions-toggle'),actions=document.getElementById('tc-actions');
-  if(!toggle||!actions)return;
-  const takeableCount=actions.querySelectorAll('.act-btn:not(.cant)').length;
-  toggle.textContent='Research actions'+(takeableCount?' \u00B7 '+takeableCount:'');
-}
 function tcInit(){
   if(tcInited)return;tcInited=true;
   tcCV=document.getElementById('tc-canvas');tcCtx=tcCV.getContext('2d');
@@ -732,26 +718,18 @@ function tcInit(){
   // The card: the pointer on it keeps it open, so that its buttons can be pressed.
   tcDetail.addEventListener('mouseenter',function(){tcIsPointerOnCard=true;clearTimeout(tcHoverTimer);tcHoverCandidateId=tcHoverNode?tcHoverNode.id:null;});
   tcDetail.addEventListener('mouseleave',function(){tcIsPointerOnCard=false;if(!tcSelNode)tcHoverOver(null);});
-  // Research actions.
-  const actionsToggle=document.getElementById('tc-actions-toggle'),actionsList=document.getElementById('tc-actions');
-  if(actionsToggle)actionsToggle.onclick=function(){tcToggleActions();};
-  if(actionsList){new MutationObserver(tcCountActions).observe(actionsList,{childList:true,subtree:true});tcCountActions();}
-  // A press anywhere outside the card, the tree and the top bar lets the pinned card go, and closes the research actions.
+  // A press anywhere outside the card, the tree and the top bar lets the pinned card go.
   document.addEventListener('pointerdown',function(pointerEvent){
     const target=pointerEvent.target;
     if(!target.closest||document.getElementById('tech-overlay').classList.contains('off'))return;
     if(tcSelNode&&!target.closest('#tc-detail')&&!target.closest('#tc-wrap')&&!target.closest('#tc-status'))tcPin(null);
-    if(!target.closest('#tc-actions-panel')&&!target.closest('#tc-actions-toggle'))tcToggleActions(false);
   });
-  // Esc closes the pinned card and the research actions first; only a second Esc leaves the board (the game's own key,
-  // on the window, which this one keeps the first press from reaching).
+  // Esc closes the pinned card first; only a second Esc leaves the board (the game's own key, on the window, which this
+  // one keeps the first press from reaching).
   document.addEventListener('keydown',function(keyEvent){
     if(keyEvent.key!=='Escape'||document.getElementById('tech-overlay').classList.contains('off'))return;
-    const actionsPanel=document.getElementById('tc-actions-panel');
-    const isActionsOpen=Boolean(actionsPanel)&&!actionsPanel.classList.contains('off');
-    if(!tcSelNode&&!isActionsOpen)return;
-    if(tcSelNode)tcPin(null);
-    tcToggleActions(false);
+    if(!tcSelNode)return;
+    tcPin(null);
     keyEvent.stopPropagation();
   });
   tcWrap.addEventListener('mousedown',function(e){if(e.button!==0)return;tcDrag=true;tcDS={x:e.clientX,y:e.clientY};tcTS={x:tcT.x,y:tcT.y};tcWrap.classList.add('grabbing');});

@@ -157,7 +157,6 @@
         <div id="tc-hdr">
             <div id="tc-status"></div>
             <div id="tc-hdr-right">
-                <button class="tc-zbtn tc-actions-toggle" id="tc-actions-toggle" title="What you can do about research and AI">Research actions</button>
                 <button class="tc-zbtn tc-zoom" id="tc-zi">+</button>
                 <button class="tc-zbtn tc-zoom" id="tc-zo">−</button>
                 <button class="tc-zbtn tc-zoom" id="tc-zr" title="Fit the tree to the screen and bring the technology in view to the middle">FIT</button>
@@ -166,15 +165,14 @@
         <div id="tc-main">
             <div id="tc-tree-column">
                 <div id="tc-wrap"><canvas id="tc-canvas"></canvas></div>
-                <div id="tc-legend"></div>
+                <!-- what you can do about research and AI, always in view, and the colours of the domains -->
+                <div id="tc-foot">
+                    <div id="tc-actions"></div>
+                    <div id="tc-legend"></div>
+                </div>
             </div>
             <!-- the card of a technology, beside its box: on hover, or pinned by a click -->
             <div id="tc-detail" class="off"></div>
-            <!-- what you can do about research and AI: opens from RESEARCH ACTIONS in the top bar -->
-            <div id="tc-actions-panel" class="off">
-                <div id="tc-actions"></div>
-                <p class="muted tc-actions-none">No action on research or AI is open to you now.</p>
-            </div>
         </div>
     </div>
 
