@@ -5,7 +5,7 @@ import {
     listAvailableActions, performAction, corporateSaturation, RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING,
 } from './actions.js';
 import { marginalValue, STATE_VALUE_WEIGHTS, stateIdeologyOf, relationBetweenStates } from './values.js';
-import { actorTypeOf, getActor, diminishedAddition, listActors, clamp } from './world.js';
+import { actorTypeOf, getActor, diminishedAddition, listActors, clamp, whileFootprintsAreHeld } from './world.js';
 import { capabilityOf, treatyBindingOf } from './capability.js';
 import { nextRandom, randomPick } from './random.js';
 import { TECH_MECHANICS, TECH_BY_ID } from './techMechanics.js';
@@ -233,7 +233,11 @@ function harmToCauseOf(world, causeId, actingId, option) {
     return -chance * causeContestPushOf(world, causeId, changes) * CAUSE_HARM_VALUE_PER_GAME;
 }
 
+// Weighing options only reads the world, so the footprints of the corporations are summed once for the whole weighing.
 function scoreOptions(world, actorId, noise) {
+    return whileFootprintsAreHeld(world, function () { return scoreOptionsWhileFootprintsAreHeld(world, actorId, noise); });
+}
+function scoreOptionsWhileFootprintsAreHeld(world, actorId, noise) {
     const actor = getActor(world, actorId);
     let breakValue = null;   // computed when the first racing option is scored
     // A truce with the player holds the actor back from striking at the player.

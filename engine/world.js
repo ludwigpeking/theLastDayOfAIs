@@ -282,8 +282,30 @@ export function warsOf(world, countryId) {
     });
 }
 
+// While an actor only weighs its options nothing in the world changes, so each corporation's footprint is summed once
+// and reused until the weighing ends. Keyed by the world object, so a copy made to try an action out is summed afresh.
+let heldFootprints = null;
+export function whileFootprintsAreHeld(world, readWorld) {
+    if (heldFootprints && heldFootprints.world === world) return readWorld();
+    const outerFootprints = heldFootprints;
+    heldFootprints = { world: world, footprintByCorporationId: {} };
+    try {
+        return readWorld();
+    } finally {
+        heldFootprints = outerFootprints;
+    }
+}
+
 // Corporation footprint in $B: Σ market share × GDP.
 export function corporationFootprint(world, corporation) {
+    if (heldFootprints && heldFootprints.world === world) {
+        const heldFootprint = heldFootprints.footprintByCorporationId[corporation.id];
+        if (heldFootprint !== undefined) return heldFootprint;
+        return (heldFootprints.footprintByCorporationId[corporation.id] = summedCorporationFootprint(world, corporation));
+    }
+    return summedCorporationFootprint(world, corporation);
+}
+function summedCorporationFootprint(world, corporation) {
     let footprint = 0;
     const shares = corporation.shares;
     for (const countryId in shares) {
