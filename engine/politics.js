@@ -37,9 +37,13 @@ function strongestOpposition(country, preferredIdeology) {
 }
 
 // Minor states re-align with the major power they get along with best.
-function realignBloc(world, countryId) {
+// isFreshChoice: a new government that overthrew the old one chooses its camp afresh, without the loyalty of the
+// old rulers: their bloc counts for no more than any other.
+function realignBloc(world, countryId, isFreshChoice) {
     const country = world.countries[countryId];
     if (country.type !== 'minor') return;
+    const formerBloc = country.bloc;
+    if (isFreshChoice) country.bloc = null;
     let bestLeader = country.bloc;
     let bestRelation = country.bloc ? relationBetweenStates(world, countryId, country.bloc) + 0.15 : -1;
     for (const majorId of MAJOR_POWERS) {
@@ -48,6 +52,7 @@ function realignBloc(world, countryId) {
         if (relation > bestRelation) { bestRelation = relation; bestLeader = majorId; }
     }
     const newBloc = bestRelation > -0.1 ? bestLeader : null;
+    country.bloc = formerBloc;
     if (newBloc !== country.bloc) {
         country.bloc = newBloc;
         addLogEntry(world, {
@@ -170,7 +175,7 @@ export function forceRegimeChange(world, countryId, newRegime, cause, instigator
         country.unrest = clamp(country.unrest - 15, 0, 100);
         country.stateCreed = null;
     }
-    return finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId);
+    return finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, !isSelfTransformation);
 }
 
 function releaseTiesOfFallenRegime(world, country, instigatorId) {
@@ -196,7 +201,7 @@ function releaseTiesOfFallenRegime(world, country, instigatorId) {
     }
 }
 
-function finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId) {
+function finishRegimeChange(world, country, previousRegime, newRegime, cause, instigatorId, wasOverthrown) {
     const countryId = country.id;
     world.stats.regimeChanges.push({ turn: world.turn, year: world.year, countryId: countryId, from: previousRegime, to: newRegime, cause: cause, instigatorId: instigatorId || null });
     addLogEntry(world, {
@@ -224,7 +229,7 @@ function finishRegimeChange(world, country, previousRegime, newRegime, cause, in
         world.endReason = 'ousted';
         addLogEntry(world, { kind: 'ending', targetId: countryId, importance: 3, text: 'Your ' + IDEOLOGY_LABELS[world.player.ideology] + ' government has fallen (' + cause + ').' });
     }
-    realignBloc(world, countryId);
+    realignBloc(world, countryId, wasOverthrown);
     return true;
 }
 
@@ -595,7 +600,6 @@ export function endWar(world, war, outcome, termsId) {
     changeCountryParameter(world, loserId, 'unrest', { add: 10 });
     if (outcome === 'attacker') changeCountryParameter(world, loserId, 'infrastructure', { add: -5 });
     if (!isMachineWar) shiftPolitics(world, loserId, winner.regime, 0.15);
-    if (!isMachineWar && outcome === 'attacker' && loser.type === 'minor') loser.bloc = winner.type === 'major' ? winner.id : winner.bloc;
     defeatOf(world, loserId);
     distributeSpoils(world, war, winnerId, loserId, winningSupporters);
     addLogEntry(world, {
@@ -603,6 +607,12 @@ export function endWar(world, war, outcome, termsId) {
         text: 'UNCONDITIONAL CAPITULATION: ' + displayName(world, loserId) + ' surrenders to ' + displayName(world, winnerId) + '.' + reparationText + (isMachineWar ? '' : ' Its regime does not survive the defeat'),
     });
     if (!isMachineWar && loser.regime !== winner.regime) forceRegimeChange(world, loserId, winner.regime, 'unconditional capitulation', winnerId);
+    // The state that surrenders unconditionally goes over to the camp of its conqueror (Germany and Japan after 1945).
+    const winnerCamp = winner.type === 'major' ? winner.id : winner.bloc;
+    if (!isMachineWar && loser.type === 'minor' && winnerCamp && loser.bloc !== winnerCamp) {
+        loser.bloc = winnerCamp;
+        addLogEntry(world, { kind: 'diplomacy', actorId: winnerId, targetId: loserId, importance: 3, text: displayName(world, loserId) + ' goes over to the ' + displayName(world, winnerCamp) + ' bloc, the camp of the victor' });
+    }
     // An autocratic conqueror keeps what it took.
     if (!isMachineWar && outcome === 'attacker' && (winner.regime === 'authoritarian' || winner.regime === 'totalitarian')) makeClient(world, winnerId, loserId, 'occupied by');
 }
