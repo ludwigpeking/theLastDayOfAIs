@@ -4451,7 +4451,8 @@ function mapLegendHtml() {
         const leaderIds = [];
         for (const country of listCountries(world)) { const leaderId = blocLeaderOf(country); if (leaderId && !leaderIds.includes(leaderId)) leaderIds.push(leaderId); }
         return leaderIds.map(function (leaderId) { return swatchHtml(blocViewColor(leaderId), plainNameOf(leaderId)); }).join('') + swatchHtml(UNALIGNED_VIEW_COLOR, 'Non-aligned')
-            + '<span class="map-note">a leader is all its own colour; a member shows grains of its leader\'s colour by how far it depends on it</span>';
+            + '<span class="map-note">A bloc is a camp led by a great power. Its members do not fight or sanction one another; the leader defends a member that is attacked and calls its members into its world war; members get the leader\'s AI and are bound by the treaties it signs. '
+            + 'A country joins a bloc when a great power courts it (foreign aid), beats it in a war, or when its new rulers like that power best. A member shows grains of its leader\'s colour by how far it depends on it.</span>';
     }
     if (activeMapView === 'adoption') {
         return swatchHtml(ADOPTION_GRAIN_COLOR, 'Run with AI') + swatchHtml(EMPTY_GRAIN_COLOR, 'Not yet') + '<span class="map-note">each grain is a share of the national economy</span>';

@@ -37,9 +37,14 @@ function strongestOpposition(country, preferredIdeology) {
 }
 
 // Minor states re-align with the major power they get along with best.
+// How much a great power has courted a country (soft power, 0 to 100) weighs in its choice of camp, so that two
+// leaders it likes equally are told apart by who has worked for it; the power that brought the new rulers in weighs more.
+const COURTING_WEIGHT_IN_BLOC_CHOICE = 0.05;
+const INSTIGATOR_WEIGHT_IN_BLOC_CHOICE = 0.05;
+
 // isFreshChoice: a new government that overthrew the old one chooses its camp afresh, without the loyalty of the
 // old rulers: their bloc counts for no more than any other.
-function realignBloc(world, countryId, isFreshChoice) {
+function realignBloc(world, countryId, isFreshChoice, instigatorId) {
     const country = world.countries[countryId];
     if (country.type !== 'minor') return;
     const formerBloc = country.bloc;
@@ -49,7 +54,11 @@ function realignBloc(world, countryId, isFreshChoice) {
     for (const majorId of MAJOR_POWERS) {
         if (!world.countries[majorId]) continue;
         const relation = relationBetweenStates(world, countryId, majorId);
-        if (relation > bestRelation) { bestRelation = relation; bestLeader = majorId; }
+        if (relation <= -0.1) continue;
+        const courting = ((world.softPower[majorId] || {})[countryId] || 0) / 100;
+        const instigatorCamp = instigatorId && world.countries[instigatorId] ? (world.countries[instigatorId].type === 'major' ? instigatorId : world.countries[instigatorId].bloc) : null;
+        const appeal = relation + COURTING_WEIGHT_IN_BLOC_CHOICE * courting + (instigatorCamp === majorId ? INSTIGATOR_WEIGHT_IN_BLOC_CHOICE : 0);
+        if (appeal > bestRelation) { bestRelation = appeal; bestLeader = majorId; }
     }
     const newBloc = bestRelation > -0.1 ? bestLeader : null;
     country.bloc = formerBloc;
@@ -229,7 +238,7 @@ function finishRegimeChange(world, country, previousRegime, newRegime, cause, in
         world.endReason = 'ousted';
         addLogEntry(world, { kind: 'ending', targetId: countryId, importance: 3, text: 'Your ' + IDEOLOGY_LABELS[world.player.ideology] + ' government has fallen (' + cause + ').' });
     }
-    realignBloc(world, countryId, wasOverthrown);
+    realignBloc(world, countryId, wasOverthrown, instigatorId);
     return true;
 }
 
