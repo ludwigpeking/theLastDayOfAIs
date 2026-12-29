@@ -62,7 +62,7 @@ export function techModifiersOf(techId) {
 
 // Rules that name one technology.
 const NAMED_CONSEQUENCES = {
-    recursive_si: ['THE THRESHOLD: a system that improves itself. Your AI capability becomes 100. From here AI starts to slip out of control: states can be taken over by their machines, and AI risk counts for more every year.'],
+    recursive_si: ['THE THRESHOLD: a system that improves itself. Your progress to the Threshold becomes 100. From here AI starts to slip out of control: states can be taken over by their machines, and AI risk counts for more every year.'],
     cyberweapons: ['A government\'s Cyber Attack succeeds more often (+20 points).', 'Opens Cyber Operation to a movement.'],
     mesh_net: ['Opens Cyber Operation to a movement.'],
     darkweb_cults: ['Opens Cyber Operation to a movement.'],

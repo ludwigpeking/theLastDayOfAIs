@@ -1344,7 +1344,7 @@ const CORPORATION_ACTIONS = [
         cost: function () { return 40; },
         isAvailable: function (world, actor) { return capabilityOf(actor) > (actor.releasedCapability || 0); },
         requirementText: function (world, actor) {
-            return 'Nothing new to release: your best model (capability ' + Math.round(capabilityOf(actor)) + ') is the one you already open-sourced. Research a frontier technology first';
+            return 'Nothing new to release: your best model (progress to the Threshold ' + Math.round(capabilityOf(actor)) + ') is the one you already open-sourced. Research a frontier technology first';
         },
         changes: function (world) {
             return [{ kind: 'leak', delta: 4 }, worldChange('aiRisk', 1.5), { kind: 'allCountries', key: 'aiAdoption', delta: 0.004 }];

@@ -125,10 +125,24 @@ function newModifiers() {
 // unlocks: actions the focus opens (even those of another doctrine). closes: actions it closes for good.
 // atOnce: [{ actionId, targetId }] done at completion, free and sure to work, if possible then.
 // everyYear: [{ actionId, targetId, costShare }] done by itself once a year from then on, at that share of its cost,
-// while it is possible and paid for. steadyActions: actions that no longer cost more with each use.
+// while it is possible and paid for. steadyActions: actions that no longer weaken with repeated use (repetitionFactorOf in actions.js).
 const COST_SHARE_WORDS = { 0: 'free', 0.5: 'at half its cost', 1: 'at its full cost' };
 function costShareText(costShare) {
     return COST_SHARE_WORDS[costShare] !== undefined ? COST_SHARE_WORDS[costShare] : 'at ' + Math.round(100 * costShare) + '% of its cost';
+}
+// The actions of a doctrine: those it makes cheaper or stronger, and its own.
+function doctrineActionIdsOf(doctrineId) {
+    const doctrine = DOCTRINE_BY_ID[doctrineId];
+    if (!doctrine) return [];
+    const actionIds = Object.keys(doctrine.costFactors || {}).concat(Object.keys(doctrine.effectFactors || {}), Object.keys(doctrine.chanceBonuses || {}));
+    for (const actorType of Object.keys(ACTIONS)) {
+        for (const action of ACTIONS[actorType]) if (action.doctrines && action.doctrines.includes(doctrineId)) actionIds.push(action.id);
+    }
+    return actionIds.filter(function (actionId, index) { return actionIds.indexOf(actionId) === index && ACTION_LABEL_BY_ID[actionId]; });
+}
+function playerDoctrineIdOf(world) {
+    const player = world && world.player ? getActor(world, world.player.id) : null;
+    return player && player.doctrine ? player.doctrine : null;
 }
 function actionStepText(world, step) {
     const targetText = step.targetId ? ' → ' + (world ? displayName(world, step.targetId) : step.targetId) : '';
@@ -152,7 +166,12 @@ export function focusEffectLines(focus, world) {
     for (const actionId of focus.unlocks || []) add('Opens the action “' + ACTION_LABEL_BY_ID[actionId] + '”', true);
     for (const step of focus.atOnce || []) add('At once, free and certain: ' + actionStepText(world, step) + ' (if possible then)', true);
     for (const step of focus.everyYear || []) add('Every year, by itself: ' + actionStepText(world, step) + ', ' + costShareText(step.costShare), (step.costShare || 0) < 1 ? true : null);
-    for (const actionId of focus.steadyActions || []) add('“' + ACTION_LABEL_BY_ID[actionId] + '” no longer costs more with each use', true);
+    for (const actionId of focus.steadyActions || []) add('“' + ACTION_LABEL_BY_ID[actionId] + '” no longer weakens with repeated use', true);
+    if (focus.steadyDoctrineActions) {
+        const doctrineId = playerDoctrineIdOf(world);
+        const actionNames = doctrineId ? doctrineActionIdsOf(doctrineId).map(function (actionId) { return ACTION_LABEL_BY_ID[actionId]; }) : [];
+        add('The actions of your direction no longer weaken with repeated use' + (actionNames.length ? ': ' + actionNames.join(', ') : ''), true);
+    }
     for (const actionId of focus.closes || []) add('Closes “' + ACTION_LABEL_BY_ID[actionId] + '” to you for good', false);
     const now = focus.now || {};
     for (const key of Object.keys(now)) {
@@ -381,6 +400,7 @@ export function renewalFocusOf(focus, campaignNumber) {
         atOnce: undefined,
         everyYear: undefined,
         steadyActions: undefined,
+        steadyDoctrineActions: undefined,
         doctrine: undefined,
     });
     for (const key of Object.keys(renewal)) if (renewal[key] === undefined) delete renewal[key];
@@ -544,20 +564,28 @@ function foldLastingEffects(actor, focus) {
     if (!modifiers.steadyActionIds) modifiers.steadyActionIds = [];
     if (!modifiers.yearlyActions) modifiers.yearlyActions = [];
     for (const actionId of focus.closes || []) modifiers.closedActions[actionId] = focus.name;
-    for (const actionId of focus.steadyActions || []) if (!modifiers.steadyActionIds.includes(actionId)) modifiers.steadyActionIds.push(actionId);
+    const steadyActionIds = (focus.steadyActions || []).concat(focus.steadyDoctrineActions && actor.doctrine ? doctrineActionIdsOf(actor.doctrine) : []);
+    for (const actionId of steadyActionIds) if (!modifiers.steadyActionIds.includes(actionId)) modifiers.steadyActionIds.push(actionId);
     for (const step of focus.everyYear || []) modifiers.yearlyActions.push({ actionId: step.actionId, targetId: step.targetId || null, costShare: step.costShare || 0, focusName: focus.name });
 }
 
-// Does one action for a focus: atOnce steps (free and sure) and yearly steps. Logs what could not be done.
+// Does one action for a focus: atOnce steps (free and sure) and yearly steps. Tells the player what could not be done:
+// a yearly step only the first year of a run of misses (step.isMissing marks the run), not every year.
 function performFocusStep(world, actorId, step, costShare, focusName) {
     const action = findAction(actorTypeOf(world, actorId), step.actionId);
     if (!action) return;
     const targetId = action.targets === 'self' ? actorId : step.targetId;
     const result = performAction(world, actorId, step.actionId, targetId, { costShare: costShare, sureSuccess: costShare === 0 });
-    if (!result.ok) {
+    const isPlayer = Boolean(world.player) && world.player.id === actorId;
+    if (result.ok) {
+        step.isMissing = false;
+        return;
+    }
+    if (isPlayer && !step.isMissing) {
         addLogEntry(world, { kind: 'focus', actorId: actorId, importance: 1,
             text: displayName(world, actorId) + ': “' + focusName + '” could not do ' + actionStepText(world, step) + ' (' + result.text + ')' });
     }
+    step.isMissing = true;
 }
 
 // The yearly steps of completed focuses: once a year, in the season the game began.
@@ -582,7 +610,7 @@ function completeFocus(world, actorId, focus, trackId) {
     delete trackState.currentCampaign;
     applyOneTimeChanges(world, actorId, focus);
     foldLastingEffects(actor, focus);
-    for (const step of focus.atOnce || []) performFocusStep(world, actorId, step, 0, focus.name);
+    for (const step of focus.atOnce || []) performFocusStep(world, actorId, Object.assign({}, step), 0, focus.name);
     if (focus.doctrine) {
         actor.doctrine = focus.doctrine;
         actor.doctrineChosenTurn = world.turn;

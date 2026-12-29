@@ -169,7 +169,7 @@ const researchAdapter = {
         }
         return driven.sort(function (first, second) { return second.probability - first.probability; }).slice(0, 8);
     },
-    // What a technology leads to: the technologies it opens, the player's AI capability with it, the rules that name it.
+    // What a technology leads to: the technologies it opens, the player's progress to the Threshold with it, the rules that name it.
     leadsTo: function (techId) { return techLeadsOf(techId); },
     // What it does, on one line: its modifiers, then the rules that name it (the card of the tree shows them as rows).
     mechanicsSummary: function (techId) {
@@ -202,7 +202,7 @@ function techLeadsOf(techId) {
     if (world && !player().techs.includes(techId)) {
         const capabilityNow = capabilityOfActor(player());
         const capabilityWithIt = capabilityOfActor({ techs: player().techs.concat([techId]) });
-        if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = Math.round(capabilityNow) + '% → ' + Math.round(capabilityWithIt) + '%';
+        if (Math.round(capabilityWithIt) > Math.round(capabilityNow)) capabilityText = Math.round(capabilityNow) + ' → ' + Math.round(capabilityWithIt) + ' of 100';
     }
     return { opens: opens, lines: techConsequencesOf(techId), modifiers: techModifiersOf(techId), capabilityText: capabilityText, actionRows: techActionRowsOf(techId) };
 }
@@ -812,7 +812,7 @@ function gaugeHtml(elementId, iconName, word, valueText, valueClass, fillPercent
 }
 function thresholdGaugeHtml() {
     const leadingProgressPercent = world.globals.agiProgress;
-    const hoverText = 'The capability of the most capable AI in the world: ' + Math.round(leadingProgressPercent) + '%. At 100% somebody has built a system that improves itself: the Threshold.';
+    const hoverText = 'Progress to the Threshold: the most advanced AI in the world stands at ' + Math.round(leadingProgressPercent) + ' of 100. At 100 somebody has built a system that improves itself.';
     if (!world.thresholdTurn) {
         return gaugeHtml('gauge-threshold', 'threshold', 'Road to the Threshold', Math.min(99, Math.floor(leadingProgressPercent)) + '%', '', leadingProgressPercent, 'machine',
             'When one system improves itself, machines can begin to take states.', hoverText);
@@ -1246,7 +1246,7 @@ const OTHER_CHANGE_TEXTS = {
     programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
     conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
 };
-const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'World tension', agiProgress: 'Leading AI' };
+const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'World tension', agiProgress: 'Progress to the Threshold' };
 
 // One line of an action's expected changes, in the player's words.
 function describeExpectedChange(change) {
@@ -1834,7 +1834,7 @@ const EFFECT_QUANTITIES = {
     followersEverywhere: { label: 'Followers in every country', unit: ' percentage points', scale: 100 },
     globalTension: { label: 'World tension', unit: ' points', scale: 1, harmful: true },
     aiRisk: { label: 'World AI risk', unit: ' points', scale: 1, harmful: true },
-    agiProgress: { label: 'Leading AI', unit: ' points', scale: 1 },
+    agiProgress: { label: 'Progress to the Threshold', unit: ' points', scale: 1 },
 };
 const EFFECT_SPECIALS = { revolution: 'A revolution may break out', coup: 'The army may attempt a coup', election: 'A snap election is held', tech_leak: 'A technology leaks to rivals', market_crash: 'Global market crash', terminal: 'The world as it was ends' };
 const EFFECT_TARGETS = { all_countries: ' in every country', present_corporations: ' for corporations present there', bloc: ' across its bloc' };
@@ -3930,10 +3930,10 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
         + statHtml('TRADITION', Math.round(country.tradition) + ' (' + signed(country.traditionChange, 1) + '/yr)', country.traditionChange < -1 ? 'dom-neg' : '', termHoverText('tradition'))
         + statHtml('LEGITIMACY', Math.round(country.legitimacy), country.legitimacy < 35 ? 'dom-neg' : '', hoverWithCauses('legitimacy', 'legitimacy'))
         + statHtml('UNREST', Math.round(country.unrest), country.unrest > 50 ? 'dom-neg' : '', hoverWithCauses('unrest', 'unrest'))
-        + statHtml('AI CAPABILITY HERE', Math.round(capabilityPresent), '', termHoverText('capabilityPresent'))
+        + statHtml('STRENGTH OF AI HERE', Math.round(capabilityPresent) + ' of 100', '', termHoverText('capabilityPresent'))
         + statHtml('ALIENATION', Math.round(country.alienation || 0), (country.alienation || 0) > 50 ? 'dom-neg' : '', termHoverText('alienation'))
         + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
-            'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the capability of the AI at work here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
+            'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the strength of the AI here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
         + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' a year', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
         + '</div>' + sectionActions(['society'], 'What you can do') + '</section>';
     parts.economy = '<section class="board-section"><div class="dom-section-title">Economy and army</div><div class="dom-stats">'
@@ -4266,9 +4266,9 @@ function worldGaugesHtml() {
     const dangerFactor = machineDangerFactorOf(world.globals.aiRisk);
     const warLevel = warDangerLevelOf(world.globals.globalTension);
     return '<section class="board-section"><div class="section-label">The world, in three gauges</div><div class="gauge-cards">'
-        + worldGaugeCardHtml('Road to the Threshold', world.thresholdTurn ? 'crossed in ' + yearOfTurnNumber(world.thresholdTurn) : leadingProgressPercent + '%',
-            'How capable the best AI in the world is. At 100% one system improves itself: the Threshold. From then on, machines can take over states.',
-            'In the numbers: Leading AI, ' + leadingProgressPercent + ' of 100. It never falls.')
+        + worldGaugeCardHtml('Road to the Threshold', world.thresholdTurn ? 'crossed in ' + yearOfTurnNumber(world.thresholdTurn) : leadingProgressPercent + ' of 100',
+            'How close the most advanced AI in the world is to a system that improves itself. At 100 it is built: the Threshold. From then on, machines can take over states.',
+            'In the numbers: progress to the Threshold, ' + leadingProgressPercent + ' of 100. It never falls.')
         + worldGaugeCardHtml('Machine danger', world.thresholdTurn ? machineDangerWordOf(dangerFactor) + ', ×' + dangerFactor.toFixed(1) : 'not yet',
             'How carelessly AI is built. It does nothing before the Threshold. After it, it multiplies every state\'s chance of losing control to its machines: ×1 is ordinary, ×3 the worst.',
             'In the numbers: World AI risk, ' + aiRisk + ' of 100. ' + AI_RISK_OF_ORDINARY_DANGER + ' is ordinary (×1); below ' + Math.round(0.75 * AI_RISK_OF_ORDINARY_DANGER) + ' low, from ' + Math.round(1.25 * AI_RISK_OF_ORDINARY_DANGER) + ' high, from ' + 2 * AI_RISK_OF_ORDINARY_DANGER + ' severe.')

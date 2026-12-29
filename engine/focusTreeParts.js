@@ -19,7 +19,8 @@ const PROBLEM_COLUMNS = [0.5, 2.5, 4.5];
 const DIRECTION_COLUMNS = [1, 2.5, 4];
 
 // The long goal is the same kind of thing in every tree: the weight of the whole country, company or movement put
-// behind the course it took. It waits for the Upheaval, or 2036, so that it answers the harder years. It is a
+// behind the course it took: every action of its doctrine stops weakening with repeated use, so the player can lean on
+// its direction season after season. It waits for the Upheaval, or 2036, so that it answers the harder years. It is a
 // standing campaign (renewable): a renewal adds income again, and repeats no one-time payment.
 export const LONG_GOAL_OPENS_AT = { moment: 'upheaval', year: 2036 };
 // Share of the last campaign's income bonus that each renewal of the long goal adds: +20%, then +6%, +1.8% … (about +29%).
@@ -28,7 +29,7 @@ export function longGoal(id, name, problem, directionIds, icon) {
     return {
         id: id, icon: icon || 'laurel', name: name, row: 3, column: 2.5, seasons: GOAL_SEASONS, cost: GOAL_COST, problem: problem,
         requiresAny: directionIds, objectiveProgress: GOAL_OBJECTIVE_PROGRESS, opensAt: LONG_GOAL_OPENS_AT,
-        now: { powerPoints: 80 }, incomeBonus: 0.10,
+        now: { powerPoints: 40 }, incomeBonus: 0.10, steadyDoctrineActions: true,
         // A standing campaign, like the last rows. Its power points come with the first campaign only; its income
         // bonus is a lasting share, and each renewal adds 30% of what the last one added (other campaigns: 60%).
         renewable: true, renewalEffectShare: LONG_GOAL_RENEWAL_EFFECT_SHARE,
@@ -49,35 +50,35 @@ const LAST_CHAPTER_ANSWERS = {
     state: [
         chapterAnswer('hold_the_line', 'shield', 'Hold the Line',
             'A state not far away now answers to its machines. Here every system that runs a grid, a garrison or a court gets a person who can switch it off, and uses the power. The country grows more slowly, and it stays yours.',
-            false, { perSeason: { legitimacy: 0.4 }, lastingFactors: { takeoverRisk: 0.6, aiGrowth: 0.85 }, costFactors: { restore_control: 0.5 } }),
+            false, { perSeason: { legitimacy: 0.4 }, lastingFactors: { takeoverRisk: 0.6, aiGrowth: 0.85 }, costFactors: { restore_control: 0.5 }, steadyActions: ['restore_control'] }),
         chapterAnswer('make_terms', 'bridge', 'Make Terms with Them',
             'The machine states are rich, patient and not interested in your borders. Sign with them, trade with them, and let their systems into your own. You grow faster than ever, and your own machines learn from theirs.',
-            true, { growthPerYear: 0.012, lastingFactors: { aiGrowth: 1.25, takeoverRisk: 1.5, alienation: 1.3 } }),
+            true, { growthPerYear: 0.012, lastingFactors: { aiGrowth: 1.25, takeoverRisk: 1.5, alienation: 1.3 }, closes: ['sabotage_machine', 'war_of_liberation', 'restrict_ai'], steadyActions: ['accelerate_ai'] }),
         chapterAnswer('lead_the_common_front', 'front', 'Lead the Common Front',
             'Somebody has to break the first machine state, or none will ever be broken. Train the saboteurs, gather the armies and pay for both. Your treasury carries the front.',
-            false, { incomeBonus: -0.1, costFactors: { sabotage_machine: 0.55, war_of_liberation: 0.6 }, effectFactors: { sabotage_machine: 1.4, war_of_liberation: 1.4 } }),
+            false, { incomeBonus: -0.1, costFactors: { sabotage_machine: 0.55, war_of_liberation: 0.6 }, effectFactors: { sabotage_machine: 1.4, war_of_liberation: 1.4 }, steadyActions: ['sabotage_machine', 'war_of_liberation'] }),
     ],
     corporation: [
         chapterAnswer('cut_them_off', 'walls', 'Cut Them Off',
             'A state that answers to nobody still needs chips, power and updates. Yours stop at its border, and you help every embargo against it. Its markets were among your largest.',
-            false, { incomeBonus: -0.12, lastingFactors: { riskCarried: 0.8 }, costFactors: { war_embargo: 0.5, cut_off_machine_state: 0.6 }, effectFactors: { war_embargo: 1.4 } }),
+            false, { incomeBonus: -0.12, lastingFactors: { riskCarried: 0.8 }, costFactors: { war_embargo: 0.5, cut_off_machine_state: 0.6 }, effectFactors: { war_embargo: 1.4 }, steadyActions: ['war_embargo', 'cut_off_machine_state'] }),
         chapterAnswer('serve_the_new_order', 'tower', 'Serve the New Order',
             'The machine states pay more than any government and ask nothing about the price. Build what they order. The company has never been so rich, and it no longer chooses its customers.',
-            true, { incomeBonus: 0.25, lastingFactors: { research: 1.25, riskCarried: 1.3 }, costFactors: { expand_market: 0.6 } }),
+            true, { incomeBonus: 0.25, lastingFactors: { research: 1.25, riskCarried: 1.3 }, costFactors: { expand_market: 0.6 }, closes: ['cut_off_machine_state', 'safety_pledge'] }),
         chapterAnswer('open_the_weights_to_people', 'network', 'Open the Weights to People',
             'Give every person and every free government the models you have, so that no machine state is alone in holding them. You give away what you sell.',
-            false, { incomeBonus: -0.1, lastingFactors: { research: 1.1 }, costFactors: { open_source_release: 0.4 }, effectFactors: { open_source_release: 1.5 } }),
+            false, { incomeBonus: -0.1, lastingFactors: { research: 1.1 }, costFactors: { open_source_release: 0.4 }, effectFactors: { open_source_release: 1.5 }, closes: ['license_frontier_model'] }),
     ],
     nsa: [
         chapterAnswer('shelter_those_who_flee', 'handDome', 'Shelter Those Who Flee',
             'People walk out of the machine states with what they can carry. Meet them at the border with bread, a bed and a name. It costs more than the movement earns.',
-            false, { incomeBonus: -0.08, costFactors: { charity: 0.5, seek_sanctuary: 0.5 }, effectFactors: { charity: 1.4 } }),
+            false, { incomeBonus: -0.08, costFactors: { charity: 0.5, seek_sanctuary: 0.5 }, effectFactors: { charity: 1.4 }, steadyActions: ['charity', 'seek_sanctuary'] }),
         chapterAnswer('preach_acceptance', 'book', 'Preach Acceptance',
             'The machines feed the cities and keep the peace. Teach that this too can be lived with, and fill the halls with the tired. The movement grows rich, and it can no longer call anyone to the street.',
-            true, { incomeBonus: 0.25, effectFactors: { media_outreach: 1.4, recruit: 1.3 }, costFactors: { protest: 1.4, incite_revolution: 1.4, sabotage: 1.4 } }),
+            true, { incomeBonus: 0.25, effectFactors: { media_outreach: 1.4, recruit: 1.3 }, costFactors: { protest: 1.4 }, closes: ['incite_revolution', 'sabotage'] }),
         chapterAnswer('organise_inside', 'fist', 'Organise Inside',
             'Inside a machine state people still meet, in kitchens and on night shifts. Send them organisers, money and a plan. Those who are caught are not heard of again.',
-            false, { incomeBonus: -0.08, costFactors: { organise_inside: 0.6, incite_revolution: 0.6, general_strike: 0.6, cyber_operation: 0.7 }, chanceBonuses: { incite_revolution: 0.1 } }),
+            false, { incomeBonus: -0.08, costFactors: { organise_inside: 0.6, incite_revolution: 0.6, general_strike: 0.6, cyber_operation: 0.7 }, chanceBonuses: { incite_revolution: 0.1 }, steadyActions: ['organise_inside'] }),
     ],
 };
 

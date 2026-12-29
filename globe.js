@@ -1002,12 +1002,21 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         });
     }
 
+    // An image that never answers must not hold the loading screen for ever: after this long the game starts without
+    // waiting for it (a border texture that arrives later still shows; a missing mask is drawn from the GeoJSON).
+    const IMAGE_WAIT_MILLISECONDS = 15000;
+    function settledWithin(promise, valueIfLate, label) {
+        return Promise.race([promise, new Promise(function (resolve) {
+            setTimeout(function () { console.warn('[globe] ' + label + ' did not load within ' + IMAGE_WAIT_MILLISECONDS + ' ms; starting without it'); resolve(valueIfLate); }, IMAGE_WAIT_MILLISECONDS);
+        })]);
+    }
+
     async function initTextures() {
         // Fetch GeoJSON, load mask canvas, and wait for border result — all in parallel
         const [geo, maskOk, bordFallback] = await Promise.all([
             fetch('./geoData/world-countries.json').then(r => r.json()),
-            loadImageToCanvas('mapping/mask.png', maskX, maskT),
-            bordReady,
+            settledWithin(loadImageToCanvas('mapping/mask.png', maskX, maskT), false, 'mapping/mask.png'),
+            settledWithin(bordReady, false, 'mapping/border.png'),
         ]);
 
         if (maskOk && !bordFallback) {

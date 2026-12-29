@@ -271,7 +271,7 @@ export function updateTreatyMemberships(world) {
             }
             const fearChance = isThresholdInSight ? WITHDRAWAL_CHANCE_PER_YEAR_IN_FEAR * (isAutocratic ? AUTOCRATIC_WITHDRAWAL_FACTOR : 1) : 0;
             if (fearChance > 0 && nextRandom(world) < seasonalChance(fearChance)) {
-                withdrawFromTreaty(world, country.id, 'the racers are within sight of the machine that improves itself, ' + Math.round(racersLead) + ' points of capability ahead, and it will not be left behind');
+                withdrawFromTreaty(world, country.id, 'the racers are within sight of the machine that improves itself, ' + Math.round(racersLead) + ' points ahead on the way to the Threshold, and it will not be left behind');
                 continue;
             }
             if (country.aiPolicy > PULLED_LOWEST_AI_POLICY) country.aiPolicy = Math.max(PULLED_LOWEST_AI_POLICY, country.aiPolicy - seasonalAmount(MEMBER_RESTRAINT_PER_YEAR));
