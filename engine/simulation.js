@@ -8,7 +8,8 @@ import {
     keepCountryTotalsWithinBounds,
 } from './world.js';
 import { sumMechanic, sumPolityBuff, polityKeyOf } from './techMechanics.js';
-import { updateCapability, capabilityPresentIn, ensureTreatyBindings, decayTreatyBindings, treatyBindingOf, treatyLevelOf } from './capability.js';
+import { updateCapability, capabilityPresentIn, treatyLevelOf, treatyMemberIdsOf, TREATY_NAME } from './capability.js';
+import { updateTreatyMemberships } from './treaty.js';
 import { updateEconomyOf, updateWorldAiUse, computeAccessOf, ORDINARY_GROWTH_PER_YEAR } from './economy.js';
 import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
@@ -115,34 +116,28 @@ function payIncome(world) {
 // ── World aggregates ────────────────────────────────────────────────────────
 
 const RISK_SHARE_BEFORE_THRESHOLD = 0.5;   // share of the alignment debt that counts while the machines still answer to people
-// A treaty binding takes this share, at most, off the risk its signer's own systems carry; after the Threshold it protects less.
-const BINDING_RISK_REDUCTION_BEFORE_THRESHOLD = 0.7;
-export const BINDING_RISK_REDUCTION_AFTER_THRESHOLD = 0.35;
 // The alignment debt of the world becomes world AI risk on this scale (points of debt for about 63 points of risk).
 const RISK_TARGET_SCALE = 400;
-// Since the Threshold world AI risk tends to at least this, less what the leader's binding holds back.
+// Since the Threshold world AI risk tends to at least this.
 export const SELF_IMPROVEMENT_RISK_FLOOR = 25;
 
 // The risk each actor's own systems carry: what its technologies risk, less its own safety work and a part of the best
-// safety work anywhere (alignment research is published), less what its treaty binding holds back, times what its
-// focuses have left behind. { actorId: points, never below 0 }
+// safety work anywhere (alignment research is published), times what its focuses have left behind. A member of the
+// AI Safety Treaty carries less only because it holds none of the technologies the treaty bans. { actorId: points, never below 0 }
 export function riskCarriedByActor(world) {
     let bestSafety = 0;
     for (const actor of listActors(world)) bestSafety = Math.max(bestSafety, sumMechanic(actor.techs, 'safety'));
-    const bindingRiskReduction = world.thresholdTurn ? BINDING_RISK_REDUCTION_AFTER_THRESHOLD : BINDING_RISK_REDUCTION_BEFORE_THRESHOLD;
     const riskByActorId = {};
     for (const actor of listActors(world)) {
         const netRisk = sumMechanic(actor.techs, 'risk') - 0.6 * sumMechanic(actor.techs, 'safety') - 0.4 * bestSafety;
-        const bindingFactor = 1 - bindingRiskReduction * treatyBindingOf(world, actor.id);
-        riskByActorId[actor.id] = Math.max(0, netRisk) * bindingFactor * lastingFactorOf(actor, 'riskCarried');
+        riskByActorId[actor.id] = Math.max(0, netRisk) * lastingFactorOf(actor, 'riskCarried');
     }
     return riskByActorId;
 }
 
 function updateGlobals(world) {
-    // Treaty bindings fade unless they are renewed; the strength of the treaties is who they bind.
-    ensureTreatyBindings(world);
-    decayTreatyBindings(world, TURNS_PER_YEAR);
+    // The computer's states sign the treaty or leave it; the treaty's strength is the share of the world's AI its members hold.
+    updateTreatyMemberships(world);
     world.globals.treatyLevel = treatyLevelOf(world);
     // The ten riskiest actors set the alignment debt of the world.
     const riskByActorId = riskCarriedByActor(world);
@@ -166,10 +161,8 @@ function updateGlobals(world) {
     // War hands the decision loop to machines: every war, and a world war most of all, raises the danger.
     const warRisk = 2.5 * world.wars.length + (world.worldWar ? 8 : 0);
     const systemsRisk = 100 * (1 - Math.exp(-Math.max(0, riskTotal - safetyTotal) / RISK_TARGET_SCALE));
-    // Since the Threshold a system that improves itself is loose in the world. Published safety work does not hold it;
-    // only the binding of the one who leads holds back part of it.
-    const selfImprovementRisk = world.thresholdTurn
-        ? SELF_IMPROVEMENT_RISK_FLOOR * (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * treatyBindingOf(world, world.globals.leaderId)) : 0;
+    // Since the Threshold a system that improves itself is loose in the world, and published safety work does not hold it.
+    const selfImprovementRisk = world.thresholdTurn ? SELF_IMPROVEMENT_RISK_FLOOR : 0;
     const riskTarget = clamp(Math.max(systemsRisk, selfImprovementRisk) + warRisk, 0, 100);
     const thresholdFactor = world.thresholdTurn ? 1 + 0.1 * Math.min(5, yearsSinceThreshold) : RISK_SHARE_BEFORE_THRESHOLD;
     world.globals.causes = {
@@ -177,17 +170,14 @@ function updateGlobals(world) {
             unit: 'points', tendsTo: riskTarget,
             causes: [
                 selfImprovementRisk > systemsRisk
-                    ? { label: 'a system that improves itself, held back only by the binding of the one who leads', value: selfImprovementRisk }
+                    ? { label: 'a system that improves itself, loose in the world', value: selfImprovementRisk }
                     : { label: 'risky systems in the hands of the ten most reckless actors', value: systemsRisk },
                 { label: world.wars.length + (world.wars.length === 1 ? ' war' : ' wars') + (world.worldWar ? ', one of them a world war' : ''), value: warRisk },
             ],
             notes: [
                 world.thresholdTurn ? 'Since the Threshold the systems count ' + thresholdFactor.toFixed(1) + ' times' : 'Before the Threshold the systems count for half',
                 'AI policy of the economies of the world: ×' + policyFactor.toFixed(2),
-                'Treaties bind ' + Math.round(100 * world.globals.treatyLevel) + '% of the world\'s frontier AI',
-                world.thresholdTurn
-                    ? 'Since the Threshold a binding takes at most ' + Math.round(100 * BINDING_RISK_REDUCTION_AFTER_THRESHOLD) + '% off the risk of its signer\'s own systems (' + Math.round(100 * BINDING_RISK_REDUCTION_BEFORE_THRESHOLD) + '% before)'
-                    : 'A binding takes at most ' + Math.round(100 * BINDING_RISK_REDUCTION_BEFORE_THRESHOLD) + '% off the risk of its signer\'s own systems',
+                'Members of ' + TREATY_NAME + ' (' + treatyMemberIdsOf(world).length + ') hold ' + Math.round(100 * world.globals.treatyLevel) + '% of the world\'s AI; they hold none of the technologies it bans',
             ],
         },
         globalTension: {

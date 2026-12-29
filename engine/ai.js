@@ -2,11 +2,10 @@
 // (marginal value of its expected changes × success chance, per PP spent).
 // Personalities: 'npc' (values + noise), 'smart' (values, little noise), 'random', 'greedy' (one action type), 'passive'.
 import {
-    listAvailableActions, performAction, corporateSaturation, RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING,
+    listAvailableActions, performAction, corporateSaturation,
 } from './actions.js';
 import { marginalValue, STATE_VALUE_WEIGHTS, stateIdeologyOf, relationBetweenStates } from './values.js';
 import { actorTypeOf, getActor, diminishedAddition, listActors, clamp, whileFootprintsAreHeld } from './world.js';
-import { capabilityOf, treatyBindingOf } from './capability.js';
 import { nextRandom, randomPick } from './random.js';
 import { TECH_MECHANICS, TECH_BY_ID } from './techMechanics.js';
 import { availableTechsFor, researchCostForActor } from './research.js';
@@ -27,9 +26,6 @@ const RIVAL_SPOILING_WEIGHT = 1.5;          // setting the player back counts th
 const NOISE_BY_PERSONALITY = { npc: 0.45, smart: 0.12, greedy: 0.0 };
 const MINIMUM_UTILITY = 0.015;
 const MAXIMUM_ACTIONS_PER_TURN = 9;
-// What a computer-played actor makes of binding itself to a treaty, per unit of binding gained.
-const TREATY_VALUE_PER_BINDING = 0.25;
-
 function aiMasteryWeight(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
     if (actorType === 'state') return STATE_VALUE_WEIGHTS[stateIdeologyOf(world, actorId)].aiMastery;
@@ -85,7 +81,6 @@ function valueOfSpecialChange(world, actorId, change) {
         case 'influence': return change.key === actorId ? 0.0035 * change.delta : 0;
         case 'allCorporationsShare': return 0.02;
         case 'programStage': return 0.5;
-        case 'treaty': return TREATY_VALUE_PER_BINDING * change.delta;
         case 'powerPoints': return change.actorId === actorId ? change.delta / 100 * 0.08 : 0;
         case 'leak': return 0.04;
         case 'allCountries': return 0.03;
@@ -164,57 +159,10 @@ function sanctioningGreatDemocracyCount(world, stateId) {
     return Object.keys(state.sanctions).filter(function (sanctioningId) { return world.countries[sanctioningId] && world.countries[sanctioningId].type === 'major' && isFreeState(world, sanctioningId); }).length;
 }
 
-// ── A signed treaty is not broken lightly ──
-// An actor bound by a treaty (binding at least BINDING_BREAK_IS_NEWS) weighs the binding it would lose before it races.
-// Only an actor whose objective weighs the race heavily, or whose rival side leads its own side in capability by a
-// wide margin, still finds racing worth the break. The sides of the race are the free peoples and the autocracies:
-// a laboratory of the free world races when the autocracies pull ahead, and the other way round.
-const TREATY_BREAK_VALUE_PER_BINDING = 1.0;       // value lost by breaking, per unit of binding held
-const RACE_DRIVEN_OBJECTIVE_DRIVE = 0.4;          // share of that loss set aside by an actor whose objective is the race
-const RACE_DRIVEN_CORPORATE_AGGRESSION = 0.8;     // corporations at least this aggressive are driven by the race
-const RACE_DRIVEN_STATE_AI_MASTERY = 1.0;         // states whose values weigh AI mastery this much are driven by the race
-const SIDE_GAP_WITHOUT_DRIVE_POINTS = 0;          // a rival side ahead by this much capability drives nobody yet
-const SIDE_GAP_FULL_DRIVE_POINTS = 12;            // a rival side ahead by this much drives the actor to race whatever it signed
-
-// The side an actor races for, from the state itself or a corporation's home: 'free' or 'autocratic' (null: no side).
-function raceSideOf(world, actor) {
-    const country = world.countries[actor.id] || world.countries[actor.home];
-    if (!country || country.machineRule) return null;   // machine states and movements are not in the race of the sides
-    return country.regime === 'authoritarian' || country.regime === 'totalitarian' ? 'autocratic' : 'free';
-}
-
-// 0 … 1: how hard the race drives the actor to break what it signed.
-function raceDriveOf(world, actorId) {
-    const actor = getActor(world, actorId);
-    const actorType = actorTypeOf(world, actorId);
-    const isDrivenByObjective = actorType === 'corporation' ? (actor.aggression || 0) >= RACE_DRIVEN_CORPORATE_AGGRESSION
-        : actorType === 'state' && aiMasteryWeight(world, actorId) >= RACE_DRIVEN_STATE_AI_MASTERY;
-    const ownSide = raceSideOf(world, actor);
-    let ownSideCapability = 0;
-    let rivalSideCapability = 0;
-    for (const other of listActors(world)) {
-        const otherSide = raceSideOf(world, other);
-        if (!otherSide) continue;
-        const capability = capabilityOf(other);
-        if (otherSide === ownSide) ownSideCapability = Math.max(ownSideCapability, capability);
-        else rivalSideCapability = Math.max(rivalSideCapability, capability);
-    }
-    const gapDrive = clamp((rivalSideCapability - ownSideCapability - SIDE_GAP_WITHOUT_DRIVE_POINTS) / (SIDE_GAP_FULL_DRIVE_POINTS - SIDE_GAP_WITHOUT_DRIVE_POINTS), 0, 1);
-    return Math.max(isDrivenByObjective ? RACE_DRIVEN_OBJECTIVE_DRIVE : 0, gapDrive);
-}
-
-// The value an actor gives up by breaking its binding (0 for an actor not bound far enough for the break to be news).
-function treatyBreakValueOf(world, actorId) {
-    const binding = treatyBindingOf(world, actorId);
-    if (binding < BINDING_BREAK_IS_NEWS) return 0;
-    return TREATY_BREAK_VALUE_PER_BINDING * binding * (1 - raceDriveOf(world, actorId));
-}
-
 // ── A rival against the player's cause ──
 // The harm an option of a rival does to the player's cause, in the same value as the option's own: its push on the
 // cause's contested measures (causes.js) times this value per whole game of the cause. At 1 the harms rivals see in a
-// cause have the size of those they see in the role's objective (median about 0.002 for both). A racing act also
-// halves the racer's binding (actions.js), which loosens the treaty.
+// cause have the size of those they see in the role's objective (median about 0.002 for both).
 const CAUSE_HARM_VALUE_PER_GAME = 1;
 
 function harmToCauseOf(world, causeId, actingId, option) {
@@ -224,10 +172,6 @@ function harmToCauseOf(world, causeId, actingId, option) {
         changes = option.action.changes(world, actingActor, option.targetId) || [];
     } catch (error) {
         return 0;
-    }
-    const binding = treatyBindingOf(world, actingId);
-    if (RACING_ACTION_IDS.includes(option.action.id) && binding >= BINDING_BROKEN_BY_RACING) {
-        changes = changes.concat([{ kind: 'treaty', actorId: actingId, delta: -(1 - BINDING_KEPT_AFTER_RACING) * binding }]);
     }
     const chance = option.action.successChance ? option.action.successChance(world, actingActor, option.targetId) : 1;
     return -chance * causeContestPushOf(world, causeId, changes) * CAUSE_HARM_VALUE_PER_GAME;
@@ -239,7 +183,6 @@ function scoreOptions(world, actorId, noise) {
 }
 function scoreOptionsWhileFootprintsAreHeld(world, actorId, noise) {
     const actor = getActor(world, actorId);
-    let breakValue = null;   // computed when the first racing option is scored
     // A truce with the player holds the actor back from striking at the player.
     // No state the player does not lead uses nuclear weapons as a calculated move: that follows the rule of desperation in conflict.js.
     const options = listAvailableActions(world, actorId).filter(function (option) { return option.cost <= actor.powerPoints && option.action.id !== 'nuclear_strike' && !isHeldByTruce(world, actorId, option.action.id, option.targetId)
@@ -261,10 +204,6 @@ function scoreOptionsWhileFootprintsAreHeld(world, actorId, noise) {
     const sanctioningCount = actorIsFreeState ? 0 : sanctioningGreatDemocracyCount(world, actorId);
     for (const option of options) {
         let value = estimateOptionValue(world, actorId, option);
-        if (RACING_ACTION_IDS.includes(option.action.id)) {
-            if (breakValue === null) breakValue = treatyBreakValueOf(world, actorId);
-            value -= breakValue;
-        }
         if (isRival) {
             const harmToPlayer = contestedCauseId ? harmToCauseOf(world, contestedCauseId, actorId, option) : -estimateOptionValueFor(world, world.player.id, actorId, option);
             if (harmToPlayer > 0) value += rivalryWeight * harmToPlayer;

@@ -4,7 +4,7 @@ import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techM
 import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance, lastingFactorOf } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { researchRegimeFactor } from './factions.js';
-import { frontierPaceOf, isFrontierTech } from './capability.js';
+import { frontierPaceOf, isFrontierTech, isTreatyMember, isTreatyBannedTech } from './capability.js';
 
 export function polityKeyOfActor(world, actorId) {
     const actorType = actorTypeOf(world, actorId);
@@ -45,6 +45,8 @@ export function techIsAvailableTo(world, actorId, techId) {
     const tech = TECH_BY_ID[techId];
     if (!tech || actor.techs.includes(techId)) return false;
     if (researchCostFor(techId, polityKeyOfActor(world, actorId)) === null) return false;
+    // A member of the AI Safety Treaty may not research, adopt or be handed what the treaty bans.
+    if (isTreatyBannedTech(techId) && isTreatyMember(world, actorId)) return false;
     return tech.pre.every(function (prerequisiteId) { return actor.techs.includes(prerequisiteId); });
 }
 
@@ -54,7 +56,7 @@ export function availableTechsFor(world, actorId) {
 }
 
 // The frontier is the slow part of research: it waits for compute and for what the world allows, so its technologies
-// cost more work the slower the frontier moves (see frontierPaceOf). A treaty binding slows its own actor's frontier.
+// cost more work the slower the frontier moves (see frontierPaceOf).
 export function researchCostForActor(world, actorId, techId) {
     const baseCost = researchCostFor(techId, polityKeyOfActor(world, actorId));
     if (baseCost === null || !isFrontierTech(techId)) return baseCost;
@@ -64,6 +66,7 @@ export function researchCostForActor(world, actorId, techId) {
 export function grantTech(world, actorId, techId, reason) {
     const actor = getActor(world, actorId);
     if (!actor || actor.techs.includes(techId) || !TECH_BY_ID[techId]) return false;
+    if (isTreatyBannedTech(techId) && isTreatyMember(world, actorId)) return false;
     actor.techs.push(techId);
     // Progress on a project that arrives by other means (leak, theft, diffusion) carries over to the next project.
     if (actor.research.techId === techId) actor.research = { techId: null, progress: actor.research.progress };

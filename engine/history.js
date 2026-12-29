@@ -40,7 +40,7 @@ export const MOMENTS = {
     threshold: {
         title: 'THE THRESHOLD',
         card: 'Somebody has built a system that improves itself. Until today a machine did what it was built to do. From today its builders can no longer say for certain what it will be next year. Nothing looks different this morning. The markets open, the trains run, the ministers read their briefings. But control has started to slip, and from now on the risks count in full. Who holds the switch, and under what rules, is decided in the next few years.',
-        rules: 'The world\'s AI systems now count in full, not for half, and for up to one and a half times over five years; a treaty binding takes at most 35% off its holder\'s risk (70% before), and world AI risk no longer falls below about 25 unless the one who leads is bound. A country whose state runs on strong AI can now lose its government to its machines, and the AI policy question THE SWITCH opens.',
+        rules: 'The world\'s AI systems now count in full, not for half, and for up to one and a half times over five years, and world AI risk no longer falls below about 25: no treaty calls back a machine already built. Members of the AI Safety Treaty still may not build one of their own. A country whose state runs on strong AI can now lose its government to its machines, and the AI policy question THE SWITCH opens.',
     },
     reckoning: {
         title: 'THE RECKONING',
@@ -198,7 +198,7 @@ export const FINALE_BARS = {
     glassAutocracyShare: 0.6, glassSurveillance: 55,
     freePopulationShare: 0.6, freeMachineShare: 0.2,
 };
-// THE ACCORD: the frontier is bound by treaty, the world holds its machines back, and machines hold little.
+// THE ACCORD: members of the AI Safety Treaty hold half the world's AI, the world holds its machines back, and machines hold little.
 export function standsInAccord(measures) {
     return measures.treatyLevel >= FINALE_BARS.accordTreatyLevel && measures.meanAiPolicy <= FINALE_BARS.accordMeanAiPolicy && measures.machineShare < FINALE_BARS.accordMachineShare;
 }
@@ -233,9 +233,9 @@ export function forksOf(world) {
     forks.push(fork('race', 'Race or restraint?',
         [{ id: 'race', label: 'Open race', sentence: 'The great economies raced for the machine that improves itself, and none of them slowed down.' },
             { id: 'camps', label: 'Two camps', sentence: 'The powers split into two camps that built at their own pace and watched each other across the line.' },
-            { id: 'restraint', label: 'Restraint', sentence: 'Enough of the builders bound themselves by treaty that the race slowed.' }],
+            { id: 'restraint', label: 'Restraint', sentence: 'Enough of the builders signed the AI Safety Treaty that the race slowed.' }],
         treaty >= 0.3 || race < -0.05 ? 'restraint' : race > 0.3 ? 'race' : 'camps', Boolean(world.thresholdTurn),
-        'AI policy of the great economies ' + (race >= 0 ? '+' : '') + race.toFixed(2) + ', treaties ' + Math.round(100 * treaty) + '%'));
+        'AI policy of the great economies ' + (race >= 0 ? '+' : '') + race.toFixed(2) + ', treaty members hold ' + Math.round(100 * treaty) + '% of the world\'s AI'));
 
     // F2
     forks.push(fork('strait', 'Who controls the chip strait?',

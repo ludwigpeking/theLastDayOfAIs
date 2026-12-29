@@ -9,7 +9,8 @@ import { drawTechIcon, techIconSvg } from './techIcons.js';
 // research: adapter to the simulation engine —
 //   isResearched(techId), currentProject() → { techId, progress, cost } | null, costFor(techId) → number | null,
 //   start(techId) → boolean, cancel(), drivenEvents(techId) → [{ name, probability }], mechanicsSummary(techId) → string,
-//   pointsPerSeason() → number (optional: the research done in one season, for "seasons left")
+//   pointsPerSeason() → number (optional: the research done in one season, for "seasons left"),
+//   bannedReasonOf(techId) → string | null (optional: why the player may not research it for now, e.g. a treaty)
 let research, addLog, updateHUD;
 
 // How the game shows what the voice reads: { isVoiceEnabled(), showSpeech(tech, text, isSpoken), speechEnded() }.
@@ -22,6 +23,12 @@ export function initTechTree(deps) {
 }
 
 // access values: true = full, 'partial' = available at 1.5× cost, false = locked
+
+// Why a technology is closed to the player, or null when it is open: not open to its kind of power, or banned for now.
+function tcClosedReasonOf(node){
+  if(node.access[tcCP]===false)return 'Not open to your kind of power';
+  return research.bannedReasonOf?research.bannedReasonOf(node.id):null;
+}
 
 // TECHS, NEW_TIER, NEW_COL live in engine/techData.js (shared with the simulation engine)
 
@@ -304,7 +311,7 @@ function tcDraw(){
     const box=tcBoxOf(node),domain=TC_DOM_META[node.domain];
     const isFocus=Boolean(focusNode)&&focusNode.id===node.id,isThread=isOnThread(node.id),isOpened=childIds.has(node.id);
     const isDownstream=descendants.has(node.id);
-    const isClosed=node.access[tcCP]===false;
+    const isClosed=tcClosedReasonOf(node)!==null;
     const isDone=research.isResearched(node.id),isResearching=tcIsResearching(node.id);
     const isReady=!isDone&&!isResearching&&!isClosed&&node.pre.every(research.isResearched);
     const isUnreachable=isClosed||(!isDone&&!isResearching&&!isReady);
@@ -355,7 +362,7 @@ function tcDraw(){
 // The technologies that can be started now: every prerequisite held, open to the polity, not yet researched, not in progress.
 function tcReadyTechs(){
   return TECHS.filter(function(node){
-    return node.access[tcCP]!==false&&!research.isResearched(node.id)&&!tcIsResearching(node.id)&&node.pre.every(research.isResearched);
+    return tcClosedReasonOf(node)===null&&!research.isResearched(node.id)&&!tcIsResearching(node.id)&&node.pre.every(research.isResearched);
   }).sort(function(first,second){return (research.costFor(first.id)||first.cost)-(research.costFor(second.id)||second.cost);});
 }
 // The seasons the project still needs, or null when the game does not say how much research a season brings.
@@ -500,7 +507,7 @@ function tcUpdateCard(){
     const stopButton=tcEl('button','button tc-nc-stop');stopButton.textContent='Stop this research';
     stopButton.onclick=function(clickEvent){clickEvent.stopPropagation();tcCancelResearch(selectedNode.id);};
     inner.appendChild(stopButton);
-  }else if(access===false)inner.appendChild(tcTextLine('Not open to your kind of power','bad'));
+  }else if(tcClosedReasonOf(selectedNode)!==null)inner.appendChild(tcTextLine(tcClosedReasonOf(selectedNode),'bad'));
   else if(!hasAllPrerequisites)inner.appendChild(tcTextLine(missing.length+(missing.length===1?' technology':' technologies')+' to research first','bad'));
   else{
     // Nothing in research: this is the thing to do, the screen's one primary button. Something in research: a quiet switch.
@@ -786,7 +793,7 @@ function tcInit(){
   // A double click on a technology that can be begun begins it.
   tcWrap.addEventListener('dblclick',function(e){
     const hit=tcNodeAt(e.clientX,e.clientY);
-    if(!hit||research.isResearched(hit.id)||tcIsResearching(hit.id)||hit.access[tcCP]===false||!hit.pre.every(research.isResearched))return;
+    if(!hit||research.isResearched(hit.id)||tcIsResearching(hit.id)||tcClosedReasonOf(hit)!==null||!hit.pre.every(research.isResearched))return;
     tcSelNode=hit;tcResearch(hit.id);
   });
   window.addEventListener('resize',function(){if(tcWrap&&tcWrap.clientHeight)tcFitView();});
@@ -838,7 +845,7 @@ function stopSpeech() {
 window.confirmResearch = function(id, cost) {
     const tech = TC_NM[id];
     if (!tech) return;
-    if (tech.access[tcCP]===false) { addLog('Your polity cannot access this technology.'); return; }
+    if (tcClosedReasonOf(tech)!==null) { addLog(tcClosedReasonOf(tech) + '.'); return; }
     if (!tech.pre.every(research.isResearched)) { addLog('Prerequisites not met: ' + tech.pre.join(', ')); return; }
     tcResearch(id, cost);
 };

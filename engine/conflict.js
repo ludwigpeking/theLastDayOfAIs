@@ -21,7 +21,7 @@ import { raiseCrisisDecision, creditCrisisOutcome } from './decisions.js';
 // crises in 2016, 2019 and 2025; Iran and Israel: direct strikes in 2024 and a war in 2025). It counts from the first
 // year; the rest of the chance (trouble at home, world tension, the chip prize) grows after the quiet years.
 export const FLASHPOINTS = {
-    CHN: [{ targetId: 'TWN', place: 'the Taiwan Strait', heat: 0.06 }, { targetId: 'PHL', place: 'the South China Sea', heat: 0.1 }, { targetId: 'IND', place: 'the Himalayan border', heat: 0.06 }, { targetId: 'VNM', place: 'the Paracel waters', heat: 0.04 }],
+    CHN: [{ targetId: 'TWN', place: 'the Taiwan Strait', heat: 0.08 }, { targetId: 'PHL', place: 'the South China Sea', heat: 0.1 }, { targetId: 'IND', place: 'the Himalayan border', heat: 0.06 }, { targetId: 'VNM', place: 'the Paracel waters', heat: 0.04 }],
     RUS: [{ targetId: 'UKR', place: 'the Donbas line', heat: 0.1 }, { targetId: 'EU', place: 'the Baltic frontier', heat: 0.03 }],
     PRK: [{ targetId: 'KOR', place: 'the Demilitarized Zone', heat: 0.06 }],
     IRN: [{ targetId: 'ISR', place: 'the skies over the Levant', heat: 0.15 }, { targetId: 'SAU', place: 'the Gulf', heat: 0.04 }],

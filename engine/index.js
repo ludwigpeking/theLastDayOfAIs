@@ -89,7 +89,8 @@ export {
     CAUSES, CAUSE_BY_ID, causeOfPlayer, chooseCause, causeStandingOf, captureCauseBaseline, ensureCauseBaseline, causeReportOf, servingOptionsOf,
     adversariesOf, causeAdversariesOf, contestedCauseIdOf, causeContestValueOf, START_LABEL, LOADED_START_LABEL,
 } from './causes.js';
-export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY, treatyBindingOf, treatyLevelOf } from './capability.js';
+export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY, treatyLevelOf, isTreatyMember, treatyMemberIdsOf, isTreatyBannedTech, TREATY_NAME, TREATY_BANNED_TECH_IDS } from './capability.js';
+export { treatySigningBlockerOf, treatyConditionsOf, treatyWithdrawalBlockerOf, treatyChampionOf, racersLeadOf } from './treaty.js';
 export { riskCarriedByActor } from './simulation.js';
 export { startWar } from './politics.js';
 export { listDecisions, resolveDecision, isUnderTruce, electionForecastOf } from './decisions.js';

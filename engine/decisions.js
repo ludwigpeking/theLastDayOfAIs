@@ -18,14 +18,15 @@ import { nextRandom } from './random.js';
 import { rivalsOf, areFellowFreeStates } from './rivalry.js';
 import { endWar, offerPeace, collapseChanceOf } from './politics.js';
 import {
-    capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, treatyBindingOf, ensureTreatyBindings,
+    capabilityLeaderOf, publicCapabilityOf, isTreatyMember, treatyLevelOf, TREATY_NAME, TREATY_BANNED_TECH_IDS,
     releaseWeights, SELF_IMPROVEMENT_CAPABILITY, SELF_IMPROVEMENT_TECH,
 } from './capability.js';
+import { treatySigningBlockerOf, treatyPauseSigningBlockerOf, treatyWithdrawalBlockerOf, treatyChampionOf, joinTreaty, withdrawFromTreaty } from './treaty.js';
+import { TECH_BY_ID } from './techMechanics.js';
 import { machineStatesOf, isMachineRuled, liberate, MACHINE_DISPOSITIONS } from './machines.js';
 import { ageOf } from './history.js';
 import { researchOutputOf, grantTech } from './research.js';
-import { SELF_IMPROVEMENT_RISK_FLOOR, BINDING_RISK_REDUCTION_AFTER_THRESHOLD } from './simulation.js';
-import { BINDING_BREAK_IS_NEWS, breakTreatyBinding, bindByTreaty } from './actions.js';
+import { SELF_IMPROVEMENT_RISK_FLOOR } from './simulation.js';
 
 const MAXIMUM_PENDING_DECISIONS = 3;
 // A moment of the world (the Threshold, a world war, the player's home lost to machines) is asked even when
@@ -180,58 +181,38 @@ function multiplyFollowersIn(world, country, nonStateId, factor) {
 }
 
 function percentText(fraction) { return Math.round(100 * fraction) + '%'; }
-function signedPercentText(fraction) { return (fraction >= 0 ? '+' : '−') + Math.round(100 * Math.abs(fraction)) + '%'; }
 // "Pushes “Race or restraint?” toward Restraint": the fork of history.forksOf that an answer moves, by its question.
 function forkPushText(question, branchLabel) { return 'Pushes “' + question + '” toward ' + branchLabel; }
 
-// ── Treaty bindings: the numbers of simulation.js (the floor and the binding cut) and the break rules of actions.js ──
-// Bound by mutual inspection: each side's binding rises by this, by the rules of a treaty (actions.bindByTreaty).
-const INSPECTION_BINDING = 0.1;
-// A pause: great powers whose AI policy is at most this may join it, bound this far.
+// ── The AI Safety Treaty at the Threshold (treaty.js) ──
+// A pause: great powers whose AI policy is at most this may sign in the fright of the moment.
 const PAUSE_POLICY_LIMIT = 0.1;
-const PAUSE_JOINING_BINDING = 0.5;
 
-function setTreatyBinding(world, actorId, binding) {
-    ensureTreatyBindings(world)[actorId] = clamp(binding, 0, 1);
-}
-function raiseTreatyBindingTo(world, actorId, binding) {
-    if (treatyBindingOf(world, actorId) < binding) setTreatyBinding(world, actorId, binding);
-}
-// The floor under world AI risk since the Threshold, for a given binding of the one who leads.
-function riskFloorAt(leaderBinding) { return SELF_IMPROVEMENT_RISK_FLOOR * (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * leaderBinding); }
-// The pace of an actor's frontier research if its binding were the given one (frontierPaceOf, nothing changed).
-function frontierPaceAtBinding(world, actorId, binding) {
-    const bindings = ensureTreatyBindings(world);
-    const bindingBefore = bindings[actorId];
-    bindings[actorId] = binding;
-    const pace = frontierPaceOf(world, actorId);
-    if (bindingBefore === undefined) delete bindings[actorId]; else bindings[actorId] = bindingBefore;
-    return pace;
-}
-// The player races: its binding goes to nothing, and a binding worth telling is told broken, by the rules of actions.js.
-function breakBindingByRacing(world, actorId) {
-    breakTreatyBinding(world, actorId, 0);
-    setTreatyBinding(world, actorId, 0);
-}
-// Great powers with a careful AI policy may join a pause; the more careful, the likelier. Each that joins binds itself
-// and its own laboratories. chanceFactor: how far the voice that calls for it carries. Returns the names that joined.
-function joinPause(world, excludedIds, chanceFactor) {
+// Great powers with a careful AI policy may sign during a pause; the more careful, the likelier. Each that signs sets its
+// AI policy to 0 at most and binds its laboratories at home. chanceFactor: how far the voice that calls for it carries.
+// Returns the names that signed.
+function joinPause(world, excludedIds, chanceFactor, occasionText) {
     const joinedNames = [];
     for (const major of majorsOtherThan(world, excludedIds)) {
-        if (major.aiPolicy > PAUSE_POLICY_LIMIT) continue;
+        if (!isPauseCandidate(world, major)) continue;
         if (nextRandom(world) >= chanceFactor * pauseChanceOf(major)) continue;
-        raiseTreatyBindingTo(world, major.id, PAUSE_JOINING_BINDING);
-        for (const corporation of Object.values(world.corporations)) if (corporation.home === major.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
+        major.aiPolicy = Math.min(major.aiPolicy, 0);
+        joinTreaty(world, major.id, occasionText);
         joinedNames.push(displayName(world, major.id));
     }
     return joinedNames;
 }
+function isPauseCandidate(world, major) {
+    return !isTreatyMember(world, major.id) && major.aiPolicy <= PAUSE_POLICY_LIMIT && !treatyPauseSigningBlockerOf(world, major.id);
+}
 function pauseChanceOf(major) { return clamp(0.5 - major.aiPolicy, 0.2, 0.9); }
 function pauseCandidatesText(world, excludedIds, chanceFactor) {
-    const candidates = majorsOtherThan(world, excludedIds).filter(function (major) { return major.aiPolicy <= PAUSE_POLICY_LIMIT; });
-    if (!candidates.length) return 'no great power is careful enough to join';
-    return candidates.map(function (major) { return displayName(world, major.id) + ' ' + percentText(chanceFactor * pauseChanceOf(major)); }).join(', ') + ' may join at ' + percentText(PAUSE_JOINING_BINDING);
+    const candidates = majorsOtherThan(world, excludedIds).filter(function (major) { return isPauseCandidate(world, major); });
+    if (!candidates.length) return 'no great power outside the treaty is careful enough to sign';
+    return candidates.map(function (major) { return displayName(world, major.id) + ' ' + percentText(chanceFactor * pauseChanceOf(major)); }).join(', ') + ' may sign the treaty';
 }
+// The banned technologies by name.
+const TREATY_BANNED_NAMES_TEXT = TREATY_BANNED_TECH_IDS.map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; }).join(', ');
 
 // ── Hostile acts ────────────────────────────────────────────────────────────
 
@@ -621,49 +602,46 @@ const OFFERS = {
             return 'The exiles from ' + name + ' move on';
         },
     },
-    // A rival great power proposes mutual inspection of AI laboratories.
+    // The treaty's champion invites the player to sign: the member state whose people stand most for democracy and whose
+    // government holds AI back hardest, a great power first. With no member state nobody asks.
     inspection: {
         playerType: 'state',
         build: function (world, player, timesAsked) {
-            if (player.type !== 'major') return null;
-            const rivalId = rivalsOf(world, player.id)[0];
-            if (!rivalId || !world.countries[rivalId]) return null;
-            const name = displayName(world, rivalId);
+            if (isTreatyMember(world, player.id) || player.machineRule) return null;
+            const champion = treatyChampionOf(world, [player.id]);
+            if (!champion) return null;
+            const name = displayName(world, champion.id);
+            const memberStateNames = listCountries(world).filter(function (country) { return isTreatyMember(world, country.id) && !country.machineRule; }).map(function (country) { return displayName(world, country.id); });
+            const membersText = 'Its members: ' + memberStateNames.join(', ') + '. They hold ' + percentText(treatyLevelOf(world)) + ' of the world\'s AI.';
             const wording = wordingFor(timesAsked, [
-                [name + ' proposes mutual AI inspections', name + ' offers to open its laboratories to your inspectors if you open yours.'],
-                [name + ' proposes inspections again', name + ' has published the list of laboratories it would open to you. Your own list, it says, can be shorter.'],
-                [name + ' makes its last offer of inspections', name + ' offers inspections a third time, and says it will not ask again. Its newest laboratory is not on the list.'],
+                [name + ' invites you to sign the AI Safety Treaty', name + ' asks you to join the treaty camp: no machine that improves itself, no self-replicating agents, no engineered plagues, and no racing. ' + membersText],
+                [name + ' asks you again to sign', name + ' says the racers are not waiting for you to make up your mind. ' + membersText],
+                [name + ' makes its last invitation', name + ' says it will not ask again. Whoever stays outside, it says, has chosen the race. ' + membersText],
             ]);
-            return {
-                fromId: rivalId, title: wording.title,
-                text: wording.text,
-                defaultOptionId: 'refuse',
-                options: [
-                    option('refuse', 'Refuse', 0, 'Tension +2'),
-                    option('accept', 'Accept in good faith', 15, 'You and ' + name + ' are each bound ' + signedPercentText(INSPECTION_BINDING) + ', with the laboratories at home and a third of it for each camp; tension −2'),
-                    option('pretend', 'Accept, and hide the real work', 0, name + ' is bound ' + signedPercentText(INSPECTION_BINDING) + ', with its laboratories; you are not. 35% chance you are caught: legitimacy −4, tension +3'),
-                ],
-            };
+            const blocker = treatySigningBlockerOf(world, player.id);
+            const options = [option('refuse', 'Decline', 0, 'You stay outside the treaty; tension +1')];
+            if (blocker) {
+                options.push(option('promise', 'Promise to sign when you can', 10, 'You cannot sign yet: ' + blocker + '. AI policy −10 points; legitimacy +1'));
+            } else {
+                options.push(option('accept', 'Sign the treaty', 15, 'You and your laboratories at home join ' + TREATY_NAME + ': you may not research or hold ' + TREATY_BANNED_NAMES_TEXT + ', nor race, until you withdraw. Tension −2'));
+            }
+            return { fromId: champion.id, title: wording.title, text: wording.text, defaultOptionId: 'refuse', options: options };
         },
         resolve: function (world, decision, optionId) {
             const name = displayName(world, decision.fromId);
-            if (optionId === 'accept') {
-                bindByTreaty(world, world.player.id, INSPECTION_BINDING);
-                bindByTreaty(world, decision.fromId, INSPECTION_BINDING);
+            const player = playerOf(world);
+            if (optionId === 'accept' && !treatySigningBlockerOf(world, player.id)) {
+                joinTreaty(world, player.id, 'at the invitation of ' + name);
                 changeWorldParameter(world, 'globalTension', { add: -2 });
-                return 'Inspectors from ' + name + ' walk your laboratories, and yours walk theirs';
+                return 'You sign ' + TREATY_NAME + '. Inspectors from ' + name + ' arrive at your laboratories within the month';
             }
-            if (optionId === 'pretend') {
-                bindByTreaty(world, decision.fromId, INSPECTION_BINDING);
-                if (nextRandom(world) < 0.35) {
-                    changeCountryParameter(world, world.player.id, 'legitimacy', { add: -4 });
-                    changeWorldParameter(world, 'globalTension', { add: 3 });
-                    return 'The hidden laboratory is found. ' + name + ' publishes the photographs';
-                }
-                return 'The inspectors from ' + name + ' see what you let them see';
+            if (optionId === 'promise' || optionId === 'accept') {
+                changeCountryParameter(world, player.id, 'aiPolicy', { add: -0.1 });
+                changeCountryParameter(world, player.id, 'legitimacy', { add: 1 });
+                return 'You promise ' + name + ' to sign when you can, and begin to hold your machines back';
             }
-            changeWorldParameter(world, 'globalTension', { add: 2 });
-            return 'You refuse the inspections. ' + name + ' draws its conclusions';
+            changeWorldParameter(world, 'globalTension', { add: 1 });
+            return 'You decline. ' + name + ' counts you among the racers';
         },
     },
     // A government opens an antitrust inquiry into a corporation.
@@ -974,14 +952,14 @@ const OFFERS = {
                 ['Your engineers write again', 'The letter is back with six hundred names on it. Three of them built the model you are selling now.'],
                 ['Your best engineers are ready to leave', 'The people who signed the letters have stopped writing. They have booked a room to speak to the press on Monday, unless you answer first.'],
             ]);
-            const bindingNow = treatyBindingOf(world, player.id);
-            const bindingAfter = Math.min(1, bindingNow + 0.3);
-            const researchSlowdown = 1 - frontierPaceAtBinding(world, player.id, bindingAfter) / frontierPaceOf(world, player.id);
+            const canSign = !isTreatyMember(world, player.id) && !treatySigningBlockerOf(world, player.id);
             return {
                 fromId: null, title: wording.title, text: wording.text, defaultOptionId: 'ignore',
                 options: [
                     option('ignore', 'Thank them and change nothing', 0, 'Nothing changes'),
-                    option('listen', 'Open your laboratory to inspection', 20, 'Your treaty binding ' + percentText(bindingNow) + ' → ' + percentText(bindingAfter) + ': frontier research ' + signedPercentText(-researchSlowdown) + '; AI risk carried by your own systems −10%, for good'),
+                    canSign
+                        ? option('listen', 'Sign the AI Safety Treaty', 20, 'You join ' + TREATY_NAME + ': you may not research or hold ' + TREATY_BANNED_NAMES_TEXT + ', nor race, until you withdraw; AI risk carried by your own systems −10%, for good')
+                        : option('listen', 'Open your laboratory to inspection', 20, 'AI risk carried by your own systems −10%, for good'),
                     option('replace', 'Replace them with people who will ship', 0, 'Research output +5%, for good; AI risk carried by your own systems +15%, for good'),
                 ],
             };
@@ -989,9 +967,10 @@ const OFFERS = {
         resolve: function (world, decision, optionId) {
             const player = playerOf(world);
             if (optionId === 'listen') {
-                setTreatyBinding(world, player.id, treatyBindingOf(world, player.id) + 0.3);
+                const signs = !isTreatyMember(world, player.id) && !treatySigningBlockerOf(world, player.id);
+                if (signs) joinTreaty(world, player.id, 'at the request of its own engineers');
                 multiplyLastingFactor(player, 'riskCarried', 0.9);
-                return 'Outside inspectors get badges to your laboratory. The engineers who wrote the letter show them round';
+                return (signs ? 'You sign the treaty. ' : '') + 'Outside inspectors get badges to your laboratory. The engineers who wrote the letter show them round';
             }
             if (optionId === 'replace') {
                 multiplyLastingFactor(player, 'research', 1.05);
@@ -1380,17 +1359,9 @@ function thresholdTextOf(world, holderId, relation) {
         rival: holderName + (isRivalByName ? ', your rival,' : '') + ' has built a system that improves itself. From today its builders cannot say for certain what it will be next year. '
             + (world.corporations[holderId] ? 'A company holds it, and will sell what it can do.' : 'It is in hands that will not wait for you.'),
     };
-    const holderBinding = treatyBindingOf(world, holderId);
-    const floorText = 'From now on the risks count in full. World AI risk tends to at least ' + Math.round(riskFloorAt(holderBinding)) + ' points while '
-        + (relation === 'self' ? 'you are' : holderName + ' is') + ' bound at ' + percentText(holderBinding) + '; only the binding of whoever leads can lower that floor.';
+    const floorText = 'From now on the risks count in full, and world AI risk tends to at least ' + SELF_IMPROVEMENT_RISK_FLOOR + ' points: no treaty calls back a machine that is already built. '
+        + 'What a treaty can still do is keep the others from building theirs.';
     return scenes[relation] + ' ' + floorText + ' What you answer now holds for years.';
-}
-
-// " The floor under world AI risk falls from <now> to <after> points." — or nothing when it would not move by a whole point.
-function floorChangeText(prefix, floorNow, floorAfter) {
-    const roundedAfter = Math.round(floorAfter);
-    if (roundedAfter === floorNow) return '';
-    return (prefix ? prefix + ' the' : ' The') + ' floor under world AI risk ' + (roundedAfter < floorNow ? 'falls' : 'rises') + ' from ' + floorNow + ' to ' + roundedAfter + ' points.';
 }
 
 // The names that joined a pause, as a sentence.
@@ -1404,43 +1375,32 @@ function thresholdOptionsOf(world, holderId, relation) {
     const playerType = world.player.type;
     const holderName = displayName(world, holderId);
     const home = homeCountryOf(world);
-    const holderBinding = treatyBindingOf(world, holderId);
-    const floorNow = Math.round(riskFloorAt(holderBinding));
-    const bindingNow = treatyBindingOf(world, player.id);
-    const paceNow = frontierPaceOf(world, player.id);
-    const researchSlowdownWhenBound = 1 - frontierPaceAtBinding(world, player.id, 1) / paceNow;
-    const researchGainWhenFree = frontierPaceAtBinding(world, player.id, 0) / paceNow - 1;
-    const ownRiskCutWhenBound = 1 - (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD) / (1 - BINDING_RISK_REDUCTION_AFTER_THRESHOLD * bindingNow);
+    const floorNow = SELF_IMPROVEMENT_RISK_FLOOR;
     const raceQuestion = 'Race or restraint?';
     const holderQuestion = 'Who holds the threshold?';
-    const isAlreadyBound = Math.round(100 * researchSlowdownWhenBound) === 0 && Math.round(100 * ownRiskCutWhenBound) === 0;
-    const bindingText = isAlreadyBound ? 'Your treaty binding (' + percentText(bindingNow) + ') is renewed at 100%, fading about 3% a year'
-        : 'Your treaty binding ' + percentText(bindingNow) + ' → 100%, fading about 3% a year: frontier research ' + signedPercentText(-researchSlowdownWhenBound)
-            + ', the risk your own systems carry ' + signedPercentText(-ownRiskCutWhenBound);
-    const unbindingText = bindingNow < 0.005 ? 'you stay bound by nothing'
-        : 'your binding ' + percentText(bindingNow) + ' → 0' + (bindingNow >= BINDING_BREAK_IS_NEWS ? ', and the world is told you broke it' : '')
-            + ' (frontier research ' + signedPercentText(researchGainWhenFree) + ')';
-    const selfFloorText = relation === 'self' ? floorChangeText(' You lead:', floorNow, riskFloorAt(1)) : '';
-    const selfFloorRiseText = relation === 'self' ? floorChangeText(' You lead:', floorNow, riskFloorAt(0)) : '';
+    const isMember = isTreatyMember(world, player.id);
+    const signingBlocker = isMember ? null : treatyPauseSigningBlockerOf(world, player.id);
+    const signingText = isMember ? 'You stay in ' + TREATY_NAME + ' and say so to the world'
+        : signingBlocker ? 'You cannot sign ' + TREATY_NAME + ' (' + signingBlocker + '), but you open your laboratories to inspection: the AI risk your own systems carry −15%, for good'
+        : 'You sign ' + TREATY_NAME + (playerType === 'state' ? ', with your laboratories at home, and set your AI policy to 0 at most' : '') + ': you may not research or hold ' + TREATY_BANNED_NAMES_TEXT + ', nor race, until you withdraw';
+    const withdrawalBlocker = isMember ? treatyWithdrawalBlockerOf(world, player.id) : null;
+    const leavingText = !isMember ? 'you stay outside the treaty' : withdrawalBlocker ? 'the treaty still binds you (' + withdrawalBlocker + ')' : 'you withdraw from ' + TREATY_NAME + ', and the world is told';
     const options = [option('watch', 'Wait and see', 0, 'Nothing changes for you. World AI risk keeps its floor of ' + floorNow + ' points')];
 
     if (playerType === 'state') {
-        const homeFloorText = relation === 'home' && holderBinding < PAUSE_JOINING_BINDING ? floorChangeText(' ' + holderName + ' is bound at least 50%:', floorNow, riskFloorAt(PAUSE_JOINING_BINDING)) : '';
-        options.push(option('bind_pause', 'Bind yourself and call for a pause', 30, bindingText + '; the risk of a machine takeover of your country −20%, for good; your own laboratories bound at least 50%.' + selfFloorText + homeFloorText
+        options.push(option('bind_pause', 'Sign the treaty and call for a pause', 30, signingText + '; the risk of a machine takeover of your country −20%, for good.'
             + ' Great powers: ' + pauseCandidatesText(world, [player.id], 1) + '. Tension −3. ' + forkPushText(raceQuestion, 'Restraint')));
         options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the risk of a machine takeover of your country ×1.4 (never above 50% a year), for good; '
-            + unbindingText + '; AI policy +20 points; tension +3.' + selfFloorRiseText + ' ' + forkPushText(raceQuestion, 'Open race')));
+            + leavingText + '; AI policy +20 points; tension +3. ' + forkPushText(raceQuestion, 'Open race')));
         if (relation === 'self') {
             options.push(option('open_it', 'Open it to the world', 0, 'Its weights are published: everybody can run most of what you can, as far as their internet is open. Nobody holds the switch, and every state that runs on strong AI comes closer to losing its government to it. Legitimacy +3; tension −3. '
                 + forkPushText(holderQuestion, 'Nobody: it is public')));
         } else if (relation === 'home') {
-            options.push(option('take_into_state', 'Take it into the state', 40, 'Your government takes over the system of ' + holderName + ': you hold the switch, and ' + holderName + ' is bound as you are (' + percentText(bindingNow)
-                + ') and loses most of its influence over you. Research output +15% and the risk of a machine takeover of your country +20%, for good; tension +2. ' + forkPushText(holderQuestion, 'A state')));
+            options.push(option('take_into_state', 'Take it into the state', 40, 'Your government takes over the system of ' + holderName + ': you hold the switch, and ' + holderName
+                + ' loses most of its influence over you' + (isMember ? '. The treaty bans what you now hold: you withdraw from it, and the world is told' : '') + '. Research output +15% and the risk of a machine takeover of your country +20%, for good; tension +2. ' + forkPushText(holderQuestion, 'A state')));
         } else if (relation === 'camp' || relation === 'rival') {
             const inspectionChance = inspectionChanceOf(world, relation);
-            const holderBindingAfter = Math.min(1, holderBinding + 0.4);
-            options.push(option('demand_inspections', 'Demand inspections', 20, percentText(inspectionChance) + ': ' + holderName + ' opens its laboratories: its binding ' + percentText(holderBinding) + ' → ' + percentText(holderBindingAfter)
-                + '.' + floorChangeText('', floorNow, riskFloorAt(holderBindingAfter)) + ' Otherwise tension +' + (relation === 'camp' ? 1 : 3) + '. ' + forkPushText(raceQuestion, 'Restraint')));
+            options.push(option('demand_inspections', 'Demand inspections', 20, percentText(inspectionChance) + ': ' + holderName + ' opens its laboratories: the AI risk its systems carry −20%, for good. Otherwise tension +' + (relation === 'camp' ? 1 : 3) + '. ' + forkPushText(raceQuestion, 'Restraint')));
             if (relation === 'rival') {
                 options.push(option('strike_at_it', 'Strike at it', 50, 'Saboteurs wreck the next project of ' + holderName + ': it loses all the work done on it. Tension +8; 40%: the strike is traced to you (legitimacy −4, tension +5 more). '
                     + forkPushText('Do the great powers fight?', 'a world war')));
@@ -1453,17 +1413,17 @@ function thresholdOptionsOf(world, holderId, relation) {
     }
 
     if (playerType === 'corporation') {
-        const homeJoinText = home && !home.machineRule && home.aiPolicy <= PAUSE_POLICY_LIMIT && home.id !== holderId
-            ? ' ' + displayName(world, home.id) + ' may join, with its laboratories, at 50% (' + percentText(pauseChanceOf(home)) + ').' : '';
-        options.push(option('bind_pause', 'Bind yourself and call for a pause', 25, bindingText + '.' + selfFloorText + homeJoinText + (home ? ' Influence in ' + displayName(world, home.id) + ' +4.' : '') + ' ' + forkPushText(raceQuestion, 'Restraint')));
-        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the AI risk your own systems carry +40%, for good; ' + unbindingText
-            + '; market share +5% in every market you are in.' + selfFloorRiseText + ' Pushes “' + raceQuestion + '” away from Restraint'));
+        const homeJoinText = home && !home.machineRule && home.id !== holderId && isPauseCandidate(world, home)
+            ? ' ' + displayName(world, home.id) + ' may sign with its laboratories (' + percentText(pauseChanceOf(home)) + ').' : '';
+        options.push(option('bind_pause', 'Sign the treaty and call for a pause', 25, signingText + '.' + homeJoinText + (home ? ' Influence in ' + displayName(world, home.id) + ' +4.' : '') + ' ' + forkPushText(raceQuestion, 'Restraint')));
+        options.push(option('race', relation === 'self' ? 'Press your lead' : 'Race to match it', 0, 'Research output +30% and the AI risk your own systems carry +40%, for good; ' + leavingText
+            + '; market share +5% in every market you are in. Pushes “' + raceQuestion + '” away from Restraint'));
         if (relation === 'self') {
             options.push(option('open_it', 'Release the weights', 0, 'Everybody can run most of what you can: your market share +8% in every market, as the world builds on your model, but power points −5% every season, for good, because nobody pays for what is free. '
                 + forkPushText(holderQuestion, 'Nobody: it is public')));
         } else if (relation === 'home') {
             options.push(option('serve_state', 'Work for your government', 0, 'Your models run beside the system of ' + holderName + ': power points +15% every season and the AI risk your own systems carry +15%, for good; influence in '
-                + holderName + ' +8; your binding becomes the state\'s (' + percentText(holderBinding) + ')'));
+                + holderName + ' +8'));
         } else if (relation === 'public') {
             options.push(option('sell_safeguards', 'Sell safeguards to everyone', 0, 'Power points +10% every season and the AI risk your own systems carry −20%, for good; research output −10%, for good'));
         } else {
@@ -1473,11 +1433,9 @@ function thresholdOptionsOf(world, holderId, relation) {
     }
 
     const baseName = home ? displayName(world, home.id) : 'your largest base';
-    const holderBindingAfterExposure = Math.min(1, holderBinding + 0.3);
     options.push(option('call_pause', 'Call the world to pause', 20, 'Great powers: ' + pauseCandidatesText(world, [], 0.6) + '; your following in ' + baseName + ' +1 point; tension −2. ' + forkPushText(raceQuestion, 'Restraint')));
     if (relation !== 'self') {
-        options.push(option('expose_it', 'Expose its builders', 20, '55%: ' + holderName + ' is shamed into inspection: its binding ' + percentText(holderBinding) + ' → ' + percentText(holderBindingAfterExposure)
-            + '.' + floorChangeText('', floorNow, riskFloorAt(holderBindingAfterExposure)) + ' Your following in ' + baseName + ' +0.5 point. Otherwise your following there −5%'));
+        options.push(option('expose_it', 'Expose its builders', 20, '55%: ' + holderName + ' is shamed into inspection: the AI risk its systems carry −15%, for good. Your following in ' + baseName + ' +0.5 point. Otherwise your following there −5%'));
     }
     if (relation === 'self') {
         options.push(option('open_it', 'Open it to the world', 0, 'Its weights are published: everybody can run most of what you can, and nobody holds the switch. Your following grows 5% everywhere. ' + forkPushText(holderQuestion, 'Nobody: it is public')));
@@ -1510,25 +1468,32 @@ function resolveThreshold(world, decision, optionId) {
     const home = homeCountryOf(world);
     switch (optionId) {
         case 'bind_pause': {
-            setTreatyBinding(world, player.id, 1);
+            const wasMember = isTreatyMember(world, player.id);
+            const signingBlocker = wasMember ? null : treatyPauseSigningBlockerOf(world, player.id);
+            if (!wasMember && !signingBlocker) {
+                if (playerType === 'state') player.aiPolicy = Math.min(player.aiPolicy, 0);
+                joinTreaty(world, player.id, 'calling the world to pause');
+            } else if (signingBlocker) {
+                multiplyLastingFactor(player, 'riskCarried', 0.85);
+            }
+            const ownText = wasMember ? 'You keep to the treaty' : signingBlocker ? 'You cannot sign, but you open your laboratories to inspectors' : 'You sign the treaty';
             if (playerType === 'state') {
                 multiplyLastingFactor(player, 'takeoverRisk', 0.8);
-                for (const corporation of Object.values(world.corporations)) if (corporation.home === player.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
                 changeWorldParameter(world, 'globalTension', { add: -3 });
-                const joinedNames = joinPause(world, [player.id], 1);
-                return 'You bind your own laboratories and call the world to stop. ' + joinedPauseText(joinedNames, 'No great power joins you');
+                const joinedNames = joinPause(world, [player.id], 1, 'answering the call of ' + displayName(world, player.id) + ' for a pause');
+                return ownText + ' and call the world to stop. ' + joinedPauseText(joinedNames, 'No great power joins you');
             }
             if (home) addCorporateInfluence(player, home, 4);
-            const homeJoins = home && !home.machineRule && home.aiPolicy <= PAUSE_POLICY_LIMIT && home.id !== holderId && nextRandom(world) < pauseChanceOf(home);
+            const homeJoins = home && !home.machineRule && home.id !== holderId && isPauseCandidate(world, home) && nextRandom(world) < pauseChanceOf(home);
             if (homeJoins) {
-                raiseTreatyBindingTo(world, home.id, PAUSE_JOINING_BINDING);
-                for (const corporation of Object.values(world.corporations)) if (corporation.home === home.id) raiseTreatyBindingTo(world, corporation.id, PAUSE_JOINING_BINDING);
+                home.aiPolicy = Math.min(home.aiPolicy, 0);
+                joinTreaty(world, home.id, 'at the call of ' + displayName(world, player.id) + ' for a pause');
             }
-            return 'You open your laboratory to outside inspectors and ask the others to do the same' + (homeJoins ? '. ' + displayName(world, home.id) + ' binds its own' : '');
+            return ownText + ' and ask the others to do the same' + (homeJoins ? '. ' + displayName(world, home.id) + ' signs, with its laboratories' : '');
         }
         case 'race': {
             multiplyLastingFactor(player, 'research', 1.3);
-            breakBindingByRacing(world, player.id);
+            if (isTreatyMember(world, player.id) && !treatyWithdrawalBlockerOf(world, player.id)) withdrawFromTreaty(world, player.id, 'to race for the machine that improves itself');
             if (playerType === 'state') {
                 multiplyLastingFactor(player, 'takeoverRisk', 1.4);
                 changeCountryParameter(world, player.id, 'aiPolicy', { add: 0.2 });
@@ -1553,8 +1518,8 @@ function resolveThreshold(world, decision, optionId) {
             return 'You publish the weights. By the evening they run on a million machines';
         case 'take_into_state': {
             const holder = world.corporations[holderId];
+            if (isTreatyMember(world, player.id)) withdrawFromTreaty(world, player.id, 'to take the machine that improves itself into the state');
             grantTech(world, player.id, SELF_IMPROVEMENT_TECH, 'takes into the state');
-            setTreatyBinding(world, holderId, treatyBindingOf(world, player.id));
             if (holder && holder.influence && holder.influence[player.id]) holder.influence[player.id] *= 0.3;
             multiplyLastingFactor(player, 'research', 1.15);
             multiplyLastingFactor(player, 'takeoverRisk', 1.2);
@@ -1564,7 +1529,7 @@ function resolveThreshold(world, decision, optionId) {
         case 'demand_inspections': {
             const relation = decision.data.relation;
             if (nextRandom(world) < inspectionChanceOf(world, relation)) {
-                setTreatyBinding(world, holderId, treatyBindingOf(world, holderId) + 0.4);
+                if (getActor(world, holderId)) multiplyLastingFactor(getActor(world, holderId), 'riskCarried', 0.8);
                 return holderName + ' lets your inspectors in. They are shown everything they ask to see';
             }
             changeWorldParameter(world, 'globalTension', { add: relation === 'camp' ? 1 : 3 });
@@ -1589,7 +1554,6 @@ function resolveThreshold(world, decision, optionId) {
             addIncomeBonus(player, 0.15);
             multiplyLastingFactor(player, 'riskCarried', 1.15);
             if (world.countries[holderId]) addCorporateInfluence(player, world.countries[holderId], 8);
-            setTreatyBinding(world, player.id, treatyBindingOf(world, holderId));
             return 'Your models go to work beside the system of ' + holderName;
         case 'sell_safeguards':
             addIncomeBonus(player, 0.1);
@@ -1603,12 +1567,12 @@ function resolveThreshold(world, decision, optionId) {
         case 'call_pause': {
             if (home) changeFollowers(world, home.id, player.id, 0.01);
             changeWorldParameter(world, 'globalTension', { add: -2 });
-            const joinedNames = joinPause(world, [], 0.6);
+            const joinedNames = joinPause(world, [], 0.6, 'as people fill the squares and ask the world to stop');
             return 'Your people fill the squares and ask the world to stop. ' + joinedPauseText(joinedNames, 'No government joins them');
         }
         case 'expose_it':
             if (nextRandom(world) < 0.55) {
-                setTreatyBinding(world, holderId, treatyBindingOf(world, holderId) + 0.3);
+                if (getActor(world, holderId)) multiplyLastingFactor(getActor(world, holderId), 'riskCarried', 0.85);
                 if (home) changeFollowers(world, home.id, player.id, 0.005);
                 return 'Your people publish what the builders of ' + holderName + ' hid. Inspectors are at their door within the week';
             }
@@ -1854,7 +1818,6 @@ function resolveHomeUnderMachineRule(world, decision, optionId) {
         }
         addIncomeBonus(player, 0.1);
         multiplyLastingFactor(player, 'riskCarried', 1.2);
-        setTreatyBinding(world, player.id, 0);
         return 'Your servers in ' + homeName + ' keep running. The orders they receive are no longer written by anyone';
     }
     const followersThere = home.followers[player.id] || 0;

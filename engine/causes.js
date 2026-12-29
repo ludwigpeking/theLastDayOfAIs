@@ -7,7 +7,7 @@
 import { listCountries, listActors, addLogEntry, actorTypeOf, getActor, clamp, START_YEAR, TURNS_PER_YEAR } from './world.js';
 import { worldMeasuresOf, ensureHistory, ageOf, standsInAccord, standsInCompanyWorld, standsInGlassWorld, standsInFreeWorld, standsInMachineWorld } from './history.js';
 import { evaluateObjective, isAutocracy, isFree, worldGdpOf, worldPopulationOf, CAPTURE_INFLUENCE } from './victory.js';
-import { capabilityOf, treatyBindingOf, treatyLevelOf } from './capability.js';
+import { capabilityOf, isTreatyMember, treatyLevelOf } from './capability.js';
 import { findAction } from './actions.js';
 import { warOfBelligerent } from './politics.js';
 
@@ -60,7 +60,7 @@ export const CAUSES = [
     {
         id: 'human_hands', name: 'Human hands',
         text: 'Whatever else happens, people keep the switch. Machines stay tools: none governs a country, and the risk they carry is brought down.',
-        measures: [['machineShare', 'World economy under machine rule', 'lower', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText]],
+        measures: [['machineShare', 'World economy under machine rule', 'lower', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText], ['treatyLevel', 'World AI held by members of the AI Safety Treaty', 'higher', percentText]],
         contest: [['machineShare', 0.2], ['treatyLevel', 0.5]],
         holds: function (numbers) { return !numbers.isRuined && numbers.machineShare < 0.1; },
         // The mark: the first machine state.
@@ -80,13 +80,13 @@ export const CAUSES = [
     {
         id: 'restraint', name: 'Stop at the threshold',
         text: 'The machine that improves itself should not be built, or should be put away. A slower world, and a human one.',
-        measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'Frontier AI bound by treaty', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
+        measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'World AI held by members of the AI Safety Treaty', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
         contest: [['meanAiPolicy', 0.3]],
-        // THE ACCORD: half the frontier bound, the world holding its machines back, machines holding less than a fifth.
+        // THE ACCORD: treaty members hold half the world's AI, the world holds its machines back, machines hold less than a fifth.
         holds: function (numbers) { return !numbers.isRuined && standsInAccord(numbers); },
         // The mark: the world pushes AI 0.1 harder than in 2027.
         turnsAgainst: function (numbers, startNumbers) { return numbers.meanAiPolicy > startNumbers.meanAiPolicy + 0.1; },
-        warningText: 'The world pushes its machines harder than when you began, and the treaties bind less of what it builds. The threshold is coming closer, not going away.',
+        warningText: 'The world pushes its machines harder than when you began, and the members of the treaty hold less of what it builds. The threshold is coming closer, not going away.',
     },
     {
         id: 'abundance', name: 'The machine age, for everyone',
@@ -498,13 +498,13 @@ const ADVERSARY_SCORERS = {
     },
     succession: function (world, candidates) {
         return candidates.map(function (actor) {
-            const binding = treatyBindingOf(world, actor.id);
+            const isMember = isTreatyMember(world, actor.id);
             const restraint = Math.max(0, -aiPushOf(world, actor));
             return {
-                id: actor.id, score: (binding + restraint) * (capabilityOf(actor) + 1),
+                id: actor.id, score: ((isMember ? 1 : 0) + restraint) * (capabilityOf(actor) + 1),
                 reasonOfRank: function () {
                     if (actorTypeOf(world, actor.id) === 'nsa') return 'campaigns against the machines';
-                    return binding >= ADVERSARY_LIGHTLY_BOUND_LINE ? 'binds its machines by treaty' : 'holds its machines back';
+                    return isMember ? 'signed the AI Safety Treaty' : 'holds its machines back';
                 },
             };
         });
@@ -513,17 +513,13 @@ const ADVERSARY_SCORERS = {
 // Company world: a government regulates the more, the further its AI policy is below this line, and for each company it bans.
 const REGULATION_POLICY_LINE = 0.5;
 const REGULATION_PER_BANNED_CORPORATION = 0.2;
-// A binding from which a racer is said to be bound by treaty, and from which a restrainer is said to bind its machines.
-const ADVERSARY_BOUND_LINE = 0.3;
-const ADVERSARY_LIGHTLY_BOUND_LINE = 0.1;
-
-// Human hands and Stop at the threshold: the most capable actors that push AI hardest, with the lowest binding.
+// Human hands and Stop at the threshold: the most capable actors outside the AI Safety Treaty that push AI hardest.
 function scoreRacers(world, candidates) {
     return candidates.map(function (actor) {
-        const binding = treatyBindingOf(world, actor.id);
+        const isMember = isTreatyMember(world, actor.id);
         return {
-            id: actor.id, score: capabilityOf(actor) * Math.max(0, aiPushOf(world, actor)) * (1 - binding),
-            reasonOfRank: function () { return binding >= ADVERSARY_BOUND_LINE ? 'races, though bound by treaty' : 'races without a treaty'; },
+            id: actor.id, score: isMember ? 0 : capabilityOf(actor) * Math.max(0, aiPushOf(world, actor)),
+            reasonOfRank: function () { return 'races outside the AI Safety Treaty'; },
         };
     });
 }
@@ -578,7 +574,7 @@ function contestDirectionOf(cause, numberName) {
 }
 
 // How the world stands for the cause on its contested measures, in shares of a whole game (higher is better for the
-// cause). The treaty measure is read from the bindings as they are now, not as the season began.
+// cause). The treaty measure is read from the members as they are now, not as the season began.
 export function causeContestValueOf(world, causeId) {
     const cause = CAUSE_BY_ID[causeId];
     if (!cause || !cause.contest.length) return 0;
@@ -632,8 +628,10 @@ function numberChangeOfChanges(world, numberName, changes) {
             else if (POPULATION_MEAN_NUMBER_KEYS[numberName] === change.key && humanPeople > 0) numberChange += change.delta * country.population / humanPeople;
         } else if (change.kind === 'world' && change.key === 'globalTension' && numberName === 'tension') {
             numberChange += change.delta;
-        } else if (change.kind === 'treaty' && numberName === 'treatyLevel' && totalCapability > 0) {
-            numberChange += change.delta * capabilityOf(getActor(world, change.actorId)) / totalCapability;
+        } else if ((change.kind === 'treatyJoin' || change.kind === 'treatyWithdraw') && numberName === 'treatyLevel' && totalCapability > 0) {
+            const isMemberNow = isTreatyMember(world, change.actorId);
+            const memberChange = change.kind === 'treatyJoin' ? (isMemberNow ? 0 : 1) : (isMemberNow ? -1 : 0);
+            numberChange += memberChange * capabilityOf(getActor(world, change.actorId)) / totalCapability;
         } else if (change.kind === 'regime' && country && !country.machineRule && (numberName === 'freePopulationShare' || numberName === 'autocracyPopulationShare')) {
             const becomesFree = FREE_REGIMES.includes(change.key);
             if (becomesFree === isFree(country)) continue;
@@ -674,9 +672,9 @@ export function causeLeadOf(world, causeId) {
 const SERVING_OPTIONS = {
     human_hands: {
         state: { actionIds: ['ai_safety_treaty', 'restrict_ai', 'restore_control', 'export_controls', 'sabotage_machine', 'war_of_liberation'], aiPolicyColumns: [2, 1, 2, 0, 0, 0],
-            note: 'A treaty binds you and your camp; restricting AI and holding the switch keep your own machines in hand; in the Reckoning you can strike at the machine states.' },
+            note: 'Signing the AI Safety Treaty keeps you and your laboratories from the machines it bans; restricting AI and holding the switch keep your own machines in hand; in the Reckoning you can strike at the machine states.' },
         corporation: { actionIds: ['safety_pledge', 'lobby_regulation', 'cut_off_machine_state'], aiPolicyColumns: [1, null, null, 2, 0, 0],
-            note: 'A company can bind its own models and ask governments for the law; in the Reckoning it can cut a machine state off from its chips and services.' },
+            note: 'A company can sign the AI Safety Treaty for itself and ask governments for the law; in the Reckoning it can cut a machine state off from its chips and services.' },
         movement: { actionIds: ['protest', 'lobby', 'general_strike', 'organise_inside'], aiPolicyColumns: [1, null, 1, 0, 0, 0],
             note: 'A movement moves governments: protests and lobbying lower their AI policy; in the Reckoning it can organise people inside a machine state.' },
     },
@@ -690,9 +688,9 @@ const SERVING_OPTIONS = {
     },
     restraint: {
         state: { actionIds: ['ai_safety_treaty', 'restrict_ai', 'export_controls', 'self_sufficiency'], aiPolicyColumns: [2, 1, 2, 0, 0, 0],
-            note: 'THE ACCORD needs half the frontier bound by treaty and the world holding its machines back: champion the treaty, restrict AI at home, and deny chips to the racers.' },
+            note: 'THE ACCORD needs members of the AI Safety Treaty to hold half the world\'s AI and the world holding its machines back: sign the treaty, restrict AI at home, and deny chips to the racers.' },
         corporation: { actionIds: ['safety_pledge', 'lobby_regulation'], aiPolicyColumns: [1, null, null, 2, 0, 0],
-            note: 'A company counts in the treaty by its share of the frontier: bind your own models, and lobby governments to restrict AI.' },
+            note: 'A company counts in the treaty by its share of the world\'s AI: sign it for yourself, and lobby governments to restrict AI.' },
         movement: { actionIds: ['protest', 'lobby', 'general_strike'], aiPolicyColumns: [1, null, 1, 0, 0, 0],
             note: 'A movement cannot sign a treaty. It can push the AI policy of the great economies down with protests, lobbying and strikes.' },
     },

@@ -1,6 +1,12 @@
 // Values of every actor type. The same weights drive the NPC decision AI (marginal values of
 // parameter changes) and the score of the player (indicators measured against the start).
 import { POLITICAL_IDEOLOGIES } from './schema.js';
+import { isTreatyMember } from './capability.js';
+
+// The AI Safety Treaty is a side: its members trust each other, and distrust the states outside it that push AI hard.
+const TREATY_FELLOW_RELATION = 0.15;
+const TREATY_AGAINST_RACER_RELATION = 0.15;
+const RACER_AI_POLICY = 0.3;
 import {
     listCountries, corporationFootprint, globalFollowers, corporationsPresentIn, actorTypeOf, getActor, clamp,
 } from './world.js';
@@ -82,6 +88,10 @@ export function relationBetweenStates(world, firstId, secondId) {
     if (first.regime === second.regime) relation += 0.25;
     if (first.bloc && first.bloc === second.bloc) relation += 0.45;
     else if (first.bloc && second.bloc) relation -= 0.2;
+    const firstIsMember = isTreatyMember(world, firstId);
+    const secondIsMember = isTreatyMember(world, secondId);
+    if (firstIsMember && secondIsMember) relation += TREATY_FELLOW_RELATION;
+    else if (firstIsMember !== secondIsMember && (firstIsMember ? second : first).aiPolicy > RACER_AI_POLICY) relation -= TREATY_AGAINST_RACER_RELATION;
     for (const war of world.wars) {
         const firstAttacks = war.attacker === firstId || war.attackerSupporters.includes(firstId);
         const firstDefends = war.defender === firstId || war.defenderSupporters.includes(firstId);

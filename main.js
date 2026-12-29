@@ -14,9 +14,9 @@ import {
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
     treatyLevelOf, ageOf, eventsOf, forksOf, finaleIdOf, FINALES, FINALE_BARS, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, causeReportOf, servingOptionsOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf, warOutlookOf,
-    WARNING_SEASONS, treatyBindingOf, rivalReasonOf, causeAdversariesOf, adversariesOf,
+    WARNING_SEASONS, isTreatyMember, isTreatyBannedTech, TREATY_NAME, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
-import { RACING_ACTION_IDS, BINDING_BREAK_IS_NEWS, BINDING_BROKEN_BY_RACING, BINDING_KEPT_AFTER_RACING, organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
+import { organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
 import { lastingFactorOf } from './engine/world.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
@@ -154,6 +154,10 @@ const researchAdapter = {
         return { techId: project.techId, progress: project.progress, cost: researchCostForActor(world, world.player.id, project.techId) };
     },
     costFor: function (techId) { return world ? researchCostForActor(world, world.player.id, techId) : null; },
+    // Why the player may not research a technology for now, or null: the AI Safety Treaty bans it to its members.
+    bannedReasonOf: function (techId) {
+        return world && isTreatyBannedTech(techId) && isTreatyMember(world, world.player.id) ? 'Banned by ' + TREATY_NAME + ', which you signed' : null;
+    },
     pointsPerSeason: function () { return world ? researchOutputOf(world, world.player.id) : 0; },
     start: function (techId) {
         const started = Boolean(world) && setResearch(world, world.player.id, techId);
@@ -1073,7 +1077,7 @@ function lockedActionsAt(place, categories) {
 }
 // The actions whose lock is explained in words under the button, not only on hover: the actions of the Reckoning, and
 // Accelerate AI (a corporation's law may hold it shut). Their requirement is the first thing a player needs to know.
-const REASON_SHOWN_ACTION_IDS = ['lobby_regulation', 'cut_off_machine_state', 'organise_inside', 'accelerate_ai'];
+const REASON_SHOWN_ACTION_IDS = ['lobby_regulation', 'cut_off_machine_state', 'organise_inside', 'accelerate_ai', 'ai_safety_treaty', 'safety_pledge', 'ai_megaproject', 'research_sprint', 'open_source_release'];
 // An action that is not open yet: its name, and in its hover text what opens it.
 function lockedButtonHtml(entry) {
     const reasonText = (/^[A-Z]/.test(entry.reason) ? '' : 'Needs ') + entry.reason;
@@ -1120,15 +1124,6 @@ function machineStateResistanceHtml(country) {
     return html;
 }
 
-// Racing (Accelerate AI, a megaproject, a sprint, open weights) breaks a treaty binding of BINDING_BROKEN_BY_RACING or
-// more (engine/actions.js). Before such an action is pressed, its button says what it would break.
-function racingBreakTextOf(action) {
-    if (!RACING_ACTION_IDS.includes(action.id) || !hasPlayer()) return '';
-    const bindingNow = treatyBindingOf(world, world.player.id);
-    if (bindingNow < BINDING_BROKEN_BY_RACING) return '';
-    return 'Breaks your treaty binding: ' + percent(bindingNow) + ' → ' + percent(bindingNow * BINDING_KEPT_AFTER_RACING)
-        + (bindingNow >= BINDING_BREAK_IS_NEWS ? '. The world is told: TREATY BROKEN.' : '.');
-}
 // The action buttons of one section of a board: what can be done, then what is locked and why.
 function boardActionsHtml(place, categories, title) {
     const options = ownOptionsAt(place, categories);
@@ -1215,14 +1210,13 @@ function actionButtonHtml(option) {
         + '<span>' + (isFavouredByDoctrine(option.action) ? '<span class="act-star">★</span>' : '') + escapeHtml(isArmed ? 'CONFIRM: this cannot be undone' : option.action.label + targetSuffix)
         + (chance < 1 ? '<span class="act-chance">' + percent(chance) + '</span>' : '') + '</span>'
         + '<span class="act-cost">' + option.cost + ' PP' + (affordable ? '<span class="act-go">▶</span>' : '') + '</span></div>';
-    const breakText = racingBreakTextOf(option.action);
-    return breakText ? withNoteHtml(buttonHtml, breakText, 'tone-bad') : buttonHtml;
+    return buttonHtml;
 }
 
 const OTHER_CHANGE_TEXTS = {
     warSupport: 'Your forces add to your ally\'s strength for the rest of the war',
     blocPull: 'May pull the country into your bloc', stolenTech: 'May bring home a stolen technology', researchPenalty: 'Slows their research for a year',
-    repressionDebt: 'Builds resentment that returns later', treaty: 'Binds the signer and its laboratories to slower, inspected AI: their own systems carry less risk',
+    repressionDebt: 'Builds resentment that returns later', treaty: 'Changes who is a member of the AI Safety Treaty',
     programStage: 'The Mars Program advances one stage', allCorporationsShare: 'Every corporation gains market share here',
     conquest: 'Territory and people change hands', leak: 'A technology leaks to the world',
 };
@@ -1272,7 +1266,6 @@ window.previewAction = function (actionId, targetId, element) {
     preview.innerHTML = '<div class="pv-title">' + escapeHtml(option.action.label) + '</div><div class="pv-desc">' + escapeHtml(option.action.description) + '</div>'
         + '<div class="pv-line">Cost <b>' + option.cost + ' PP</b> of ' + Math.floor(player().powerPoints) + (chance < 1 ? ' · success chance <b>' + percent(chance) + '</b>' : ' · certain') + '</div>'
         + (isFavouredByDoctrine(option.action) ? '<div class="pv-line"><span class="act-star">★</span>favoured by your doctrine</div>' : '')
-        + (racingBreakTextOf(option.action) ? '<div class="pv-line tone-bad">' + escapeHtml(racingBreakTextOf(option.action)) + '</div>' : '')
         + (lines.length ? '<div class="pv-head">IF IT SUCCEEDS</div>' + lines.slice(0, 9).map(function (line) { return '<div class="pv-line">' + escapeHtml(line) + '</div>'; }).join('') : '');
     preview.classList.remove('off');
     const box = element.getBoundingClientRect();
@@ -1287,14 +1280,14 @@ window.hidePreview = function () { document.getElementById('action-preview').cla
 const RESULT_CARD_LINE_COUNT = 3;
 const RESULT_CARD_FOLDED_LINE_COUNT = 12;
 const UNFOLDED_CARD_SECONDS = 15;
-function treatyChangesOf(treatyLevelBefore, treatyLevelAfter, playerBindingBefore, playerBindingAfter) {
+function treatyChangesOf(treatyLevelBefore, treatyLevelAfter, wasPlayerMember, isPlayerMember) {
     const changes = [];
     function percentChangeText(before, after) { return Math.round(100 * before) + '% → ' + Math.round(100 * after) + '% (' + signed(Math.round(100 * (after - before)), 0) + ')'; }
     if (Math.round(100 * treatyLevelAfter) !== Math.round(100 * treatyLevelBefore)) {
-        changes.push({ subjectId: 'world', subject: '🌐 World', name: 'Frontier AI bound by treaty', text: percentChangeText(treatyLevelBefore, treatyLevelAfter), tone: treatyLevelAfter > treatyLevelBefore ? 'good' : 'bad', weight: 3.5 });
+        changes.push({ subjectId: 'world', subject: '🌐 World', name: 'World AI held by treaty members', text: percentChangeText(treatyLevelBefore, treatyLevelAfter), tone: treatyLevelAfter > treatyLevelBefore ? 'good' : 'bad', weight: 3.5 });
     }
-    if (Math.round(100 * playerBindingAfter) !== Math.round(100 * playerBindingBefore)) {
-        changes.push({ subjectId: 'self', subject: displayName(world, world.player.id), name: 'Your treaty binding', text: percentChangeText(playerBindingBefore, playerBindingAfter), tone: 'neutral', weight: 6 });
+    if (wasPlayerMember !== isPlayerMember) {
+        changes.push({ subjectId: 'self', subject: displayName(world, world.player.id), name: 'AI Safety Treaty', text: isPlayerMember ? 'you are a member' : 'you are no longer a member', tone: 'neutral', weight: 6 });
     }
     return changes;
 }
@@ -1393,7 +1386,7 @@ window.doAction = function (actionId, targetId) {
     if (!world || world.status !== 'running') return;
     window.hidePreview();
     const treatyLevelBefore = treatyLevelOf(world);
-    const playerBindingBefore = (world.globals.treatyBindings || {})[world.player.id] || 0;
+    const wasPlayerMember = isTreatyMember(world, world.player.id);
     const result = performAction(world, world.player.id, actionId, targetId);
     if (actionId === 'nuclear_strike') { armedNuclearWarId = null; clearTimeout(nuclearDisarmTimer); }
     if (!result.ok) { addMessage(result.text, 'crit'); playSound('fail'); return; }
@@ -1401,7 +1394,7 @@ window.doAction = function (actionId, targetId) {
     playSound(result.success ? 'success' : 'fail');
     showFloatingNumber(document.getElementById('pp-val'), '−' + result.cost + ' PP', 'tone-bad');
     const progressChange = isOwnSideTheCause() ? Math.round(1000 * (result.objectiveProgressAfter - result.objectiveProgressBefore)) / 10 : 0;
-    const treatyChanges = treatyChangesOf(treatyLevelBefore, treatyLevelOf(world), playerBindingBefore, (world.globals.treatyBindings || {})[world.player.id] || 0);
+    const treatyChanges = treatyChangesOf(treatyLevelBefore, treatyLevelOf(world), wasPlayerMember, isTreatyMember(world, world.player.id));
     const changes = treatyChanges.concat(result.changes);
     showToast('<div class="toast-head"><span>' + (result.success ? '✔ ' : '✘ ') + escapeHtml(result.label) + (result.success ? '' : ' — FAILED') + (result.chance < 1 ? ' <span class="act-chance">(' + percent(result.chance) + ' chance)</span>' : '')
         + '</span><span class="toast-cost">−' + result.cost + ' PP</span></div>'
@@ -1611,6 +1604,7 @@ function relationLineOf(country) {
         return (war.attacker === country.id && war.defender === playerId) || (war.defender === country.id && war.attacker === playerId);
     });
     if (isAtWarWithPlayer) parts.push('At war with you');
+    if (isTreatyMember(world, country.id)) parts.push('AI Safety Treaty member');
     else if (rivalsOf(world, playerId).includes(country.id)) parts.push('Your rival');
     if (playerType() === 'state') {
         const dependenceOnPlayer = (country.dependence || {})[playerId] || 0;
@@ -2119,7 +2113,8 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
         : headline.kind === 'event' && EVENT_BY_ID[headline.eventId] ? headlineHtml(headline) : newsHeadlineHtml(headline, isMomentPage);
     if (finaleShiftText) html += '<div class="report-note">' + escapeHtml(finaleShiftText) + '</div>';
     html += playerWarRowsHtml();
-    const otherNews = news.filter(function (entry) { return entry !== headline && (entry.importance >= 3 || (entry.importance >= 2 && (touchesPlayer(entry) || entry.kind !== 'event'))); });
+    html += treatyReportHtml(news, headline);
+    const otherNews = news.filter(function (entry) { return entry !== headline && !entry.treatyChange && (entry.importance >= 3 || (entry.importance >= 2 && (touchesPlayer(entry) || entry.kind !== 'event'))); });
     const alsoEvents = playerEvents.concat(worldEvents).filter(function (entry) { return entry !== headline && !otherNews.includes(entry); }).slice(0, 4);
     const moreNews = otherNews.concat(alsoEvents).slice(0, REPORT_WORLD_NEWS_COUNT);
     if (moreNews.length) {
@@ -2130,6 +2125,24 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     }
     html += '<div class="report-columns"><div>' + changesReportHtml(seasonEntries, report) + '</div><div>' + causeReportHtml() + powerReportHtml(report, newTechIds) + '</div></div>';
     return html;
+}
+
+// Who signed the AI Safety Treaty this season and who left it, in one line, and what share of the world's AI its
+// members now hold. Nothing when nobody signed or left.
+function treatyReportHtml(news, headline) {
+    const treatyEntries = news.filter(function (entry) { return entry.treatyChange && entry !== headline; });
+    if (!treatyEntries.length) return '';
+    function namesOf(change) {
+        return treatyEntries.filter(function (entry) { return entry.treatyChange === change; }).map(function (entry) { return entry.actorId === world.player.id ? 'you' : plainNameOf(entry.actorId); });
+    }
+    const signedNames = namesOf('join');
+    const leftNames = namesOf('withdraw');
+    const parts = [];
+    if (signedNames.length) parts.push(signedNames.join(', ') + ' signed');
+    if (leftNames.length) parts.push(leftNames.join(', ') + ' withdrew');
+    const playerStanding = isTreatyMember(world, world.player.id) ? 'You are a member.' : 'You are not a member.';
+    return '<div class="report-note">' + escapeHtml(TREATY_NAME.charAt(0).toUpperCase() + TREATY_NAME.slice(1) + ': ' + parts.join('; ') + '. Its members now hold '
+        + percent(treatyLevelOf(world)) + ' of the world\'s AI. ' + playerStanding) + '</div>';
 }
 
 // ═══════════════════════════════════════════
@@ -2232,7 +2245,7 @@ function finaleReachedReasonOf(world, finaleId, measures, seasonEntries) {
         const largestKind = finaleId === 'last_day' ? 'sovereign' : finaleId === 'garden' ? 'guardian' : 'recluse';
         return 'With ' + MACHINE_KIND_PHRASES[largestKind] + ' ahead, and machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
     }
-    if (finaleId === 'accord') return 'With ' + wholePercent(measures.treatyLevel) + ' of the frontier bound by treaty and the world holding its machines back (AI policy ' + signed(measures.meanAiPolicy, 2) + ')';
+    if (finaleId === 'accord') return 'With members of the AI Safety Treaty holding ' + wholePercent(measures.treatyLevel) + ' of the world\'s AI and the world holding its machines back (AI policy ' + signed(measures.meanAiPolicy, 2) + ')';
     if (finaleId === 'company_world') return 'With corporations holding ' + wholePercent(measures.corporateHold) + ' of the world economy';
     if (finaleId === 'glass_world') return 'With ' + wholePercent(measures.autocracyPopulationShare) + ' of the people under governments that watch them and cannot be removed';
     if (finaleId === 'free_world') return 'With ' + wholePercent(measures.freePopulationShare) + ' of the people under governments they can remove';
@@ -2243,7 +2256,7 @@ function finaleLostReasonOf(previousFinaleId, measures) {
     if (MACHINE_FINALE_IDS.includes(previousFinaleId)) return 'With the machine states pushed back to ' + wholePercent(measures.machineShare) + ' of the world economy';
     if (previousFinaleId === 'accord') {
         if (measures.machineShare >= FINALE_BARS.accordMachineShare) return 'With machine states holding ' + wholePercent(measures.machineShare) + ' of the world economy';
-        if (measures.treatyLevel < FINALE_BARS.accordTreatyLevel) return 'With the treaties binding only ' + wholePercent(measures.treatyLevel) + ' of the frontier';
+        if (measures.treatyLevel < FINALE_BARS.accordTreatyLevel) return 'With members of the AI Safety Treaty holding only ' + wholePercent(measures.treatyLevel) + ' of the world\'s AI';
         return 'With the world pushing its machines again (AI policy ' + signed(measures.meanAiPolicy, 2) + ')';
     }
     if (previousFinaleId === 'company_world') return 'With the corporations\' hold down to ' + wholePercent(measures.corporateHold) + ' of the world economy';
@@ -2336,7 +2349,7 @@ function restoreControlOption() {
 // What lowers the risk besides the shutdown, each with its number now.
 function takeoverRiskLeversHtml(home, isOwnState) {
     const takeoverFactor = lastingFactorOf(home, 'takeoverRisk');
-    const binding = treatyBindingOf(world, home.id);
+    const isMember = isTreatyMember(world, home.id);
     const whose = isOwnState ? 'Your' : 'Its';
     const factorText = takeoverFactor < 1 ? 'lower it: takeover risk ×' + takeoverFactor.toFixed(2)
         : takeoverFactor > 1 ? 'raise it: takeover risk ×' + takeoverFactor.toFixed(2) : 'leave it as it is (×1.00)';
@@ -2345,8 +2358,9 @@ function takeoverRiskLeversHtml(home, isOwnState) {
         whose + ' answers at the Threshold and in the AI policy tree ' + factorText + '.',
         whose + ' AI policy is ' + signed(home.aiPolicy, 2) + '. A state that pushes AI hands more of itself to its systems'
             + (isOwnState ? '; Restrict AI (DOMESTIC) pulls it back.' : '; Lobby for Regulation, if you trade there, pulls it back.'),
-        whose + ' treaty binding is ' + percent(binding) + '. A binding lowers the risk ' + (isOwnState ? 'your' : 'its') + ' own systems add to the world\'s, and the world\'s risk drives this chance'
-            + (isOwnState ? '; Champion an AI Safety Treaty raises it.' : '.'),
+        (isMember ? (isOwnState ? 'You are' : 'It is') + ' a member of ' + TREATY_NAME + ': ' + (isOwnState ? 'you' : 'it') + ' may not build its banned machines, the riskiest there are.'
+            : (isOwnState ? 'You are' : 'It is') + ' not a member of ' + TREATY_NAME + '. Members may not build its banned machines, the riskiest there are, and the world\'s risk drives this chance'
+                + (isOwnState ? '; Sign the AI Safety Treaty (DIPLOMACY) when you can.' : '.')),
     ];
     return '<ul>' + lines.map(function (line) { return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul>';
 }
@@ -4316,12 +4330,18 @@ const DISCONTENT_GRAIN_COLOR = [225, 55, 55];
 const MACHINE_VIEW_COLORS = { guardian: [235, 235, 245], sovereign: [20, 20, 24], recluse: [110, 120, 135] };
 const STATE_OWNED_GRAIN_COLOR = [150, 60, 170];
 const SMALL_BUSINESS_GRAIN_COLOR = [96, 122, 78];
+// The TREATY view: the two sides of the AI Safety Treaty, and the states between them.
+const TREATY_MEMBER_COLOR = [70, 170, 230];
+const TREATY_RACER_COLOR = [225, 90, 50];
+const TREATY_OUTSIDER_COLOR = [120, 130, 140];
+const TREATY_RACER_AI_POLICY = 0.3;   // a state outside the treaty that pushes AI this hard races
 const CORPORATIONS_SHOWN_PER_COUNTRY = 5;
 const MAP_VIEWS = [
     { id: 'natural', label: 'Earth' },
     { id: 'ideology', label: 'Ideology' },
     { id: 'corporate', label: 'Corporations' },
     { id: 'bloc', label: 'Blocs' },
+    { id: 'treaty', label: 'Treaty' },
     { id: 'adoption', label: 'AI adoption' },
     { id: 'legitimacy', label: 'Legitimacy' },
 ];
@@ -4374,7 +4394,7 @@ function largestCorporationIn(countryId) {
 // { components: [{ color: [red, green, blue], share }], text: what the hover label says } for one country in the active view.
 // The globe fills the country with grains; the share of grains of a colour is the share of that component.
 function mapViewOf(country) {
-    if (isMachineRuled(country) && (activeMapView === 'ideology' || activeMapView === 'bloc' || activeMapView === 'legitimacy')) {
+    if (isMachineRuled(country) && (activeMapView === 'ideology' || activeMapView === 'bloc' || activeMapView === 'treaty' || activeMapView === 'legitimacy')) {
         return { components: [{ color: MACHINE_VIEW_COLORS[country.machineRule.disposition], share: 1 }], text: rulerLabelOf(country) };
     }
     // On the ordinary view a machine state goes dark (or pale, or grey) without being asked: its machine colour over the land.
@@ -4422,6 +4442,12 @@ function mapViewOf(country) {
         if (dependenceShare < 1) components.push({ color: UNALIGNED_VIEW_COLOR, share: 1 - dependenceShare });
         return { components: components, text: text + (leaderId && !isLeader ? ' · ' + percent(dependenceShare) + ' of the grains' : '') };
     }
+    if (activeMapView === 'treaty') {
+        if (isTreatyMember(world, country.id)) return { components: [{ color: TREATY_MEMBER_COLOR, share: 1 }], text: 'member of ' + TREATY_NAME };
+        const isRacer = country.aiPolicy > TREATY_RACER_AI_POLICY;
+        return { components: [{ color: isRacer ? TREATY_RACER_COLOR : TREATY_OUTSIDER_COLOR, share: 1 }],
+            text: (isRacer ? 'outside the treaty, racing' : 'outside the treaty') + ' · AI policy ' + signed(country.aiPolicy, 2) };
+    }
     if (activeMapView === 'adoption') {
         return { components: [{ color: ADOPTION_GRAIN_COLOR, share: country.aiAdoption }, { color: EMPTY_GRAIN_COLOR, share: 1 - country.aiAdoption }], text: 'AI adoption ' + percent(country.aiAdoption) };
     }
@@ -4451,8 +4477,15 @@ function mapLegendHtml() {
         const leaderIds = [];
         for (const country of listCountries(world)) { const leaderId = blocLeaderOf(country); if (leaderId && !leaderIds.includes(leaderId)) leaderIds.push(leaderId); }
         return leaderIds.map(function (leaderId) { return swatchHtml(blocViewColor(leaderId), plainNameOf(leaderId)); }).join('') + swatchHtml(UNALIGNED_VIEW_COLOR, 'Non-aligned')
-            + '<span class="map-note">A bloc is a camp led by a great power. Its members do not fight or sanction one another; the leader defends a member that is attacked and calls its members into its world war; members get the leader\'s AI and are bound by the treaties it signs. '
+            + '<span class="map-note">A bloc is a camp led by a great power. Its members do not fight or sanction one another; the leader defends a member that is attacked and calls its members into its world war; members get the leader\'s AI. '
             + 'A country joins a bloc when a great power courts it (foreign aid), beats it in a war, or when its new rulers like that power best. A member shows grains of its leader\'s colour by how far it depends on it.</span>';
+    }
+    if (activeMapView === 'treaty') {
+        const memberStateCount = listCountries(world).filter(function (country) { return isTreatyMember(world, country.id) && !isMachineRuled(country); }).length;
+        return swatchHtml(TREATY_MEMBER_COLOR, 'Member') + swatchHtml(TREATY_RACER_COLOR, 'Racing (AI policy above +' + TREATY_RACER_AI_POLICY.toFixed(1) + ')') + swatchHtml(TREATY_OUTSIDER_COLOR, 'Outside')
+            + '<span class="map-note">The AI Safety Treaty bans the machine that improves itself, self-replicating agents and engineered plagues to its members. '
+            + (memberStateCount === 1 ? '1 state is a member' : memberStateCount + ' states are members') + '; with their laboratories they hold ' + percent(treatyLevelOf(world)) + ' of the world\'s AI. '
+            + 'A state signs only with a careful AI policy, little AI in its economy and a people that stands for democracy; its laboratories sign with it.</span>';
     }
     if (activeMapView === 'adoption') {
         return swatchHtml(ADOPTION_GRAIN_COLOR, 'Run with AI') + swatchHtml(EMPTY_GRAIN_COLOR, 'Not yet') + '<span class="map-note">each grain is a share of the national economy</span>';

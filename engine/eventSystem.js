@@ -21,6 +21,7 @@ import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { attemptRevolution, attemptCoup, holdElection } from './politics.js';
 import { leakTech } from './research.js';
 import { releaseWeights } from './capability.js';
+import { forceIntoTreaty } from './treaty.js';
 import { getActor } from './world.js';
 import { forceRegimeChange } from './politics.js';
 import { massDelegation, isMachineRuled, machineStatesOf } from './machines.js';
@@ -238,8 +239,9 @@ function applyTurningPoint(world, turningPointId, context) {
         }
         changeWorldParameter(world, 'agiProgress', { add: -12 });
         changeWorldParameter(world, 'aiRisk', { add: -25 });
-        for (const bound of countries.filter(function (country) { return country.type === 'major' && !country.machineRule; }).concat(Object.values(world.corporations))) world.globals.treatyBindings[bound.id] = Math.max(world.globals.treatyBindings[bound.id] || 0, 0.8);
-        consequence = 'every human government caps its AI and binds its laboratories; the frontier is rolled back';
+        // Every great power and every laboratory is a member of the AI Safety Treaty, and gives up what it bans.
+        for (const bound of countries.filter(function (country) { return country.type === 'major' && !country.machineRule; }).concat(Object.values(world.corporations))) forceIntoTreaty(world, bound.id, 'under the Accord');
+        consequence = 'every great power and every laboratory joins the AI Safety Treaty and destroys what it bans; the frontier is rolled back';
     } else if (turningPointId === 'great_collapse') {
         for (const country of countries) {
             changeCountryParameter(world, country.id, 'gdp', { multiply: 0.78 });

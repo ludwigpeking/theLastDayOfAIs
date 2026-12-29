@@ -81,7 +81,7 @@ export function createWorld(gameData, options) {
         nonStateActors: {},
         softPower: JSON.parse(JSON.stringify(gameData.softPower)),
         wars: [],
-        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1, treatyLevel: 0, treatyBindings: {} },
+        globals: { agiProgress: 0, aiRisk: 10, globalTension: 30, marketShock: 1, treatyLevel: 0, treatyMembers: {} },
         eventCooldowns: {},
         log: [],
         stats: { regimeChanges: [], eventsFired: [], actions: [], history: [], revolutions: 0, coups: 0, peaceSeasons: 0 },

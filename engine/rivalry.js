@@ -145,7 +145,7 @@ export function rivalsOf(world, actorId) {
     return rivalIds;
 }
 
-// Why an actor is the player's rival, as a short phrase ("races without a treaty", "the largest autocracy", "your
+// Why an actor is the player's rival, as a short phrase ("races outside the AI Safety Treaty", "the largest autocracy", "your
 // market rival"); null when it is not a rival of the player.
 export function rivalReasonOf(world, rivalId) {
     if (!isRivalOfPlayer(world, rivalId)) return null;

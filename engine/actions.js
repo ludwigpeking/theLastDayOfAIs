@@ -17,7 +17,10 @@ import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
-import { releaseWeights, capabilityPresentIn, addTreatyBinding, treatyBindingOf, mostCapableActorIdsOf } from './capability.js';
+import { releaseWeights, capabilityPresentIn, isTreatyMember, TREATY_BANNED_TECH_IDS } from './capability.js';
+import { treatySigningBlockerOf, treatyWithdrawalBlockerOf, joinTreaty, withdrawFromTreaty } from './treaty.js';
+// The technologies the AI Safety Treaty bans, by name, for the texts of the actions.
+const TREATY_BANNED_TECH_NAMES_TEXT = TREATY_BANNED_TECH_IDS.map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; }).join(', ');
 import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
 import {
     startWar, joinWar, commitToWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
@@ -787,13 +790,22 @@ const STATE_ACTIONS = [
         },
     },
     {
-        id: 'ai_safety_treaty', label: 'Champion an AI Safety Treaty', category: 'diplomacy', targets: 'self', regimes: ['democracy', 'alib', 'authoritarian'],
-        description: 'You bind yourself, your own laboratories and the like-minded states of your camp to slower, inspected AI. A treaty is worth what its signers build.',
+        // The computer's states sign by the rules of treaty.js, not by this action.
+        id: 'ai_safety_treaty', label: 'Sign the AI Safety Treaty', category: 'diplomacy', targets: 'self',
+        description: 'Join the treaty camp. You, and by your law every laboratory at home, may no longer research or hold '
+            + TREATY_BANNED_TECH_NAMES_TEXT + ', nor race (Accelerate AI, a megaproject, a research sprint, open weights) until you withdraw. People everywhere who want the machine held back think better of you.',
         cost: function () { return 45; },
-        changes: function (world, actor) {
-            const treatyStrength = 1 + (actor.techs.includes('intl_treaty') ? 1 : 0) + sumMechanic(actor.techs, 'safety') / 40;
-            return [treatyChange(actor.id, TREATY_BINDING_PER_STRENGTH * treatyStrength), param(actor.id, 'aiPolicy', -0.1), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1.5 }];
-        },
+        isAvailable: function (world, actor) { return isPlayerActor(world, actor) && !treatySigningBlockerOf(world, actor.id); },
+        requirementText: function (world, actor) { return isPlayerActor(world, actor) ? 'Cannot sign: ' + treatySigningBlockerOf(world, actor.id) + '.' : 'Only the player signs by this action.'; },
+        changes: function (world, actor) { return [{ kind: 'treatyJoin', actorId: actor.id }, { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1.5 }]; },
+    },
+    {
+        id: 'withdraw_from_treaty', label: 'Withdraw from the AI Safety Treaty', category: 'diplomacy', targets: 'self',
+        description: 'Leave the treaty camp: you and your laboratories at home may research everything and race again. The whole world is told, and the members think less of you.',
+        cost: function () { return 15; },
+        isAvailable: function (world, actor) { return isPlayerActor(world, actor) && !treatyWithdrawalBlockerOf(world, actor.id); },
+        requirementText: function (world, actor) { return 'Cannot withdraw: ' + treatyWithdrawalBlockerOf(world, actor.id) + '.'; },
+        changes: function (world, actor) { return [{ kind: 'treatyWithdraw', actorId: actor.id }, { kind: 'softPower', fromId: actor.id, toId: 'all', delta: -2 }]; },
     },
     {
         id: 'support_dissidents', label: 'Support Dissidents', category: 'covert', targets: 'foreign_country', regimes: ['democracy', 'alib'],
@@ -1214,12 +1226,22 @@ const CORPORATION_ACTIONS = [
         },
     },
     {
-        id: 'safety_pledge', label: 'Bind Your Own Models', category: 'technology', targets: 'self',
-        description: 'Publish your safety tests, hold back what fails them and pay for outside inspection. Your own systems carry less risk and your frontier work slows. People everywhere think better of you.',
+        // A corporation played by the computer is a member only when its home state's law makes it one.
+        id: 'safety_pledge', label: 'Sign the AI Safety Treaty', category: 'technology', targets: 'self',
+        description: 'Sign for your own company. You may no longer research or hold ' + TREATY_BANNED_TECH_NAMES_TEXT
+            + ', nor race (a research sprint, open weights) until you withdraw. People everywhere who want the machine held back think better of you.',
         cost: function () { return 30; },
-        // A corporation played by the computer follows its trade; only a player chooses to bind their own.
-        isAvailable: function (world, actor) { return Boolean(world.player && world.player.id === actor.id); },
-        changes: function (world, actor) { return [treatyChange(actor.id, SAFETY_PLEDGE_BINDING), { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1 }]; },
+        isAvailable: function (world, actor) { return isPlayerActor(world, actor) && !treatySigningBlockerOf(world, actor.id); },
+        requirementText: function (world, actor) { return 'Cannot sign: ' + treatySigningBlockerOf(world, actor.id) + '.'; },
+        changes: function (world, actor) { return [{ kind: 'treatyJoin', actorId: actor.id }, { kind: 'softPower', fromId: actor.id, toId: 'all', delta: 1 }]; },
+    },
+    {
+        id: 'withdraw_from_treaty', label: 'Withdraw from the AI Safety Treaty', category: 'technology', targets: 'self',
+        description: 'Leave the treaty: you may research everything and race again. The whole world is told, and the members think less of you.',
+        cost: function () { return 10; },
+        isAvailable: function (world, actor) { return isPlayerActor(world, actor) && !treatyWithdrawalBlockerOf(world, actor.id); },
+        requirementText: function (world, actor) { return 'Cannot withdraw: ' + treatyWithdrawalBlockerOf(world, actor.id) + '.'; },
+        changes: function (world, actor) { return [{ kind: 'treatyWithdraw', actorId: actor.id }, { kind: 'softPower', fromId: actor.id, toId: 'all', delta: -2 }]; },
     },
     {
         id: 'open_source_release', label: 'Open-Source a Model', category: 'technology', targets: 'self',
@@ -1918,6 +1940,8 @@ export function isActionAvailable(world, actorId, action, targetId) {
     if (!doctrineAllowsAction(world, actorId, action)) return false;
     if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) return false;
     if (action.isAvailable && !action.isAvailable(world, actor, targetId)) return false;
+    // A member of the AI Safety Treaty may not race; it must withdraw first.
+    if (RACING_ACTION_IDS.includes(action.id) && isTreatyMember(world, actorId)) return false;
     return true;
 }
 
@@ -1942,94 +1966,27 @@ export function listLockedActions(world, actorId) {
     const locked = [];
     for (const action of ACTIONS[actorType]) {
         if (action.onlyActors && !action.onlyActors.includes(actorId)) continue;
+        if (isTreatyActionOfTheOtherSide(world, actorId, action)) continue;
         const anyTarget = targetsFor(world, actorId, action).some(function (targetId) { return isActionAvailable(world, actorId, action, targetId); });
         if (anyTarget) continue;
         let reason = action.requirementText ? action.requirementText(world, actor) : action.requirement || 'not possible right now';
         if (action.regimes && !action.regimes.includes(actor.regime)) reason = 'only for ' + action.regimes.join(' / ') + ' governments';
         else if (!doctrineAllowsAction(world, actorId, action)) reason = 'the doctrine “' + action.doctrines.map(function (doctrineId) { return DOCTRINE_NAMES[doctrineId]; }).join('” or “') + '”';
         else if (action.policy && actor.policyChangesThisTurn && actor.policyChangesThisTurn[action.policy]) reason = 'this policy already changed this season';
+        else if (RACING_ACTION_IDS.includes(action.id) && isTreatyMember(world, actorId)) reason = 'Not while you are a member of the AI Safety Treaty: withdraw first';
         locked.push({ action: action, reason: reason });
     }
     return locked;
 }
 
-// ── Treaties ───────────────────────────────────────────────────────────────
-// A treaty binds who signs it (see capability.js). A state that champions one binds itself and the laboratories at
-// home by the same amount, and each state of its bloc or clientele that does not push AI by a third of it.
-// A corporation binds only itself. Racing ahead breaks a binding by half, and a large break is news: loud when a great
-// power or the world's leading builder breaks, quiet when the same actor breaks again within three years.
-// A laboratory that broke within the last year is not bound again by its home state's next treaty.
-const TREATY_BINDING_PER_STRENGTH = 0.2;
-const SAFETY_PLEDGE_BINDING = 0.15;
-const CAMP_BINDING_SHARE = 1 / 3;
+// ── The AI Safety Treaty (treaty.js) ─────────────────────────────────────
+// Racing ahead: a member of the treaty may not take these; it must withdraw first.
 export const RACING_ACTION_IDS = ['accelerate_ai', 'ai_megaproject', 'research_sprint', 'open_source_release'];
-export const BINDING_BROKEN_BY_RACING = 0.1;     // from this binding, racing halves it
-export const BINDING_BREAK_IS_NEWS = 0.3; // from this binding, the break is told to the world
-export const REPEATED_BREAK_QUIET_SEASONS = 12;  // a second break by the same actor within three years is told quietly
-export const BINDING_KEPT_AFTER_RACING = 0.5;    // share of its binding an actor keeps when one of its acts races ahead
-const REBINDING_REST_SEASONS = 4;         // a laboratory that broke within the last year is not re-bound by its home state
-
-function treatyChange(actorId, bindingAdded) { return { kind: 'treaty', actorId: actorId, delta: bindingAdded }; }
-
-// The turn of each actor's last broken binding: { actorId: turn }.
-function treatyBrokenTurnsOf(world) {
-    world.globals.treatyBrokenTurns = world.globals.treatyBrokenTurns || {};
-    return world.globals.treatyBrokenTurns;
-}
-function brokeWithin(world, actorId, seasons) {
-    const brokenTurn = treatyBrokenTurnsOf(world)[actorId];
-    return brokenTurn !== undefined && world.turn - brokenTurn < seasons;
-}
-
-// A treaty binds its signer, the signer's own laboratories and the obedient states of its camp. Whoever is bound by
-// another's signature is told: a great power's treaty is news, and the player bound by someone else's treaty hears of
-// it in the report of the season, with what it now costs to race.
-export function bindByTreaty(world, signerId, bindingAdded) {
-    addTreatyBinding(world, signerId, bindingAdded);
-    const signer = world.countries[signerId];
-    if (!signer) return;
-    const playerId = world.player ? world.player.id : null;
-    const boundOthers = [];
-    function bindOther(actorId, addedBinding, reasonText) {
-        const bindingBefore = treatyBindingOf(world, actorId);
-        addTreatyBinding(world, actorId, addedBinding);
-        boundOthers.push(actorId);
-        if (actorId !== playerId || signerId === playerId) return;
-        addLogEntry(world, { kind: 'diplomacy', actorId: signerId, targetId: actorId, importance: 3,
-            text: displayName(world, signerId) + ' signs an AI safety treaty, and it binds you too, ' + reasonText + ': your treaty binding '
-                + Math.round(100 * bindingBefore) + '% → ' + Math.round(100 * treatyBindingOf(world, actorId)) + '%. Racing ahead (Accelerate AI, a megaproject, a sprint, open weights) now breaks it' });
-    }
-    for (const corporation of Object.values(world.corporations)) {
-        if (corporation.home === signerId && !brokeWithin(world, corporation.id, REBINDING_REST_SEASONS)) bindOther(corporation.id, bindingAdded, 'as a laboratory at home there');
-    }
-    for (const country of listCountries(world)) {
-        if (country.id === signerId || country.machineRule || country.aiPolicy > 0) continue;
-        if (country.bloc === signerId || country.patron === signerId) bindOther(country.id, CAMP_BINDING_SHARE * bindingAdded, 'as a member of its camp');
-    }
-    if (signerId !== playerId && signer.type === 'major') {
-        addLogEntry(world, { kind: 'diplomacy', actorId: signerId, targetId: 'world', importance: 2,
-            text: displayName(world, signerId) + ' signs an AI safety treaty: it slows and opens to inspection its own AI'
-                + (boundOthers.length ? ', and binds ' + boundOthers.length + (boundOthers.length === 1 ? ' other' : ' others') + ' with it: its laboratories and its camp' : '') });
-    }
-}
-
-function breakTreatyByRacing(world, actorId) { breakTreatyBinding(world, actorId, BINDING_KEPT_AFTER_RACING); }
-
-// An actor races ahead of the treaty it signed: it keeps keptShare of its binding (racing acts keep half, the Race
-// answer at the Threshold keeps nothing), and a binding worth telling is told broken, by the rules above.
-export function breakTreatyBinding(world, actorId, keptShare) {
-    const bindingBefore = treatyBindingOf(world, actorId);
-    if (bindingBefore < BINDING_BROKEN_BY_RACING) return;
-    addTreatyBinding(world, actorId, -(1 - keptShare) * bindingBefore);
-    const isRepeatedBreak = brokeWithin(world, actorId, REPEATED_BREAK_QUIET_SEASONS);
-    treatyBrokenTurnsOf(world)[actorId] = world.turn;
-    if (bindingBefore < BINDING_BREAK_IS_NEWS) return;
-    const isMajorState = Boolean(world.countries[actorId]) && world.countries[actorId].type === 'major';
-    const isLeadingBuilder = mostCapableActorIdsOf(world, 1)[0] === actorId;
-    addLogEntry(world, {
-        kind: 'diplomacy', actorId: actorId, importance: isRepeatedBreak ? 1 : isMajorState || isLeadingBuilder ? 3 : 2,
-        text: 'TREATY BROKEN: ' + displayName(world, actorId) + ' races ahead of the inspections it signed',
-    });
+const TREATY_SIGNING_ACTION_IDS = ['ai_safety_treaty', 'safety_pledge'];
+// Signing and withdrawing take turns in one place: a member is not shown the locked signing, nor an outsider the withdrawal.
+function isTreatyActionOfTheOtherSide(world, actorId, action) {
+    const isMember = isTreatyMember(world, actorId);
+    return (isMember && TREATY_SIGNING_ACTION_IDS.includes(action.id)) || (!isMember && action.id === 'withdraw_from_treaty');
 }
 
 // ── Applying changes ────────────────────────────────────────────────────────
@@ -2107,7 +2064,8 @@ export function applyChanges(world, actorId, changes) {
                     corporation.shares[change.countryId] = clamp((corporation.shares[change.countryId] || 0) + change.delta, 0, MAXIMUM_MARKET_SHARE);
                 }
                 break;
-            case 'treaty': bindByTreaty(world, change.actorId, change.delta); break;
+            case 'treatyJoin': joinTreaty(world, change.actorId); break;
+            case 'treatyWithdraw': withdrawFromTreaty(world, change.actorId, 'by its own decision'); break;
             case 'chokepoint': world.countries[actorId].chokepoint = (world.countries[actorId].chokepoint || 0) + change.delta; break;
             case 'programStage': world.nonStateActors[actorId].programStage = (world.nonStateActors[actorId].programStage || 0) + change.delta; break;
             case 'powerPoints': { const receiver = getActor(world, change.actorId); if (receiver) receiver.powerPoints += change.delta; break; }
@@ -2174,7 +2132,6 @@ export function performAction(world, actorId, actionId, targetId) {
     if (success) {
         if (expectedChanges) applyChanges(world, actorId, saturateCorporateChanges(world, actorType, typedTarget, expectedChanges));
         if (action.onSuccess) detail = action.onSuccess(world, actor, typedTarget) || '';
-        if (RACING_ACTION_IDS.includes(action.id)) breakTreatyByRacing(world, actorId);
     } else if (action.onFailure) {
         detail = action.onFailure(world, actor, typedTarget) || '';
     }
@@ -2213,7 +2170,7 @@ export function actionSuccessChance(world, actorId, action, targetId) {
 }
 
 // The changes an action is expected to make if it succeeds, scaled by the actor's doctrine.
-const SCALED_CHANGE_KINDS = ['param', 'politics', 'followers', 'world', 'share', 'softPower', 'research', 'dependence', 'influence', 'treaty'];
+const SCALED_CHANGE_KINDS = ['param', 'politics', 'followers', 'world', 'share', 'softPower', 'research', 'dependence', 'influence'];
 export function expectedChangesOf(world, actorId, action, targetId) {
     return whileWorldIsRead(world, function () { return expectedChangesWhileWorldIsRead(world, actorId, action, targetId); });
 }

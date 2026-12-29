@@ -70,8 +70,8 @@ the code disagree, the code is right, and this text is corrected. The checks are
 | `machineWarning`, `machineRule` | — | A loss-of-control warning; machine rule with its disposition and name (14.3) |
 
 World parameters (`world.globals`): `agiProgress` (the highest capability any actor has reached, 0–100; it never falls
-and keeps its old name for saves and events), `aiRisk` (0–100), `globalTension` (0–100), `treatyBindings` (the binding
-of each state and corporation, 0–1) and `treatyLevel` (the share of the world's frontier capability that is bound),
+and keeps its old name for saves and events), `aiRisk` (0–100), `globalTension` (0–100), `treatyMembers` (the members
+of the AI Safety Treaty) and `treatyLevel` (the share of the world's AI capability held by members),
 `leaderId` (the most capable actor) and `publicCapability` (what has been published).
 
 ## 4. Turn order (`endTurn` in `engine/simulation.js`)
@@ -85,7 +85,7 @@ The player acts during the season: actions, focuses, answers to questions. Then 
 4. Economy and society of every country; ideologies drift; regimes change.
 5. Wars are fought; crises open quarrels; machine states (warnings, takeovers, their wars, the Last Years).
 6. Dependence and corporate influence fade; factions and standing arrangements.
-7. World aggregates: treaty bindings fade, the treaty level, world AI risk, world tension (19.11).
+7. World aggregates: who signs and who leaves the AI Safety Treaty, the treaty level, world AI risk, world tension (19.11).
 8. Events roll (tech drivers × conditions); effects apply.
 9. The course of the world: the events of the Upheaval, the forks, the Ruin (19.1).
 10. The calendar moves; income is paid; the Threshold is announced; the season's questions are raised; focuses advance;
@@ -136,7 +136,7 @@ minus repression in free societies, plus propaganda and surveillance in autocrac
 **Research.** Output grows with GDP (states), footprint (corporations) or follower economy (movements). It bends at
 3 000 points a year and never passes 6 000. Export controls and cyber operations suppress a target's output (capped at −60%).
 Techs diffuse by holder share, age and openness; progress on a project that arrives by leak or theft carries over.
-Frontier technologies cost more the slower the frontier moves (19.2), and a treaty binding slows its own holder (19.11).
+Frontier technologies cost more the slower the frontier moves (19.2); members of the AI Safety Treaty may not research its banned technologies (19.11).
 
 **World.** The highest capability reached never falls. World AI risk is read from the risk the ten riskiest actors'
 own systems carry (19.11). Tension reverts toward `25 + 10 × wars`, and 25 more during a world war; each new
@@ -427,7 +427,7 @@ The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 
 The five former world endings (`terminal` events) each happen once and change the world instead of ending it: three
 states delegate to machines; a worldwide ban rolls the frontier back (the Accord: every great power and every
-corporation is bound by treaty at least 0.8); the economy collapses by a fifth; three states are bought by their
+corporation signs the AI Safety Treaty and gives up what it bans); the economy collapses by a fifth; three states are bought by their
 corporations; total surveillance secures the autocracies.
 
 ### 14.5 Three rules of scale (`engine/actions.js`)
@@ -468,9 +468,8 @@ even then, up to five.
 **Offers.** Each kind is made at most three times a game, never twice within three years, with a first, a second and a
 third wording; no offer, crisis or question of the Reckoning is asked a fourth time. Hostile acts are not capped.
 - States: a corporation's tax holiday (Ages I–II), a great power asking which side you are on, exiles asking asylum,
-  mutual AI inspections (great powers; accepting binds both sides +0.1 by the rules of a treaty, with their laboratories
-  and a third of it for their camps; "accept and hide the real work" binds only the other side, with a 35% chance of
-  being caught), the idle march (Ages II–III), refugees from the machine states (Age III).
+  the invitation to sign the AI Safety Treaty (from its champion, the most democratic and careful member state; nobody
+  asks while it has no member state; a player who cannot sign yet may promise to), the idle march (Ages II–III), refugees from the machine states (Age III).
 - Corporations: an antitrust inquiry, a defence contract, a price war (Ages I–II), the engineers' letter (Ages II–III),
   an order from a machine state (Age III).
 - Movements: a quiet donor, a joint campaign, a ministry's warning, the idle who ask to join (Ages II–III), refugees
@@ -632,7 +631,7 @@ and the page WHAT THE NUMBERS MEAN in the ledger. The ledger ranks by any column
 
 Defined: world AI risk, world tension, leading AI, AI capability present, compute, trade dependence, alienation,
 tradition, legitimacy, unrest, AI policy, surveillance, AI adoption, unemployment, GDP, power points, footprint,
-followers, treaty binding, the Threshold, machine state, Guardian, Sovereign, Recluse, cause.
+followers, the AI Safety Treaty, the Threshold, machine state, Guardian, Sovereign, Recluse, cause.
 
 ## 19. The future-history revision
 
@@ -691,7 +690,7 @@ from an earlier section, this one holds.
 - Published knowledge follows the leader at 45% of its capability, slowly (15% of the gap a year). Releasing weights
   puts 85% of the releaser's capability into everybody's hands at once.
 - **Frontier research is slowed on the cost side**: a frontier technology costs its listed price ÷ the frontier pace of
-  the actor, `0.42 × (1 + 0.5 × race intensity) × (1 − 0.25 × the actor's treaty binding)`, × 0.6 while the chip
+  the actor, `0.42 × (1 + 0.5 × race intensity)`, × 0.6 while the chip
   strait is at war. Race intensity is the AI policy of the great economies, weighted by GDP (−1 … +1).
 - A state is taken over by its machines (14.3) according to the capability at work **in it** (from 70), only after
   the Threshold.
@@ -754,7 +753,7 @@ the pointer does not bring down the menu bar of macOS.
 | CHRONICLE | The history; a second page lists every act of the last seasons | — |
 
 - A greyed action stands in the place where it will appear; its hover text says in words what would unlock it. A racing
-  action says beforehand how much treaty binding it breaks and whether the world is told (19.11).
+  action is locked to a member of the AI Safety Treaty, and says so under its button (19.11).
 - **Each tag fits one screen** on a desktop window. DOMESTIC and the second page of STRATEGY are packed into
   blocks that stand side by side (`packIntoBlocks`), with every number on one line. The LEDGER scrolls its table under
   a fixed header. The CHRONICLE is a log and grows.
@@ -830,7 +829,7 @@ Last run: the committed tree after W4-G, 20 seeds. All 12 checks pass.
   moment already passed as shown), and the season report then leads with it.
 - **What changes now**, as the pages say it:
   - the Upheaval: the AI policy question THE WORK and the long goal of the player's course open;
-  - the Threshold: the systems count in full, binding protects at most 35%, the floor of about 25 under world AI risk,
+  - the Threshold: the systems count in full, the floor of about 25 under world AI risk,
     takeovers become possible, THE SWITCH opens (19.10);
   - the Reckoning: states can Sabotage a Machine State, wage a War of Liberation and, when warned, Restore Human
     Control; corporations can Cut Off a Machine State; movements can Organise Inside; THE SETTLEMENT and THE LAST CHAPTER
@@ -861,8 +860,7 @@ Last run: the committed tree after W4-G, 20 seeds. All 12 checks pass.
   (published capability at 75 or more).
 - **What changes in the rules:**
   - the systems of the world count ×(1 + 0.1 × years since the Threshold), up to ×1.5 after five years, instead of ×0.5;
-  - a treaty binding takes at most 35% off its holder's own risk, instead of 70%;
-  - world AI risk tends to at least `25 × (1 − 0.35 × the binding of the leading actor)`;
+  - world AI risk tends to at least 25: no treaty calls back a machine that is already built;
   - states can lose their government to their machines (14.3);
   - THE SWITCH opens in the AI policy tree, and the cause Human hands is tested from now on (20.3).
 - **The decision.** The heaviest question of the game, asked once. Its answers depend on how the holder stands to the
@@ -873,45 +871,62 @@ Last run: the committed tree after W4-G, 20 seeds. All 12 checks pass.
 
 | Kind | Answers |
 |---|---|
-| State | **Bind yourself and call for a pause** (30 PP): your binding to 100%, fading 3% a year; takeover risk ×0.8 for good; your own laboratories bound at least 50%; great powers with AI policy +0.10 or lower may join at 50% (chance 0.5 − their AI policy, between 20% and 90%); tension −3. **Race to match it / Press your lead**: research ×1.3 and takeover risk ×1.4 for good (never above 50% a year); your binding to nothing, told as TREATY BROKEN if it was 30% or more; AI policy +0.2; tension +3. The third answer by holder: yourself — **Open it to the world** (the weights are published; legitimacy +3, tension −3); home — **Take it into the state** (40 PP; its builder gets your binding and keeps 30% of its influence over you; research ×1.15, takeover risk ×1.2; tension +2); camp or rival — **Demand inspections** (20 PP; 70% in your camp, 45% for a great power asking a rival, otherwise 25%: the holder's binding +0.4; otherwise tension +1 in the camp, +3 with a rival); rival also — **Strike at it** (50 PP; the holder loses all the work on its next project; tension +8; 40% that it is traced to you: legitimacy −4, tension +5 more); public — **Guard your own switches** (30 PP; takeover risk ×0.6, risk carried ×0.85, research ×0.9). |
-| Corporation | **Bind yourself and call for a pause** (25 PP; your binding to 100%; your home state may join at 50% if its AI policy is +0.10 or lower; influence at home +4). **Race**: research ×1.3 and risk carried ×1.4 for good; your binding to nothing; market share ×1.05 everywhere. The third: yourself — **Release the weights** (market share ×1.08, income −5% for good); home — **Work for your government** (income +15%, risk carried ×1.15, influence +8, your binding becomes the state's); public — **Sell safeguards to everyone** (income +10%, risk carried ×0.8, research ×0.9); rival — **Hire its builders away** (40 PP; research ×1.2; the holder's next project loses half its work). |
-| Movement | **Call the world to pause** (20 PP; great powers may join at 0.6 of the chance; your following at your base +1 point; tension −2). Unless you hold it: **Expose its builders** (20 PP; 55%: the holder's binding +0.3 and your following +0.5 point; otherwise your following there falls). The third: yourself — **Open it to the world** (your following ×1.05 everywhere); public — **Teach people to live without it** (15 PP; following +1.5 points and tradition +4 at your base; research ×0.8, risk carried ×0.7); otherwise — **Welcome the new age** (income +10%; following +1 point and AI policy +0.05 at your base). |
+| State | **Sign the treaty and call for a pause** (30 PP): you sign the AI Safety Treaty (the conditions of AI policy and adoption are waived in the fright of the moment) and your AI policy goes to 0 at most; if you still cannot sign, your laboratories open to inspection (risk carried ×0.85); takeover risk ×0.8 for good; great powers outside the treaty with AI policy +0.10 or lower that could sign may do so (chance 0.5 − their AI policy, between 20% and 90%); tension −3. **Race to match it / Press your lead**: research ×1.3 and takeover risk ×1.4 for good (never above 50% a year); you withdraw from the treaty if you can, and the world is told; AI policy +0.2; tension +3. The third answer by holder: yourself — **Open it to the world** (the weights are published; legitimacy +3, tension −3); home — **Take it into the state** (40 PP; a member withdraws first; its builder keeps 30% of its influence over you; research ×1.15, takeover risk ×1.2; tension +2); camp or rival — **Demand inspections** (20 PP; 70% in your camp, 45% for a great power asking a rival, otherwise 25%: the holder's risk carried ×0.8 for good; otherwise tension +1 in the camp, +3 with a rival); rival also — **Strike at it** (50 PP; the holder loses all the work on its next project; tension +8; 40% that it is traced to you: legitimacy −4, tension +5 more); public — **Guard your own switches** (30 PP; takeover risk ×0.6, risk carried ×0.85, research ×0.9). |
+| Corporation | **Sign the treaty and call for a pause** (25 PP; you sign; your home state may sign with its laboratories if its AI policy is +0.10 or lower and it could sign; influence at home +4). **Race**: research ×1.3 and risk carried ×1.4 for good; you withdraw if you can; market share ×1.05 everywhere. The third: yourself — **Release the weights** (market share ×1.08, income −5% for good); home — **Work for your government** (income +15%, risk carried ×1.15, influence +8); public — **Sell safeguards to everyone** (income +10%, risk carried ×0.8, research ×0.9); rival — **Hire its builders away** (40 PP; research ×1.2; the holder's next project loses half its work). |
+| Movement | **Call the world to pause** (20 PP; great powers may join at 0.6 of the chance; your following at your base +1 point; tension −2). Unless you hold it: **Expose its builders** (20 PP; 55%: the holder's risk carried ×0.85 for good and your following +0.5 point; otherwise your following there falls). The third: yourself — **Open it to the world** (your following ×1.05 everywhere); public — **Teach people to live without it** (15 PP; following +1.5 points and tradition +4 at your base; research ×0.8, risk carried ×0.7); otherwise — **Welcome the new age** (income +10%; following +1 point and AI policy +0.05 at your base). |
 
-### 19.11 Treaties bind who signs them (`engine/capability.js`, `engine/actions.js`, `engine/simulation.js`)
+### 19.11 The AI Safety Treaty: one treaty, member or not (`engine/treaty.js`, `engine/capability.js`)
 
-- **A binding for each actor.** Every state and corporation has a treaty binding from 0 to 1
-  (`world.globals.treatyBindings`): how far it has bound its own AI to slower, inspected work. It fades by 3% a year
-  unless it is renewed.
-- **The strength of the treaties** (`treatyLevel`) is the share of the world's frontier capability that is bound: the
-  sum of each actor's capability × its binding, over the sum of all capability. A treaty without the leading builders
-  is worth little, by arithmetic.
-- **What binds:**
-  - *Champion an AI Safety Treaty* (45 PP; democracies, anarcho-liberal and authoritarian states): adds
-    `0.2 × strength`, strength = 1, +1 with the International AI Treaty, + safety/40, with diminishing returns, to the
-    signer and to the laboratories at home (not to one that broke within the last year), and a third of it to each
-    state of its bloc or clientele whose AI policy is 0 or lower; AI policy −0.1.
-  - *Bind Your Own Models* (30 PP; a player corporation only): its own binding +0.15.
-  - Mutual inspections (15): +0.1 to each side by the same rules. The answers at the Threshold (19.10). The Accord
-    turning point: every great power and corporation at least 0.8.
-- **What a binding does**, to its own holder only: it takes up to 70% × binding off the risk the holder's own systems
-  carry (35% after the Threshold), and it slows the holder's frontier research (19.2: the pace × (1 − 0.25 × binding)).
-  It does not lower the risk of anyone else, and there is no world-wide treaty factor on risk.
-- **Breaking.** Accelerate AI, an AI Megaproject, a Research Sprint and Open-Sourcing a Model each halve a binding of
-  0.1 or more. From 0.3 the world is told TREATY BROKEN: importance 3 for a great power or the leading builder, 2
-  otherwise, and 1 for a second break by the same actor within three years. The Race answer at the Threshold sets the
-  binding to nothing. A racing action says before it is taken how much binding it breaks and whether the world is told.
-- **The computer weighs a break.** A computer-played actor bound at 0.3 or more counts a loss of `1.0 × binding ×
-  (1 − drive)` against every racing option. The drive is 0.4 for an actor whose objective is the race (a corporation
-  of aggression 0.8 or more, a state whose values weigh AI mastery 1 or more), and rises to 1 as the other side of the
-  race (the free peoples against the autocracies) leads by up to 12 points of capability.
-- **World AI risk** (`updateGlobals`, `riskCarriedByActor`). Each actor's own systems carry
-  `max(0, risk of its techs − 0.6 × its own safety − 0.4 × the best safety anywhere) × (1 − cut × binding) × its lasting
-  riskCarried factor`, the cut being 0.7 before the Threshold and 0.35 after. The ten riskiest are summed, multiplied by
-  the world's AI policy factor `(1 + 0.6 × the GDP-weighted AI policy) / 1.185` (between 0.4 and 1.5), and by 0.5 before
-  the Threshold or `1 + 0.1 × years since` (up to 1.5) after it. The systems risk is `100 × (1 − e^(−total/400))`.
-  After the Threshold the target is at least `25 × (1 − 0.35 × the leader's binding)`. Every war adds 2.5 and a world
-  war 8 more. World AI risk moves 30% a year toward its target. Restraint delays and softens the showdown; it does not
-  switch it off.
+The treaty is a side of the game: the treaty camp (careful democracies) against the laissez-faire builders and the
+autocracies who race. Membership is yes or no; there are no percentages of binding.
+
+- **Members** (`world.globals.treatyMembers`: `{ actorId: { joinedTurn, boundById } }`). A state signs with every
+  laboratory at home: they are bound by its law (`boundById` = the state) and leave with it. A corporation can sign for
+  itself. A bloc's members are not signed by their leader.
+- **What it bans.** A member may not research or hold Recursive Self-Improvement, Self-Replicating AI Agents,
+  Inter-AGI Games, Latent-Space Agent Protocols, Pandemic Engineering, Autonomous Bioweapon Design or Launch on Inference
+  (`TREATY_BANNED_TECH_IDS`; `techIsAvailableTo` and `grantTech` refuse them, so no leak or diffusion brings them
+  either). The tech tree shows them closed: "Banned by the AI Safety Treaty, which you signed". A member may not race:
+  Accelerate AI, an AI Megaproject, a Research Sprint and Open-Sourcing a Model are locked ("Not while you are a member
+  of the AI Safety Treaty: withdraw first").
+- **Who may sign** (`treatySigningBlockerOf`, which names the first unmet condition): a state that is not machine-ruled,
+  whose AI policy is 0 or lower, whose AI adoption is at most 25%, at least 60% of whose people stand for democracy (50%
+  with the International AI Treaty technology), whose surveillance is at most 60 and legitimacy at least 50, and neither
+  it nor a laboratory at home holds a banned technology. A corporation may sign if it holds none. A country of high AI
+  openness cannot sign: it must first hold its AI back and keep it out of most of its economy.
+- **Signing and leaving.** The player signs by *Sign the AI Safety Treaty* (state: 45 PP, DIPLOMACY; corporation: 30 PP,
+  TECHNOLOGY) and leaves by *Withdraw from the AI Safety Treaty* (15 PP or 10 PP). A laboratory bound by its home law
+  cannot withdraw by itself. Every signature and every withdrawal is logged as TREATY / TREATY WITHDRAWAL, importance 3
+  for the player, a great power or a leading builder, else 2; the season report has a line for them.
+- **The computer's states** (`updateTreatyMemberships`, every season; never the player):
+  - a state that may sign does so at 55% a year if a democracy, 15% if authoritarian, 12% if anarcho-liberal, never if
+    totalitarian; × 0.3 if it or a laboratory at home is among the three most capable actors; not within four years of
+    its own withdrawal;
+  - a member leaves at 60% a year once its AI policy is above +0.3; and, before the Threshold, at 8% a year (×2 for an
+    autocracy) while the best racer has capability 80 or more and leads the best member by 20 points or more;
+  - a member holds its own AI policy down by 0.04 a year, to −0.3;
+  - **the pull of the camp**: a non-member whose people stand at least 55% for democracy and whose AI policy is +0.25 or
+    lower loses 0.02 a year of AI policy per member state (up to four) plus 0.06 a year × fear (world AI risk 25 → 75),
+    down to −0.3.
+- **The invitation** (decision `inspection`): the treaty's champion — the member state scoring highest on democracy
+  − AI policy, +1 for a great power — asks a state player outside it to sign. With no member state nobody asks. If the
+  player cannot sign yet, it may promise (AI policy −0.1, legitimacy +1).
+- **A side in diplomacy** (`values.js`): two members' relation +0.15; a member and a non-member whose AI policy is
+  above +0.3, −0.15.
+- **The world's figure** (`treatyLevel`): the share of the world's AI capability held by members. It is shown as "Treaty
+  members hold 34% of the world's AI". Above 0.3 a desperate belligerent strikes with nuclear weapons half as often and
+  threatened states hand their weapons to machines at 0.4 of the rate (`conflict.js`); THE ACCORD needs 0.5. The Accord turning point signs every great power and every laboratory, which give up
+  the banned technologies.
+- **What membership does to risk.** Nothing directly: a member carries less risk because it holds none of the riskiest
+  technologies. World AI risk (`riskCarriedByActor`): each actor's own systems carry
+  `max(0, risk of its techs − 0.6 × its own safety − 0.4 × the best safety anywhere) × its lasting riskCarried factor`.
+  The ten riskiest are summed, multiplied by the world's AI policy factor `(1 + 0.6 × the GDP-weighted AI policy) /
+  1.185` (between 0.4 and 1.5), and by 0.5 before the Threshold or `1 + 0.1 × years since` (up to 1.5) after it. The
+  systems risk is `100 × (1 − e^(−total/400))`. After the Threshold the target is at least 25. Every war adds 2.5 and a
+  world war 8 more. World AI risk moves 30% a year toward its target.
+- **Old saves**: a binding of 0.15 or more becomes membership.
+- **The map**: the Treaty view colours members, racers (AI policy above +0.3) and the rest, with the number of member
+  states and their share of the world's AI.
 
 ### 19.12 The Reckoning: every kind of actor has a hand in it, and its own stories
 
@@ -954,7 +969,7 @@ When the player's state — or a corporation's or movement's home — gets a LOS
 CONTROL stops the game, once for each warning (`world.shownControlWarnings`, saved). It says how many seasons are left
 before the warning is settled (`WARNING_SEASONS`, 4), and offers Restore Human Control with its price and chance and a
 button (states only). It also gives the yearly chance of a takeover as things stand, the lasting takeover factor left by
-the player's answers, the AI policy and the treaty binding, each with what lowers it.
+the player's answers, the AI policy and membership of the AI Safety Treaty, each with what lowers it.
 
 ## 20. The open game: causes (`engine/causes.js`)
 
@@ -973,9 +988,9 @@ human states. A cause that names a finale holds by the same test as that finale 
 
 | Cause | Measures | Holds when |
 |---|---|---|
-| Human hands | economy under machine rule, world AI risk, frontier AI bound by treaty | machines hold less than 10% of the world economy |
+| Human hands | economy under machine rule, world AI risk, world AI held by members of the AI Safety Treaty | machines hold less than 10% of the world economy |
 | A free world | people under governments they can remove; people under human governments they cannot remove | THE FREE WORLD's test |
-| Stop at the threshold | how far the world pushes AI, frontier AI bound by treaty, world AI risk | THE ACCORD's test |
+| Stop at the threshold | how far the world pushes AI, world AI held by members of the AI Safety Treaty, world AI risk | THE ACCORD's test |
 | The machine age, for everyone | work done by AI, unemployment, alienation | AI adoption 50% or more, unemployment 15% or less, machines under 20% |
 | Keep the old ways | tradition, alienation | tradition at least 45% of its 2027 level, machines under 20% |
 | No great war | world tension, world wars, nuclear strikes | no world war and no nuclear strike |
@@ -1010,8 +1025,8 @@ so ("A company has almost no lever for free government"; "A movement has no leve
   strongest rival (the player still lives in its trade) and the two actors whose conduct pushes the cause's first
   measure the other way most (`adversariesOf`). Four are ranked and kept in `world.causeAdversaries`; they are named
   again once a year and whenever the cause changes.
-- Who they are, by cause: for Human hands and Stop at the threshold, the most capable actors that push AI hardest with
-  the lowest binding (capability × AI push × (1 − binding)); for A free world, the largest autocracies by GDP; for
+- Who they are, by cause: for Human hands and Stop at the threshold, the most capable actors outside the AI Safety Treaty
+  that push AI hardest (capability × AI push); for A free world, the largest autocracies by GDP; for
   Order, the largest democracies by GDP; for No great war, those at war or raising tension; for The company world, the
   strictest regulators (AI policy below +0.5, and each company banned); for The machine age, the automated states with
   the most people out of work; for Keep the old ways, the states that automate the most people; for Hand it over, the
