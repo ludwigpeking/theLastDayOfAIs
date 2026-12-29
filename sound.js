@@ -432,12 +432,15 @@ const MUSIC_MODE_STORAGE_KEY = 'lastDayOfAIs.musicMode';
 const ALBUM_VOLUME = 0.32;
 const ALBUM_FADE_SECONDS = 3;
 // The overture opens every session; the requiem follows the finale cue on the ending screen.
-const OVERTURE_TRACK = { file: 'music/the-glacial-overture.mp3', title: 'The Glacial Overture' };
-const ENDING_TRACK = { file: 'music/requiem-humano-generi.mp3', title: 'Requiem Humano Generi' };
-const VIOLA_TRACK = { file: 'music/the-violas-patient-rise.mp3', title: 'The Viola\'s Patient Rise' };
-const LUX_TRACK = { file: 'music/lux-in-silicio.mp3', title: 'Lux in Silicio' };
-const BELL_TRACK = { file: 'music/the-bells-last-toll.mp3', title: 'The Bell\'s Last Toll' };
-const NO_TRANSCRIPT_TRACK = { file: 'music/no-transcript.mp3', title: 'No Transcript' };
+// volumeFactor evens the tracks out: each is brought to the loudness of the quietest-sounding, by its measured integrated
+// loudness (EBU R128, target -16.5 LUFS). "No Transcript" is cut much further: drums and guitar without pause sound far
+// louder than an orchestra at the same measured loudness.
+const OVERTURE_TRACK = { file: 'music/the-glacial-overture.mp3', title: 'The Glacial Overture', volumeFactor: 1.08 };      // -17.2 LUFS
+const ENDING_TRACK = { file: 'music/requiem-humano-generi.mp3', title: 'Requiem Humano Generi', volumeFactor: 0.94 };       // -16.0 LUFS
+const VIOLA_TRACK = { file: 'music/the-violas-patient-rise.mp3', title: 'The Viola\'s Patient Rise', volumeFactor: 0.97 };  // -16.2 LUFS
+const LUX_TRACK = { file: 'music/lux-in-silicio.mp3', title: 'Lux in Silicio', volumeFactor: 0.85 };                      // -15.1 LUFS
+const BELL_TRACK = { file: 'music/the-bells-last-toll.mp3', title: 'The Bell\'s Last Toll', volumeFactor: 1 };              // -16.5 LUFS
+const NO_TRANSCRIPT_TRACK = { file: 'music/no-transcript.mp3', title: 'No Transcript', volumeFactor: 0.4 };               // -15.6 LUFS, and dense
 // The next track is drawn from the list of the world's age. "Turbine Takeoff" is in none of them: measured in the
 // browser it is the loudest and densest track of the album (RMS -16.4 dB, the highest floor of all), so it does not
 // meet "nothing noisy". "No Transcript", the busiest of the rest, plays only in the Long Boom.
@@ -545,7 +548,7 @@ function isMusicHeld() { return Date.now() < musicHeldUntilMilliseconds; }
 const MUSIC_SHARE_UNDER_VOICE = 0.25;
 const VOICE_FADE_SECONDS = 0.8;
 let isMusicUnderVoice = false;
-function albumVolumeNow() { return ALBUM_VOLUME * (isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1); }
+function albumVolumeNow() { return ALBUM_VOLUME * (albumTrack && albumTrack.volumeFactor ? albumTrack.volumeFactor : 1) * (isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1); }
 export function setMusicUnderVoice(isVoiceSpeaking) {
     if (isMusicUnderVoice === Boolean(isVoiceSpeaking)) return;
     isMusicUnderVoice = Boolean(isVoiceSpeaking);
