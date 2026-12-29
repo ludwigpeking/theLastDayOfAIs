@@ -53,7 +53,7 @@ const CORPORATION_STRATEGIES = [
         avoided: [] },
     { id: 'capture', name: 'Capture: own the governments',
         weights: { lobby_government: 3, revolving_door: 3, media_campaign: 1, corporate_takeover: 2, state_contracts: 3, dictate_ai_law: 2, public_laboratories: 2, private_army: 1 },
-        avoided: [] },
+        avoided: [], prefersLargeTargets: true },
     { id: 'opportunist', name: 'Opportunist: whatever looks best this season', weights: {}, avoided: [], followsTaste: true },
     { id: 'passive', name: 'Passive: does nothing', weights: {}, avoided: [], isPassive: true },
 ];
@@ -108,6 +108,8 @@ function chooseFocusFor(world, actorId, strategy) {
     return best ? best.focus : null;
 }
 
+// A target at least this share of the world economy counts in full for a strategy that prefers large targets.
+const LARGE_TARGET_ECONOMY_SHARE = 0.04;
 function chooseActionFor(world, actorId, strategy, takenThisSeason) {
     const actor = getActor(world, actorId);
     const spendable = actor.powerPoints - POWER_POINT_RESERVE;
@@ -116,7 +118,10 @@ function chooseActionFor(world, actorId, strategy, takenThisSeason) {
         const actionId = option.action.id;
         if (option.cost > spendable || strategy.avoided.includes(actionId)) continue;
         if ((takenThisSeason[actionId] || 0) >= SAME_ACTION_PER_SEASON) continue;
-        const weight = weightOf(strategy, actionId);
+        // A strategy that wants governments that count aims at states that are a real share of the world economy.
+        const targetCountry = option.targetId ? world.countries[option.targetId] : null;
+        const targetFactor = strategy.prefersLargeTargets && targetCountry ? Math.min(1, Math.max(0.05, gdpShareOf(world, targetCountry.id) / LARGE_TARGET_ECONOMY_SHARE)) : 1;
+        const weight = weightOf(strategy, actionId) * targetFactor;
         if (!strategy.followsTaste && weight <= 0) continue;
         const taste = estimateOptionValue(world, actorId, option);
         const value = strategy.followsTaste ? taste : weight + TASTE_SHARE * taste;

@@ -2,6 +2,7 @@
 // parameter changes) and the score of the player (indicators measured against the start).
 import { POLITICAL_IDEOLOGIES } from './schema.js';
 import { isTreatyMember } from './capability.js';
+import { capturedReachOf } from './victory.js';
 
 // The AI Safety Treaty is a side: its members trust each other, and distrust the states outside it that push AI hard.
 const TREATY_FELLOW_RELATION = 0.15;
@@ -26,7 +27,8 @@ export const IDEAL_POLICIES = {
     alib:          { aiPolicy: 0.95, welfare: 0.15, surveillance: 10, internetOpenness: 1.0 },
 };
 
-export const CORPORATION_VALUE_WEIGHTS = { footprint: 2.0, reach: 0.6, techs: 0.8, adoption: 0.3, freedom: 0.4, bans: 0.5 };
+// governments: the share of the world economy ruled by governments you have captured, as the objective counts it (0.16 is the goal).
+export const CORPORATION_VALUE_WEIGHTS = { footprint: 2.0, reach: 0.6, techs: 0.8, adoption: 0.3, freedom: 0.4, bans: 0.5, governments: 6.0 };
 export const NONSTATE_VALUE_WEIGHTS = { followers: 2.0, strongholds: 0.8, aiAgenda: 1.0, ideologyAgenda: 0.8, traditionAgenda: 0.6, chaos: 0.4, enemyHarm: 0.8 };
 
 const REGIME_POSITION = { alib: 0, democracy: 1, authoritarian: 2, totalitarian: 3 };
@@ -153,6 +155,7 @@ function corporationIndicatorSnapshot(world, corporation) {
         adoption: gdpWeightedMean(world, 'aiAdoption'),
         freedom: presentCountries.length ? policySum / presentCountries.length : 0,
         bans: Object.keys(corporation.bannedIn).length,
+        governments: capturedReachOf(world, corporation),
     };
 }
 
@@ -234,6 +237,7 @@ export function computeScore(world, actorId) {
             adoption: now.adoption - base.adoption,
             freedom: now.freedom - base.freedom,
             bans: -(now.bans - base.bans) / 5,
+            governments: now.governments - (base.governments || 0),
         };
     } else {
         const now = nonStateIndicatorSnapshot(world, actor);

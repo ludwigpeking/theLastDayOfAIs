@@ -3871,7 +3871,7 @@ const INDICATOR_LABELS = {
     prosperity: 'PROSPERITY (vs world)', legitimacy: 'LEGITIMACY', stability: 'STABILITY', liberty: 'LIBERTY', control: 'CONTROL',
     equality: 'EQUALITY', employment: 'EMPLOYMENT', tradition: 'TRADITION', military: 'MILITARY (vs world)', aiMastery: 'AI MASTERY (vs world)',
     ideologicalReach: 'IDEOLOGICAL REACH', purity: 'IDEOLOGICAL PURITY', bloc: 'BLOC SIZE', footprint: 'FOOTPRINT (vs rivals)', reach: 'MARKETS',
-    techs: 'TECH LEAD', adoption: 'GLOBAL AI ADOPTION', freedom: 'DEREGULATION', bans: 'BANS', followers: 'FOLLOWERS (vs movements)',
+    techs: 'TECH LEAD', adoption: 'GLOBAL AI ADOPTION', freedom: 'DEREGULATION', bans: 'BANS', governments: 'CAPTURED GOVERNMENTS', followers: 'FOLLOWERS (vs movements)',
     strongholds: 'STRONGHOLDS', aiAgenda: 'AI AGENDA', ideologyAgenda: 'IDEOLOGY AGENDA', traditionAgenda: 'TRADITION AGENDA', chaos: 'CHAOS', enemyHarm: 'ENEMIES WEAKENED',
 };
 
