@@ -27,7 +27,7 @@ import { playTurnForActor, chooseResearch, estimateOptionValue } from './ai.js';
 import { computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES } from './values.js';
 import { availableTechsFor, researchCostForActor, researchOutputOf } from './research.js';
 import {
-    FOCUS_TREES, AI_POLICY_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, beginFocusTree, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
+    FOCUS_TREES, AI_POLICY_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, beginFocusTree, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     chooseFocusAutomatically, validateFocusTrees,
 } from './focuses.js';
 import { eventOutlookForCountry, terminalOutlook } from './eventSystem.js';
@@ -58,7 +58,7 @@ export function setResearch(world, actorId, techId) {
 }
 
 export {
-    FOCUS_TREES, AI_POLICY_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
+    FOCUS_TREES, AI_POLICY_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     chooseFocusAutomatically, validateFocusTrees,
     buildGameData, DATA_FILES, endTurn, continueWithoutPlayer, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,

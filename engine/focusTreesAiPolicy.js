@@ -1,5 +1,5 @@
-// The second focus tree: what the player does about AI itself. Every player walks one beside the tree of their
-// own course, and one focus of each can be under way at the same time.
+// The second focus tree: what the player does about AI itself. Every player has one beside the tree of their own
+// course; one focus is under way at a time, from either tree.
 //
 // It has six questions, one under the other. Each has three answers that close each other for good. Each question
 // after the first opens when the world has come that far, or in a fixed year, whichever comes first, so that a world

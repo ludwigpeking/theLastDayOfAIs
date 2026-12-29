@@ -2,7 +2,8 @@
 // company or movement really has, takes a few seasons, and leaves something lasting behind. Some focuses close
 // each other for good: choosing is the point. The trees themselves are in focusTrees.js.
 //
-// Every player walks two trees at once, one focus of each under way:
+// Every player has two trees, and one focus under way at a time, from either of them: each time a focus ends, the
+// player chooses between its own course and what it does about the machines.
 //   'course'    the tree written for this one country, company or movement (focusTrees.js)
 //   'aiPolicy'  what it does about AI itself, the same questions for every player of its kind (focusTreesAiPolicy.js)
 //
@@ -428,7 +429,17 @@ export function currentFocusOf(world, actorId, trackId) {
 
 // ── Choosing ────────────────────────────────────────────────────────────────
 
-// Starts a focus. A focus already under way in the same tree is abandoned: its seasons and its price are lost.
+// The one focus under way, in whichever tree: { focus, seasonsLeft, trackId } or null.
+export function runningFocusOf(world, actorId) {
+    for (const trackId of FOCUS_TRACK_IDS) {
+        const current = currentFocusOf(world, actorId, trackId);
+        if (current) return { focus: current.focus, seasonsLeft: current.seasonsLeft, trackId: trackId };
+    }
+    return null;
+}
+
+// Starts a focus. One focus is under way at a time, from either tree: a focus already under way, in this tree or the
+// other, is abandoned, and its seasons and its price are lost.
 export function startFocus(world, actorId, focusId) {
     if (!focusTreeOf(world, actorId)) return { ok: false, text: 'you have no focus tree' };
     const actor = getActor(world, actorId);
@@ -440,6 +451,7 @@ export function startFocus(world, actorId, focusId) {
     const cost = entry.focus.cost || 0;
     if (actor.powerPoints < cost) return { ok: false, text: 'needs ' + cost + ' power points' };
     actor.powerPoints -= cost;
+    for (const trackId of FOCUS_TRACK_IDS) abandonFocus(world, actorId, trackId);
     trackState.currentId = focusId;
     trackState.seasonsDone = 0;
     if (entry.focus.campaign) trackState.currentCampaign = entry.focus.campaign; else delete trackState.currentCampaign;
@@ -537,7 +549,8 @@ function applySeasonalEffects(world, actorId) {
     }
 }
 
-// One season passes for both trees of the actor. Returns the focuses completed this season (none, one or two).
+// One season passes for the actor's focus. Returns the focuses completed this season: none or one (two only in a game
+// saved when both trees could run a focus at once).
 export function advanceFocus(world, actorId) {
     if (!focusTreeOf(world, actorId)) return [];
     const actor = getActor(world, actorId);
@@ -556,23 +569,27 @@ export function advanceFocus(world, actorId) {
     return completedFocuses;
 }
 
-// For bots and command-line tools: takes a direction as soon as one is open (it brings the doctrine), otherwise the
-// first open focus, top row first, left to right.
+// For bots and command-line tools, when nothing is under way: takes a direction as soon as one is open (it brings the
+// doctrine), otherwise the first open focus of either tree, top row first; between two of one row, the tree with fewer
+// focuses completed, then left to right.
 export function chooseFocusAutomatically(world, actorId) {
     const actor = getActor(world, actorId);
-    if (!focusTreeOf(world, actorId)) return null;
-    let firstStarted = null;
+    if (!focusTreeOf(world, actorId) || runningFocusOf(world, actorId)) return null;
+    // Something new comes before a campaign fought again; of the renewals, the last rows (which leave more) first.
+    function rankOf(focus) { return focus.doctrine ? -1 : focus.campaign ? 200 - focus.row : focus.row; }
+    const candidates = [];
     for (const trackId of FOCUS_TRACK_IDS) {
-        if (trackStateOf(actor, trackId).currentId) continue;
-        const open = listFocuses(world, actorId, trackId).filter(function (entry) { return entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints; });
-        // Something new comes before a campaign fought again; of the renewals, the last rows (which leave more) first.
-        function rankOf(focus) { return focus.doctrine ? -1 : focus.campaign ? 200 - focus.row : focus.row; }
-        open.sort(function (first, second) { return rankOf(first.focus) - rankOf(second.focus) || first.focus.column - second.focus.column; });
-        if (!open.length) continue;
-        startFocus(world, actorId, open[0].focus.id);
-        firstStarted = firstStarted || open[0].focus;
+        const completedCount = Object.keys(trackStateOf(actor, trackId).completed).length;
+        for (const entry of listFocuses(world, actorId, trackId)) {
+            if (entry.status === 'available' && (entry.focus.cost || 0) <= actor.powerPoints) candidates.push({ focus: entry.focus, completedCount: completedCount });
+        }
     }
-    return firstStarted;
+    if (!candidates.length) return null;
+    candidates.sort(function (first, second) {
+        return rankOf(first.focus) - rankOf(second.focus) || first.completedCount - second.completedCount || first.focus.column - second.focus.column;
+    });
+    startFocus(world, actorId, candidates[0].focus.id);
+    return candidates[0].focus;
 }
 
 // ── Checking the trees (run by tools/validate-focuses.mjs) ──────────────────

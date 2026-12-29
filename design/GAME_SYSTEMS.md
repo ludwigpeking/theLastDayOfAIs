@@ -531,8 +531,9 @@ A **focus tree** is written for one player — its own problems in 2027, its own
 `engine/focusTrees.js`). Every one of the 60 roles has one. The first nine (the United States, China, Russia, Ukraine,
 Taiwan, Japan, Singapore, OpenAI and the Catholic Church) are written out in full in `focusTrees.js`; the other 51 use
 the short form of `engine/focusTreeParts.js` (three problems, two answers each, three directions, one long goal) and
-live in `focusTreesStates.js`, `focusTreesCorporations.js` and `focusTreesMovements.js`. Every player walks two trees
-at once, one focus under way in each: the tree of their own course and the tree of AI policy (17.1). Only the player
+live in `focusTreesStates.js`, `focusTreesCorporations.js` and `focusTreesMovements.js`. Every player has two trees,
+the tree of their own course and the tree of AI policy (17.1), and one focus under way at a time, from either: each
+time a focus ends, the player chooses between building their own position and governing the machines. Only the player
 walks focus trees; the computer-played actors play by doctrine. Both trees are built to last the whole game.
 
 | Row | What it holds | Opens | Time and price |
@@ -549,7 +550,7 @@ Rules:
   anyone in the world holds (`requiresWorldTech`), or a moment of the world (`opensAt.moment`: the Upheaval, the
   Threshold, the Reckoning, or two years into the Reckoning), with a year (`opensAt.year`). It opens with whichever
   comes first, so a world held back still moves on. A locked box says what it waits for ("the Threshold, or 2042").
-- Starting another focus in the same tree abandons the one under way: its seasons and its price are lost.
+- Starting another focus, in either tree, abandons the one under way: its seasons and its price are lost.
 - The numbers in the tree files of rows 0–3 are written modestly and enlarged once when the trees are loaded
   (`strengthened` in `focusTreeParts.js`): one-time changes ×2, changes per season ×1.5, growth ×1.5, income ×2, the
   distance of a cost or effect factor from 1 ×1.5, chances ×2. The last chapter and the AI policy tree are written at the
@@ -606,7 +607,8 @@ three answers that close each other for good and needs an answer of the question
 - An answer may leave lasting factors as in 17. No answer lowers world AI risk once.
 - State: `actor.focus.aiPolicy = { currentId, seasonsDone, completed }`; what both trees leave behind is kept together
   in `actor.focus.modifiers`. `listFocuses`, `currentFocusOf` and `abandonFocus` take the track (`'course'` or
-  `'aiPolicy'`); `advanceFocus` returns the focuses completed in the season. STRATEGY shows ⚠ while a tree stands idle.
+  `'aiPolicy'`); `runningFocusOf` gives the one focus under way, in either tree; `startFocus` abandons it; `advanceFocus` returns
+  the focuses completed in the season. STRATEGY shows a gold dot while no focus is under way.
 
 ### 17.2 Standing campaigns (`renewalFocusOf` in `engine/focuses.js`)
 

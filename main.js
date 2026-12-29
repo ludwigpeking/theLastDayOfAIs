@@ -6,7 +6,7 @@ import {
     setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
     listCountries, eventOutlookForCountry, revolutionProbability, incomeOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
     ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, doctrinesForActor, doctrineOf, chooseDoctrine,
-    FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, startFocus, abandonFocus, focusEffectLines,
+    FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
     footprintShareOf, followerShareOfWorld, corporateInfluenceIn, terminalOutlook, MARS_PROGRAM, CAPTURE_INFLUENCE, regimeFragility, isAutocracy,
     factionsOf, factionSkimOf, FACTION_IDS, FACTION_NAMES, informationFogOf, reportedUnrestOf, reportedLegitimacyOf, blocStandingOf,
@@ -870,7 +870,6 @@ function renderResearchLine() {
 }
 
 // ── WAITING FOR YOU, bottom right: everything that needs the player now, the most urgent first ──
-const FOCUS_TRACK_SHORT_NAMES = { course: 'Your course', aiPolicy: 'AI policy' };
 function waitingItemsNow() {
     const items = [];
     const home = controlWarningHomeOf();
@@ -881,7 +880,7 @@ function waitingItemsNow() {
         items.push({ kind: 'Decision', name: plainTextOf(decision.title), line: 'Unanswered, one answer is taken for you when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
     }
     if (playerHasFocusTree() && !guideHides('focus')) {
-        for (const trackId of idleFocusTrackIds()) items.push({ kind: 'Focus', name: FOCUS_TRACK_SHORT_NAMES[trackId] || FOCUS_TRACK_NAMES[trackId], line: 'No focus under way.', goText: 'Choose →', pressScript: 'showTab(\'focus\')' });
+        if (isFocusIdle()) items.push({ kind: 'Focus', name: 'Focus', line: 'No focus under way. Choose one, from your course or AI policy.', goText: 'Choose →', pressScript: 'showTab(\'focus\')' });
     }
     if (!guideHides('tech') && !(player().research && player().research.techId) && !world.player.autoResearch) {
         items.push({ kind: 'Research', name: 'Research', line: 'Nothing in research.', goText: 'Choose →', pressScript: 'showTab(\'tech\')' });
@@ -937,11 +936,11 @@ function updateHUD() {
     renderWarStrip();
     renderWaiting();
     // A gold dot on a tab that needs the player: an idle focus tree on STRATEGY, nothing in research on TECHNOLOGY.
-    const idleTrackIds = isWorldRunning() && playerHasFocusTree() && !guideHides('focus') ? idleFocusTrackIds() : [];
+    const isStrategyIdle = isWorldRunning() && playerHasFocusTree() && !guideHides('focus') && isFocusIdle();
     const strategyTab = document.getElementById('tb-strategy');
-    strategyTab.innerHTML = 'Strategy' + (idleTrackIds.length ? '<span class="tab-dot"></span>' : '');
-    strategyTab.title = idleTrackIds.length
-        ? 'No focus under way in ' + idleTrackIds.map(function (trackId) { return FOCUS_TRACK_SHORT_NAMES[trackId] || FOCUS_TRACK_NAMES[trackId]; }).join(' and ') + ': open STRATEGY and choose the next one.'
+    strategyTab.innerHTML = 'Strategy' + (isStrategyIdle ? '<span class="tab-dot"></span>' : '');
+    strategyTab.title = isStrategyIdle
+        ? 'No focus under way: open STRATEGY and choose the next one, from your course or AI policy.'
         : 'Your course: the focus trees, your doctrine, and your cause';
     const isResearchIdle = isWorldRunning() && !guideHides('tech') && !(actor.research && actor.research.techId) && !world.player.autoResearch;
     document.getElementById('tb-tech').innerHTML = 'Technology' + (isResearchIdle ? '<span class="tab-dot"></span>' : '');
@@ -2568,7 +2567,7 @@ function stopReasonOf(season) {
     if (season.isControlWarningDue) return 'the warning on your own country';
     if (season.newDecisionCount) return STOP_REASON_DECISION;
     if (season.seasonEntries.some(function (entry) { return isPlayersBusiness(entry, season.playerWarPairKeys); })) return 'news that concerns you';
-    if (season.completedFocusCount && idleFocusTrackIds().length) return 'a focus finished, and its tree stands idle';
+    if (season.completedFocusCount && isFocusIdle()) return 'a focus finished, and nothing is under way';
     if (season.newTechIds.length && !player().research.techId && !world.player.autoResearch) return STOP_REASON_TECHNOLOGY;
     return '';
 }
@@ -3293,11 +3292,14 @@ function playerHasFocusTree() { return Boolean(hasPlayer() && focusTreeOf(world,
 
 function seasonsText(seasonCount) { return seasonCount + (seasonCount === 1 ? ' season' : ' seasons'); }
 
-// The trees in which nothing is under way although something could be begun.
-function idleFocusTrackIds() {
-    return FOCUS_TRACK_IDS.filter(function (trackId) {
-        return !currentFocusOf(world, world.player.id, trackId)
-            && listFocuses(world, world.player.id, trackId).some(function (entry) { return entry.status === 'available'; });
+// The names of the two trees inside a sentence (FOCUS_TRACK_NAMES are the headings).
+const FOCUS_TRACK_NAMES_IN_TEXT = { course: 'Your course', aiPolicy: 'AI policy' };
+
+// One focus runs at a time, from either tree. Idle: nothing is under way although something could be begun.
+function isFocusIdle() {
+    if (runningFocusOf(world, world.player.id)) return false;
+    return FOCUS_TRACK_IDS.some(function (trackId) {
+        return listFocuses(world, world.player.id, trackId).some(function (entry) { return entry.status === 'available'; });
     });
 }
 
@@ -3332,7 +3334,8 @@ function focusEffectLinesHtml(focus, lineClass) {
 function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) {
     const rowCount = rowLabels.length;
     const currentEntry = entries.find(function (entry) { return entry.status === 'current'; });
-    const isIdle = !currentEntry && entries.some(function (entry) { return entry.status === 'available'; });
+    const running = runningFocusOf(world, world.player.id);
+    const isIdle = !running && entries.some(function (entry) { return entry.status === 'available'; });
     // A cross between two neighbours of one row that close each other.
     let crossesHtml = '';
     for (const entry of entries) {
@@ -3359,15 +3362,16 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) 
     }).join('');
     const doneCount = entries.filter(function (entry) { return entry.status === 'done' || entry.campaignsDone > 0; }).length;
     const tree = focusTrackTreeOf(world, world.player.id, trackId);
-    // Over each tree, what it is doing now: the focus under way, or, when nothing is, that a choice waits.
+    // Over each tree, what it is doing now: the one focus under way, here or in the other tree, or that a choice waits.
     const stateHtml = currentEntry ? '<div class="focus-tree-state">Under way: ' + escapeHtml(currentEntry.focus.name) + ' · ' + seasonsText(currentEntry.seasonsLeft) + ' left</div>'
+        : running ? '<div class="focus-tree-state">Waiting · the focus under way is in ' + FOCUS_TRACK_NAMES_IN_TEXT[running.trackId] + '</div>'
         : isIdle ? '<div class="focus-tree-state idle">Nothing under way · choose a focus with a white border</div>' : '<div class="focus-tree-state">Nothing more to begin now</div>';
     return '<section class="focus-tree-panel ' + trackId + '" style="--column-count:' + columnCount + ';--row-count:' + rowCount + ';--board-row-count:' + boardRowCount + '">'
         + '<div class="focus-tree-title" title="' + escapeHtml(tree.situation || '') + '"><div class="focus-tree-name"><span class="label">' + FOCUS_TRACK_NAMES[trackId]
         + '</span><span class="muted">' + doneCount + ' of ' + entries.length + ' done</span></div>' + stateHtml + '</div>'
         + '<div class="focus-tree-area"><div class="focus-tree ' + trackId + '" data-track-id="' + trackId + '">' + rowBandsHtml
         + '<svg class="focus-lines"></svg>' + crossesHtml + nodesHtml + '</div>'
-        + (trackId === 'course' ? '<div class="focus-foot-note muted">One focus of each tree at a time. Click a box to read it and begin it. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>' : '')
+        + (trackId === 'course' ? '<div class="focus-foot-note muted">One focus at a time, from either tree. Click a box to read it and begin it. Boxes joined by ✕ close each other for good. Later rows open with a moment of the world or a given year.</div>' : '')
         + '</div></section>';
 }
 
@@ -3430,7 +3434,8 @@ function focusCardHtml(selected, trackId) {
     const actor = player();
     const focus = selected.focus;
     const treeData = focusBoardTrees[trackId];
-    const current = currentFocusOf(world, playerId, trackId);
+    // The one focus under way, in either tree: beginning another abandons it.
+    const current = runningFocusOf(world, playerId);
     function nameOf(focusId) { const found = focusBoardEntryOf(focusId); return found ? found.entry.focus.name : focusId; }
     function statusOf(focusId) { const found = focusBoardEntryOf(focusId); return found ? found.entry.status : ''; }
     // What this answer closes: for an answer still to be begun, only what is not closed already.
@@ -3459,13 +3464,14 @@ function focusCardHtml(selected, trackId) {
     let footHtml = '';
     if (selected.status === 'available') {
         const isAffordable = actor.powerPoints >= (focus.cost || 0);
-        // BEGIN is the one thing to do when nothing is under way in its tree; when something is, beginning this one
+        // BEGIN is the one thing to do when no focus is under way; when one is, in either tree, beginning this one
         // abandons that, and the button is quiet.
         const isPrimary = !current;
         footHtml = '<button class="button' + (isPrimary ? ' button-primary' : '') + '" id="focus-begin"' + (isAffordable ? '' : ' disabled') + ' onclick="focusBegin(\'' + focus.id + '\')">'
             + (campaignsDone ? 'Begin again' : isPrimary ? 'Begin' : 'Begin instead') + '</button>'
             + (isAffordable ? '' : '<div class="focus-popover-line tone-bad">Needs ' + focus.cost + ' power points.</div>')
-            + (current && isAffordable ? '<div class="focus-popover-line tone-bad">This abandons “' + escapeHtml(current.focus.name) + '”: its seasons and price are lost.</div>' : '');
+            + (current && isAffordable ? '<div class="focus-popover-line tone-bad">One focus runs at a time. This abandons “' + escapeHtml(current.focus.name) + '”'
+                + (current.trackId === trackId ? '' : ' in ' + FOCUS_TRACK_NAMES_IN_TEXT[current.trackId]) + ': its seasons and price are lost.</div>' : '');
     } else if (selected.status === 'current') {
         const seasonsSpent = Math.max(0, focus.seasons - selected.seasonsLeft);
         footHtml = '<div class="focus-popover-progress"><span class="focus-popover-progress-fill" style="width:' + Math.round(100 * seasonsSpent / Math.max(1, focus.seasons)) + '%"></span></div>'
