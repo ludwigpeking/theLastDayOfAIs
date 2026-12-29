@@ -802,7 +802,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .dom-v.dom-neg { color: var(--color-bad); }
 .dom-war .dom-k { color: var(--color-text); }
 .stat-na { color: var(--color-text-muted); padding: 6px 0; }
-.action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
 .action-grid .act-btn { margin: 0; height: 100%; }
 .board .act-hdr { margin: 14px 0 6px; }
 
@@ -810,6 +810,11 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .dom-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px; align-items: start; }
 .dom-columns.wide-right { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 .dom-column { min-width: 0; }
+/* The headline of a column, like the head of a newspaper column: the first title of each column, large and bright over a
+   strong rule. The titles of the sections under it stay small, and "what you can do" smaller still. */
+.dom-column > .board-section:first-child > .dom-section-title { font-size: var(--size-title); letter-spacing: 0.02em; text-transform: none; color: var(--color-text);
+    line-height: 1.15; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid var(--color-line-strong); }
+.dom-column > .board-section + .board-section { margin-top: 30px; }
 .dom-list { max-height: calc(100vh - 290px); overflow-y: auto; }
 .dom-list thead th { position: sticky; top: 0; z-index: 1; background: var(--color-space); }
 .dom-ledger-link { margin-top: 6px; }
