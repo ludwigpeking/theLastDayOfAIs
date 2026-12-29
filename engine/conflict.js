@@ -121,10 +121,13 @@ function crisisChancePerYearOf(world, aggressor, quarrel) {
 const WAR_FACTOR_BETWEEN_NUCLEAR_STATES = 0.4;
 
 // The chance that a crisis ends in war when it comes to the decision, before anything the player does.
+// A target that makes the chips everybody races for is a prize worth a war even to a regime not in trouble at home.
+const CHIP_PRIZE_WAR_CHANCE = 0.15;
 function warChanceAfterCrisisOf(world, aggressor, targetId) {
     const odds = warOdds(world, aggressor.id, targetId);
-    // Desperation pushes toward war; the certainty of losing, and a calmer world, pull back.
-    const chance = clamp(0.3 + 0.5 * internalCrisisOf(aggressor) + (odds > 1 ? 0.15 : odds < 0.5 ? -0.25 : 0) - (world.globals.globalTension < 30 ? 0.15 : 0), 0.05, 0.95);
+    const chipPrize = (CHIP_MAKERS[targetId] || 0) >= 0.1 ? CHIP_PRIZE_WAR_CHANCE : 0;
+    // Desperation and the prize push toward war; the certainty of losing, and a calmer world, pull back.
+    const chance = clamp(0.3 + 0.5 * internalCrisisOf(aggressor) + chipPrize + (odds > 1 ? 0.15 : odds < 0.5 ? -0.25 : 0) - (world.globals.globalTension < 30 ? 0.15 : 0), 0.05, 0.95);
     const bothNuclear = isNuclearState(world, aggressor.id) && isNuclearState(world, targetId);
     return bothNuclear ? chance * WAR_FACTOR_BETWEEN_NUCLEAR_STATES : chance;
 }

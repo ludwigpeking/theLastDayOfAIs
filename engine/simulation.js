@@ -239,11 +239,17 @@ function updateCountryEconomyAndSociety(world, country) {
     country.traditionLastTurn = country.tradition;
 
     // GDP from productivity, techs, shocks and sanctions.
+    const SANCTION_LEVEL_LOSS = 0.03;
     const gdpBuff = sumPolityBuff(country.techs, polityKey, 'gdp_buff') / 100;
     if (country.gdpBuffBase === undefined) country.gdpBuffBase = gdpBuff;
+    // A level effect while each sanction lasts (the count is in seasons): up to 3% from a sanctioner as large as the
+    // target, less from a smaller one (a sanction from a country a tenth of the size costs 0.3%), so a coalition of small
+    // states does not cost a great economy a third of its output.
     let sanctionFactor = 1;
     for (const sanctioningId of Object.keys(country.sanctions)) {
-        sanctionFactor *= 0.97;  // a level effect while the sanction lasts; the count is in seasons
+        const sanctioningCountry = world.countries[sanctioningId];
+        const sanctionerSizeShare = sanctioningCountry ? clamp(sanctioningCountry.gdp / Math.max(1, country.gdp), 0.1, 1) : 1;
+        sanctionFactor *= 1 - SANCTION_LEVEL_LOSS * sanctionerSizeShare;
         country.sanctions[sanctioningId]--;
         if (country.sanctions[sanctioningId] <= 0) delete country.sanctions[sanctioningId];
     }
