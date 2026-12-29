@@ -910,7 +910,7 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);`
         if (hits.length) {
             const uv = hits[0].uv;
             const id = pickId(uv.x, uv.y);
-            if (earthShader) earthShader.uniforms.uHover.value = id;
+            // Hovering names the country (the tag beside the pointer) and no longer lights its territory.
             if (id && isInteractive()) {
                 const code = idToCode.get(id);
                 hoverLabel.textContent = getCountryLabel(code, countryMap.get(id));

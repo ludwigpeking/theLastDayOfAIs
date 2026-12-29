@@ -28,7 +28,7 @@ import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
 import { flagSvg } from './flags.js';
 import { eventArtSvg, emblemSvg, endingArtSvg, finaleArtSvg, momentArtSvg, titleArtSvg, doctrineIconSvg, focusIconSvg } from './art.js';
-import { playSound, playEventSound, playMomentCue, playFinaleCue, setMusicAge, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, onMusicChange } from './sound.js';
+import { playSound, playEventSound, playMomentCue, playFinaleCue, setMusicAge, startAmbient, isSoundEnabled, setSoundEnabled, MUSIC_MODES, musicModeNow, setMusicMode, currentTrackTitle, skipTrack, onMusicChange, setMusicUnderVoice } from './sound.js';
 import { initGuide, startGuide, resumeGuide, guideEvent, guideHides, guideAllowsAction, isGuideActive } from './guide.js';
 import { SAVE_SLOTS, detectServer, hasServer, signedInName, canSave, signIn, signOut, listSaves, writeSave, readSave, deleteSave } from './saves.js';
 
@@ -216,6 +216,7 @@ function showSpeechBox(techNode, spokenText, isSpoken) {
         + '<div class="muted">' + escapeHtml(mechanics) + '</div></div>'
         + '<div class="dialog-foot"><button class="button button-quiet" onclick="showTab(\'tech\');hideSpeechBox()">Open technology</button><button class="button" id="btn-speech-close" onclick="hideSpeechBox()">' + (isSpoken ? 'Stop the voice' : 'Close') + '</button></div>';
     box.classList.remove('off');
+    setMusicUnderVoice(isSpoken);
     clearTimeout(speechBoxTimer);
     // Without a voice the box closes by itself; with one it stays until the voice ends.
     if (!isSpoken) speechBoxTimer = setTimeout(window.hideSpeechBox, 9000);
@@ -223,6 +224,7 @@ function showSpeechBox(techNode, spokenText, isSpoken) {
 window.hideSpeechBox = function () {
     clearTimeout(speechBoxTimer);
     stopSpeech();
+    setMusicUnderVoice(false);
     closeSpeechBox();
 };
 
@@ -251,7 +253,7 @@ initGuide({
 initTechTree({
     research: researchAdapter, addLog: addMessage, updateHUD: updateHUD,
     isVoiceEnabled: isSoundEnabled, showSpeech: showSpeechBox,
-    speechEnded: function () { clearTimeout(speechBoxTimer); speechBoxTimer = setTimeout(closeSpeechBox, 2500); },
+    speechEnded: function () { setMusicUnderVoice(false); clearTimeout(speechBoxTimer); speechBoxTimer = setTimeout(closeSpeechBox, 2500); },
 });
 
 const ACTION_LABELS = {};
@@ -1856,6 +1858,25 @@ function isMachineTakeoverEntry(world, entry) {
 function isWarStartEntry(world, entry) {
     return world.wars.some(function (war) { return war.attacker === entry.actorId && war.defender === entry.targetId && war.startTurn === entry.turn; });
 }
+// An event that happened to someone else is told only when it matters beyond its own place: it is about the whole world,
+// a great power, or one of the few largest companies. A fire at a small laboratory far away is not the player's news;
+// it stays in the Chronicle.
+const LARGEST_COMPANIES_TOLD = 3;
+function isEventWorthTelling(world, entry) {
+    if (entryTouchesPlayer(world, entry)) return true;
+    const gameEvent = EVENT_BY_ID[entry.eventId];
+    if (!gameEvent) return false;
+    if (gameEvent.scope === 'world' || entry.targetId === 'world') return true;
+    const subjectId = entry.targetId || entry.actorId;
+    const subjectCountry = world.countries[subjectId];
+    if (subjectCountry) return subjectCountry.type === 'major';
+    const subjectCompany = world.corporations[subjectId];
+    if (!subjectCompany) return false;
+    const largestCompanyIds = Object.values(world.corporations)
+        .sort(function (first, second) { return corporationFootprint(world, second) - corporationFootprint(world, first); })
+        .slice(0, LARGEST_COMPANIES_TOLD).map(function (company) { return company.id; });
+    return largestCompanyIds.includes(subjectId);
+}
 // How heavy one entry is as the headline of its season; −1 for an entry that is no headline at all.
 function headlineWeightOf(world, entry, playerWarPairKeys, eventById) {
     if (KINDS_NEVER_HEADLINE.includes(entry.kind)) return -1;
@@ -1872,7 +1893,8 @@ function headlineWeightOf(world, entry, playerWarPairKeys, eventById) {
     }
     if (entry.kind === 'event' && eventById[entry.eventId]) {
         if (entryTouchesPlayer(world, entry)) return HEADLINE_WEIGHTS.playerEvent;
-        if (entry.importance >= 2) return HEADLINE_WEIGHTS.worldEvent;
+        if (entry.importance >= 2 && isEventWorthTelling(world, entry)) return HEADLINE_WEIGHTS.worldEvent;
+        return -1;
     }
     if (entry.importance >= 3 || (entry.importance >= 2 && entryTouchesPlayer(world, entry))) return HEADLINE_WEIGHTS.otherNews;
     return -1;
@@ -2088,7 +2110,7 @@ function buildReportHtml(seasonEntries, playerWarPairKeys, resolvedSeason, newTe
     const news = seasonEntries.filter(function (entry) { return entry.kind !== 'action' && entry.kind !== 'tech'; });
     const events = news.filter(function (entry) { return entry.kind === 'event' && EVENT_BY_ID[entry.eventId]; });
     const playerEvents = events.filter(touchesPlayer).sort(function (first, second) { return second.importance - first.importance; });
-    const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2; });
+    const worldEvents = events.filter(function (entry) { return !touchesPlayer(entry) && entry.importance >= 2 && isEventWorthTelling(world, entry); });
     const headline = seasonHeadlineOf(seasonEntries, playerWarPairKeys, shownMomentIds || []);
     const isMomentPage = Boolean(headline && (shownMomentIds || []).includes(momentIdOfEntry(headline)));
 
@@ -3312,9 +3334,9 @@ function focusStandingText(entry) {
     if (entry.status === 'closed') return '✕ closed';
     if (entry.status === 'locked') {
         // What the world must come to first, when that is all that is missing.
-        if (!entry.reason.startsWith('needs: ')) return 'not yet';
+        if (!entry.reason.startsWith('needs: ')) return '';
         if (entry.waitsFor) return 'waits for ' + entry.waitsFor;
-        return entry.focus.requiresAnyTech ? 'needs a technology' : entry.focus.requiresAge ? 'waits for the Upheaval' : entry.focus.requiresThreshold ? 'waits for the Threshold' : 'not yet';
+        return entry.focus.requiresAnyTech ? 'needs a technology' : entry.focus.requiresAge ? 'waits for the Upheaval' : entry.focus.requiresThreshold ? 'waits for the Threshold' : '';
     }
     return seasonsText(entry.focus.seasons) + (entry.focus.cost ? ' · ' + entry.focus.cost + ' PP' : '');
 }
@@ -3353,9 +3375,11 @@ function focusTreeHtml(trackId, entries, rowLabels, columnCount, boardRowCount) 
             const seasonsSpent = Math.max(0, entry.focus.seasons - entry.seasonsLeft);
             progressHtml = '<span class="focus-node-progress"><span class="focus-node-progress-fill" style="width:' + Math.round(100 * seasonsSpent / Math.max(1, entry.focus.seasons)) + '%"></span></span>';
         }
+        // A focus that cannot be taken yet, for no reason worth naming, shows only its name.
+        const standingText = focusStandingText(entry);
         return '<button class="focus-node ' + entry.status + (isSelected ? ' selected' : '') + '" data-focus-id="' + entry.focus.id + '" title="' + escapeHtml(entry.focus.name) + '" aria-expanded="' + isSelected + '"'
-            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span><span class="focus-node-text"><span class="focus-node-name">' + escapeHtml(entry.focus.name)
-            + '</span><span class="focus-node-state">' + focusStandingText(entry) + '</span></span>' + progressHtml + '</button>';
+            + ' onclick="focusSelect(\'' + entry.focus.id + '\')"><span class="focus-node-text"><span class="focus-node-name"><span class="focus-node-icon">' + focusIconHtml(entry.focus) + '</span>' + escapeHtml(entry.focus.name)
+            + '</span>' + (standingText ? '<span class="focus-node-state">' + standingText + '</span>' : '') + '</span>' + progressHtml + '</button>';
     }).join('');
     const rowBandsHtml = rowLabels.map(function (label) {
         return '<div class="focus-row-band"><span class="focus-row-label">' + label + '</span></div>';
@@ -3491,7 +3515,12 @@ function focusCardHtml(selected, trackId) {
 
 // The measures of the board that are not in the stylesheet: the room for a row's label over its boxes, and how far above
 // a row its incoming lines run across.
-const FOCUS_ROW_LABEL_PIXELS = 24;
+// The space above each row of boxes where the lines from the row before run across.
+const FOCUS_ROW_LABEL_PIXELS = 18;
+// The least space left below a box before the next row's lines.
+const FOCUS_ROW_SPARE_PIXELS = 6;
+// The height a box needs for three lines of name and the line of its standing.
+const FOCUS_BOX_HEIGHT_FOR_THREE_LINES_PIXELS = 84;
 const FOCUS_LINE_RUN_ABOVE_BOX_PIXELS = 10;
 const FOCUS_CARD_GAP_PIXELS = 14;
 const FOCUS_CARD_POINTER_MARGIN_PIXELS = 22;
@@ -3517,6 +3546,14 @@ function layoutFocusBoard() {
     let narrowestColumnWidth = Infinity;
     for (const treeElement of treeElements) narrowestColumnWidth = Math.min(narrowestColumnWidth, treeElement.clientWidth / focusBoardTrees[treeElement.dataset.trackId].columnCount);
     board.style.setProperty('--focus-box-width', Math.floor(narrowestColumnWidth - boxGap) + 'px');
+    board.style.setProperty('--focus-line-space', FOCUS_ROW_LABEL_PIXELS + 'px');
+    // A box as tall as the stylesheet asks, but never so tall that it reaches into the lines of the row below.
+    board.style.removeProperty('--focus-box-height');
+    const wantedBoxHeight = parseFloat(getComputedStyle(board).getPropertyValue('--focus-box-height')) || 0;
+    const boxHeight = Math.min(wantedBoxHeight, rowHeight - FOCUS_ROW_LABEL_PIXELS - FOCUS_ROW_SPARE_PIXELS);
+    if (!isPhone) board.style.setProperty('--focus-box-height', boxHeight + 'px');
+    // A low box has room for two lines of name only.
+    board.classList.toggle('low-boxes', !isPhone && boxHeight < FOCUS_BOX_HEIGHT_FOR_THREE_LINES_PIXELS);
     for (const treeElement of treeElements) layoutFocusTree(treeElement, focusBoardTrees[treeElement.dataset.trackId]);
     placeFocusCard(board);
 }

@@ -608,10 +608,10 @@
   },
   {
     "id": "server_hall_fires",
-    "name": "Fire in the Server Halls",
+    "name": "Saboteurs Burn a Data Center",
     "category": "tribulation",
     "scope": "country",
-    "desc": "Saboteurs cut cooling lines and torch a hyperscale data center. The cloud, it turns out, has an address.",
+    "desc": "Sabotage, not an accident: local people who blame the data center for lost jobs and dry wells cut its cooling lines and set it alight. The cloud, it turns out, has an address.",
     "drivers": [
       {
         "tech": "scaling_laws",
@@ -2410,51 +2410,6 @@
       "authoritarian": "Borders closed in four hours. The pathogen had been inside for four weeks.",
       "corporation": "Our drug-discovery model had a vaccine candidate in 31 hours. Regulators took nine months.",
       "nsa": "We did not design an antidote. This was intentional."
-    }
-  },
-  {
-    "id": "datacenter_fire",
-    "name": "The Data-Center Fire",
-    "category": "tribulation",
-    "scope": "actor",
-    "actorTypes": [
-      "corporation"
-    ],
-    "desc": "A cooling failure — or a cooling \"failure\" — turns a flagship cluster into a pillar of smoke. Months of training runs vanish with it.",
-    "drivers": [
-      {
-        "tech": "scaling_laws",
-        "probability": 0.006
-      },
-      {
-        "tech": "multimodal_infra",
-        "probability": 0.012
-      },
-      {
-        "tech": "quantum_ml",
-        "probability": 0.01
-      }
-    ],
-    "effects": [
-      {
-        "param": "marketShare",
-        "multiply": 0.95
-      },
-      {
-        "param": "powerPoints",
-        "add": -10
-      },
-      {
-        "world": "agiProgress",
-        "add": -1,
-        "target": "world"
-      }
-    ],
-    "cooldown": 5,
-    "flavor": {
-      "corporation": "Insurance covers the building. Nothing covers eight months of lost frontier lead.",
-      "democracy": "Investigators find accelerant. The company says the investigation is premature.",
-      "nsa": "We did not claim it. We did not need to."
     }
   },
   {

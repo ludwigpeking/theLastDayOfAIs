@@ -495,7 +495,7 @@ export function setMusicAge(ageId, isPastThreshold) {
     albumQueue = [];
 }
 
-function fadeAlbumVolume(targetVolume, afterFade) {
+function fadeAlbumVolume(targetVolume, afterFade, fadeSeconds) {
     clearInterval(albumFadeTimer);
     const stepCount = 30;
     const startVolume = albumPlayer.volume;
@@ -504,7 +504,7 @@ function fadeAlbumVolume(targetVolume, afterFade) {
         step += 1;
         albumPlayer.volume = Math.max(0, Math.min(1, startVolume + (targetVolume - startVolume) * step / stepCount));
         if (step >= stepCount) { clearInterval(albumFadeTimer); if (afterFade) afterFade(); }
-    }, 1000 * ALBUM_FADE_SECONDS / stepCount);
+    }, 1000 * (fadeSeconds || ALBUM_FADE_SECONDS) / stepCount);
 }
 
 function playAlbumTrack(track) {
@@ -522,7 +522,7 @@ function playAlbumTrack(track) {
     albumPlayer.volume = 0;
     const started = albumPlayer.play();
     if (started && started.catch) started.catch(function () { /* the browser wants a click first: the next call starts it */ albumTrack = null; });
-    fadeAlbumVolume(ALBUM_VOLUME);
+    fadeAlbumVolume(albumVolumeNow());
     announceMusicChange();
 }
 
@@ -539,6 +539,24 @@ function stopAlbum() {
 }
 
 function isMusicHeld() { return Date.now() < musicHeldUntilMilliseconds; }
+
+// While the voice reads a technology, the music steps back to a quarter of its loudness so that the words are heard
+// (the voice is already at the loudest the browser allows), and comes back when the voice ends or is stopped.
+const MUSIC_SHARE_UNDER_VOICE = 0.25;
+const VOICE_FADE_SECONDS = 0.8;
+let isMusicUnderVoice = false;
+function albumVolumeNow() { return ALBUM_VOLUME * (isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1); }
+export function setMusicUnderVoice(isVoiceSpeaking) {
+    if (isMusicUnderVoice === Boolean(isVoiceSpeaking)) return;
+    isMusicUnderVoice = Boolean(isVoiceSpeaking);
+    if (audioContext && ambientBus && !isMusicHeld()) {
+        const nowSeconds = audioContext.currentTime;
+        ambientBus.gain.cancelScheduledValues(nowSeconds);
+        ambientBus.gain.setValueAtTime(ambientBus.gain.value, nowSeconds);
+        ambientBus.gain.linearRampToValueAtTime(isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1, nowSeconds + VOICE_FADE_SECONDS);
+    }
+    if (musicMode === 'album' && albumPlayer && albumTrack && !albumPlayer.paused && !albumWasHeld) fadeAlbumVolume(albumVolumeNow(), null, VOICE_FADE_SECONDS);
+}
 
 // The music steps aside for a cue: the synthesized loop fades out and starts no new chord, the album fades and
 // pauses. After the given seconds both come back where they were.
@@ -566,14 +584,14 @@ function releaseMusic() {
         const nowSeconds = audioContext.currentTime;
         ambientBus.gain.cancelScheduledValues(nowSeconds);
         ambientBus.gain.setValueAtTime(ambientBus.gain.value, nowSeconds);
-        ambientBus.gain.linearRampToValueAtTime(1, nowSeconds + 3);
+        ambientBus.gain.linearRampToValueAtTime(isMusicUnderVoice ? MUSIC_SHARE_UNDER_VOICE : 1, nowSeconds + 3);
     }
     if (!albumWasHeld) return;
     albumWasHeld = false;
     if (musicMode !== 'album' || !soundEnabled || !albumPlayer || !albumTrack) return;
     const started = albumPlayer.play();
     if (started && started.catch) started.catch(function () { albumTrack = null; });
-    fadeAlbumVolume(ALBUM_VOLUME);
+    fadeAlbumVolume(albumVolumeNow());
 }
 
 // Skips to the next track of the album.
