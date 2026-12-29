@@ -648,6 +648,62 @@ const STATE_ACTIONS = [
             return changes;
         },
     },
+    // ── A client state: what it does for its patron ──
+    {
+        id: 'station_forces', label: 'Station Your Forces', category: 'client', targets: 'foreign_country',
+        description: 'Bases and garrisons in your client, once: your forces reach further (+4% military strength) and its own army stands stronger (+10%). '
+            + 'Foreign troops on its soil cost its government some legitimacy.',
+        cost: function () { return 40; },
+        isAvailable: function (world, actor, targetId) { return isClientOf(world, targetId, actor) && world.countries[targetId].forcesStationedBy !== actor.id; },
+        requirementText: function () { return 'Only in a client state of yours (dependence 100), once in each'; },
+        changes: function (world, actor, targetId) {
+            const client = world.countries[targetId];
+            return [param(actor.id, 'military', 0.04 * actor.military), param(targetId, 'military', 0.1 * client.military), param(targetId, 'legitimacy', -3)];
+        },
+        onSuccess: function (world, actor, targetId) { world.countries[targetId].forcesStationedBy = actor.id; return ''; },
+    },
+    {
+        id: 'exact_tribute', label: 'Exact Tribute', category: 'client', targets: 'foreign_country',
+        description: 'Beyond the yearly tribute: concessions, mines and contracts on your terms. Power points at once, more from a larger economy; '
+            + 'its economy shrinks and its people grow angry, and anger is how clients are lost. Once a year in each client.',
+        cost: function () { return 10; },
+        isAvailable: function (world, actor, targetId) { return isClientOf(world, targetId, actor) && seasonsSinceUsedOn(world, actor, 'exact_tribute', targetId) >= TURNS_PER_YEAR; },
+        requirementText: function () { return 'Only in a client state of yours (dependence 100); once a year in each'; },
+        changes: function (world, actor, targetId) {
+            return [{ kind: 'powerPoints', actorId: actor.id, delta: stateContractPowerPointsOf(world.countries[targetId]) }, param(targetId, 'gdp', -0.01), param(targetId, 'unrest', 5)];
+        },
+        onSuccess: function (world, actor, targetId) { markUsedOn(world, actor, 'exact_tribute', targetId); return ''; },
+    },
+    {
+        id: 'align_client', label: 'Remake Its Government', category: 'client', targets: 'foreign_country',
+        description: 'Advisers, schools and party money: your client\'s people turn toward your kind of government. Imposed from outside, it costs its rulers legitimacy.',
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, targetId) { return isClientOf(world, targetId, actor) && world.countries[targetId].politics[actor.regime] < 0.9; },
+        requirementText: function () { return 'Only in a client state of yours (dependence 100)'; },
+        changes: function (world, actor, targetId) { return [politics(targetId, actor.regime, 0.06), param(targetId, 'legitimacy', -3)]; },
+    },
+    {
+        id: 'client_signs_treaty', label: 'Sign It to the Treaty', category: 'client', targets: 'foreign_country',
+        description: 'Your client signs the AI Safety Treaty with you. It must meet the treaty\'s conditions.',
+        cost: function () { return 25; },
+        isAvailable: function (world, actor, targetId) {
+            return isClientOf(world, targetId, actor) && isTreatyMember(world, actor.id) && !isTreatyMember(world, targetId) && !treatySigningBlockerOf(world, targetId);
+        },
+        requirementText: function () { return 'Only in a client state that meets the treaty\'s conditions, while you are a member'; },
+        changes: function () { return [{ kind: 'treaty' }]; },
+        onSuccess: function (world, actor, targetId) { joinTreaty(world, targetId, 'at the word of its patron, ' + displayName(world, actor.id)); return ''; },
+    },
+    {
+        id: 'client_leaves_treaty', label: 'Take It Out of the Treaty', category: 'client', targets: 'foreign_country',
+        description: 'Your client leaves the AI Safety Treaty with you: it races where you race. Its legitimacy falls.',
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, targetId) {
+            return isClientOf(world, targetId, actor) && !isTreatyMember(world, actor.id) && isTreatyMember(world, targetId) && !treatyWithdrawalBlockerOf(world, targetId);
+        },
+        requirementText: function () { return 'Only in a client state that is a member of the treaty, while you are not'; },
+        changes: function (world, actor, targetId) { return [param(targetId, 'legitimacy', -4), { kind: 'treaty' }]; },
+        onSuccess: function (world, actor, targetId) { withdrawFromTreaty(world, targetId, 'at the word of its patron, ' + displayName(world, actor.id)); return ''; },
+    },
     {
         id: 'declare_war', label: 'Declare War', category: 'military', targets: 'foreign_country', regimes: ['authoritarian', 'totalitarian'],
         description: 'Open war. If the enemy capitulates it pays reparations and its regime is replaced by yours; if you capitulate, the same is done to you.',
@@ -1799,6 +1855,12 @@ const NONSTATE_ACTIONS = [
 const LEND_LEASE_COST = 40;
 
 function isPlayerActor(world, actor) { return Boolean(world.player && world.player.id === actor.id); }
+
+// ── Client states ──
+function isClientOf(world, countryId, patron) {
+    const country = world.countries[countryId];
+    return Boolean(country) && country.patron === patron.id && !isMachineRuled(country);
+}
 
 // ── Governments held by a corporation ──
 function isGovernmentHeldBy(world, countryId, corporation) {

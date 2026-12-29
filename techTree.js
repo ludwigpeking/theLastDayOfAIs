@@ -169,7 +169,7 @@ let speakUtter=null;
 // the game wants it (the live voice cannot be made louder from a page). Live speech reads a technology without a file.
 const TC_VOICE_FILE_FOLDER='voice/tech/';
 // On once the recorded files are in the folder; until then every technology is read by the live voice.
-const TC_HAS_VOICE_FILES=false;
+const TC_HAS_VOICE_FILES=true;
 let speakAudio=null;
 let tcCV=null,tcCtx=null,tcWrap=null,tcDetail=null,tcMain=null,tcCardPointer=null;
 let tcCP='dem';

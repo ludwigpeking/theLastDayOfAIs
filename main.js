@@ -1152,7 +1152,7 @@ function boardActionsHtml(place, categories, title) {
         + options.map(function (option) { return actionButtonHtml(option); }).join('') + locked.map(lockedButtonHtml).join('') + '</div>';
 }
 const CATEGORY_TITLES = {
-    captured: 'THE GOVERNMENT YOU HOLD', diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
+    captured: 'THE GOVERNMENT YOU HOLD', client: 'YOUR CLIENT STATE', diplomacy: 'DIPLOMACY', economy: 'ECONOMY', politics: 'POLITICS', movement: 'THE MOVEMENT', society: 'SOCIETY', culture: 'CULTURE',
     technology: 'TECHNOLOGY', covert: 'COVERT', violence: 'VIOLENCE', military: 'WAR AND ARMS', policy: 'STANDING POLICIES', regime: 'THE REGIME',
 };
 const SECTIONED_ACTION_COUNT = 7;
@@ -4038,7 +4038,7 @@ function renderDomestic() {
         const parts = countrySectionPartsOf(actor, world.player.ideology, function (categories, title) { return boardActionsHtml('domestic', categories, title); });
         element.innerHTML = boardHeadHtml(actor.flag, actor.name, subtitleHtml, figuresHtml) + domesticColumnsHtml([
             // The state and those who hold it.
-            powerSectionHtml() + factionsHtml() + boardActionsHtml('domestic', ['regime'], 'The regime: what you can do') + warsSectionHtml(),
+            powerSectionHtml() + factionsHtml() + boardActionsHtml('domestic', ['regime'], 'The regime: what you can do') + clientStatesSectionHtml(actor) + warsSectionHtml(),
             // The people.
             parts.society + parts.outlook,
             // What the country makes and what it can fight with.
@@ -4091,6 +4091,21 @@ function renderDomestic() {
         + (actorType === 'corporation' ? heldGovernmentsSectionHtml(actor) : '')
         + powerSectionHtml() + warsSectionHtml();
     element.innerHTML = boardHeadHtml(actor.flag || actor.icon, actor.name, subtitleHtml, figuresHtml) + domesticColumnsHtml([homeHtml, listHtml], 'wide-right');
+}
+
+// A state's clients, each with the orders it can give it; nothing when it has none.
+function clientStatesSectionHtml(patron) {
+    const clients = clientStatesOf(world, patron.id);
+    if (!clients.length) return '';
+    const options = listAvailableActions(world, patron.id).filter(function (option) { return option.action.category === 'client'; });
+    return '<section class="board-section"><div class="dom-section-title">Your client states</div>'
+        + '<div class="section-lead">They pay you tribute every season and take your orders. Push one too hard and its unrest can bring down the government that serves you.</div>'
+        + clients.map(function (client) {
+            const clientOptions = options.filter(function (option) { return option.targetId === client.id; });
+            return '<div class="act-hdr">' + flagBadgeHtml(client.flag) + ' ' + escapeHtml(client.name) + ' · unrest ' + Math.round(client.unrest) + '</div>'
+                + (clientOptions.length ? '<div class="action-grid">' + clientOptions.map(function (option) { return actionButtonHtml(option); }).join('') + '</div>'
+                    : '<div class="stat-na">Nothing to order here this season.</div>');
+        }).join('') + '</section>';
 }
 
 // The governments a corporation holds, each with what it can make that government do.
