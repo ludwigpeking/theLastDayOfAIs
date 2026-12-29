@@ -169,6 +169,20 @@ every season. Every action except research spending and changes of regime does l
 cost of an action on another country follows the size of that country (19.5). An action that cannot be used yet stands
 greyed in its place and says in words what it needs.
 
+**Strength is earned, not bought.** An action whose effect lasts must have a precondition in the world, not only a price:
+
+- *Go Self-Sufficient* needs a home market (100 million people and 3% of the world economy), an industry that can build
+  anything (Supply Chain Sovereignty or Robotic Foundation Models) and chips of its own (a chip maker, or Advanced
+  Semiconductor Design). It costs `40 + 20 × sqrt(GDP / 1000)` PP (about 145 for the United States, 80 for India); see 19.4.
+- *Open the Internet* cannot take openness beyond what the network reaches: `infrastructure / 100 + 0.1`. In an
+  autocracy each step costs unrest (6), legitimacy (4) and a pull toward democracy, scaled by `1 − surveillance / 200`.
+- *Open-Source a Model* is once per model: only when the corporation's capability is above what it last released.
+- *Host Allied Bases* is once per bloc leader, and the garrison is a tenth of the leader's forces, at most 8.
+
+`tools/actionstrength.mjs` measures every action against an untouched copy of the world (common random numbers, the
+player otherwise passive): the difference right after the action and some seasons later, per 100 PP. Use it before and
+after a change to the actions. The world is chaotic, so read only differences larger than twice their standard error.
+
 ## 8. Events
 
 Events are data (`data/world_events.json` and `data/future_history.json`, 183 events in all), with this schema:
@@ -720,8 +734,12 @@ from an earlier section, this one holds.
   from AI are scaled by compute access.
 - **Trade.** A country that uses AI less than the world loses its comparative advantage: its income from trade falls
   with the gap and with its dependence on trade.
-- **Refusal.** A country may make itself self-sufficient: it loses the trade it had, runs a full-spectrum economy at a
-  cost that fades over twelve years, and no longer depends on the chip makers. It grows more slowly for good.
+- **Refusal.** A large country with its own industry and chips may make itself self-sufficient (7). Efficiency falls at
+  once by `0.04 + 0.6 × trade dependence` and recovers over twelve years to a lasting `0.015 + 0.15 × trade dependence`.
+  As the home industry is built, its trade dependence falls to two fifths of what it was: falling behind in AI costs it
+  less trade income, leading earns it less, and an embargo bites half as hard (compute, war strength, morale and GDP).
+  It still needs the chip makers. Reopening brings the efficiency back within a year or two, and the full exposure with
+  it; closing again starts from the beginning. A computer-played government closes only if it meets the same conditions.
 - **Alienation** grows where machines do the work and decide, and falls with tradition, shared income and restraint.
   It makes people indifferent in war and makes a machine takeover easier. Refusal avoids it.
 - Capital is a level: it follows the business climate relative to where the country started, within 0.6–1.6.

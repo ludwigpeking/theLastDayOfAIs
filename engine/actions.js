@@ -17,11 +17,11 @@ import { nextRandom, randomPick } from './random.js';
 import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
-import { releaseWeights, capabilityPresentIn, isTreatyMember, TREATY_BANNED_TECH_IDS } from './capability.js';
+import { releaseWeights, capabilityPresentIn, capabilityOf, isTreatyMember, TREATY_BANNED_TECH_IDS } from './capability.js';
 import { treatySigningBlockerOf, treatyWithdrawalBlockerOf, joinTreaty, withdrawFromTreaty } from './treaty.js';
 // The technologies the AI Safety Treaty bans, by name, for the texts of the actions.
 const TREATY_BANNED_TECH_NAMES_TEXT = TREATY_BANNED_TECH_IDS.map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; }).join(', ');
-import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, tradeDependenceOf } from './economy.js';
+import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, selfSufficiencyBlockerOf, selfSufficiencyCostOf } from './economy.js';
 import {
     startWar, joinWar, commitToWar, forceRegimeChange, attemptRevolution, transformRegime, warOdds, endWar, effectiveSurveillance, makeClient,
     warOfBelligerent, sideOfBelligerent, offerPeace, BREAKING_EDGE_MORALE, isYoungWorldWar,
@@ -167,6 +167,10 @@ export function nextMarsStage(actor) {
 
 function regimeIs(actor, regimes) { return regimes.includes(actor.regime); }
 
+// How open a country's internet can be: as far as its network reaches (infrastructure 60 carries openness 0.7).
+const OPENNESS_REACH_ABOVE_INFRASTRUCTURE = 0.1;
+function opennessReachOf(country) { return country.infrastructure / 100 + OPENNESS_REACH_ABOVE_INFRASTRUCTURE; }
+
 // Top ideology a non-state actor pushes.
 function favouriteIdeology(nonStateActor) {
     let best = 'democracy';
@@ -294,10 +298,24 @@ const STATE_ACTIONS = [
     },
     {
         id: 'open_internet', label: 'Open the Internet', category: 'policy', policy: 'internetOpenness', targets: 'self',
-        description: 'Standing policy: +0.08 openness. Growth and foreign ideas flow in.',
+        description: 'Standing policy: +0.08 openness. Growth and foreign ideas flow in. Openness cannot run ahead of the network: it needs the infrastructure to reach people. '
+            + 'An autocracy pays in control: unrest, lost belief and a pull toward democracy, less the more it watches.',
         cost: function () { return 15; },
-        isAvailable: function (world, actor) { return actor.internetOpenness < 0.98; },
-        changes: function (world, actor) { return [param(actor.id, 'internetOpenness', 0.08)]; },
+        isAvailable: function (world, actor) { return actor.internetOpenness < Math.min(0.98, opennessReachOf(actor)); },
+        requirementText: function (world, actor) {
+            if (actor.internetOpenness >= 0.98) return 'The internet is already open';
+            return 'The network does not reach further: openness is held at ' + Math.round(100 * opennessReachOf(actor)) + '% by infrastructure ' + Math.round(actor.infrastructure) + '. Invest in infrastructure first';
+        },
+        changes: function (world, actor) {
+            const changes = [param(actor.id, 'internetOpenness', 0.08)];
+            // Foreign news and foreign ideas come in with foreign business; a government that rules by controlling the story
+            // loses some of it, unless it watches everything.
+            if (regimeIs(actor, ['authoritarian', 'totalitarian'])) {
+                const exposure = 1 - 0.5 * actor.surveillance / 100;
+                changes.push(param(actor.id, 'unrest', 6 * exposure), param(actor.id, 'legitimacy', -4 * exposure), politics(actor.id, 'democracy', 0.02 * exposure));
+            }
+            return changes;
+        },
     },
     {
         id: 'restrict_internet', label: 'Restrict the Internet', category: 'policy', policy: 'internetOpenness', targets: 'self',
@@ -580,16 +598,19 @@ const STATE_ACTIONS = [
     },
     {
         id: 'self_sufficiency', label: 'Go Self-Sufficient', category: 'economy', targets: 'self',
-        description: 'Make everything at home. For about 12 years the economy is less efficient (most for a small trading country); after that you no longer lose income by falling behind in AI, and embargoes matter less.',
-        cost: function () { return 30; },
-        isAvailable: function (world, actor) { return !isSelfSufficient(actor); },
-        changes: function (world, actor) { return [param(actor.id, 'gdp', -0.5 * tradeDependenceOf(world, actor) * 0.3)]; },
+        description: 'Build at home what you bought abroad: fabs, mines, machine tools. Only a large market with an industry that can build anything and chips of its own can try. '
+            + 'The economy is less efficient at once (4% plus more the more you traded), recovering over about 12 years to a lasting loss; '
+            + 'as the home industry grows, falling behind in AI costs you less trade income (but leading earns you less), and embargoes bite half as hard. Costs more the larger the economy.',
+        cost: function (world, actor) { return selfSufficiencyCostOf(actor); },
+        isAvailable: function (world, actor) { return !isSelfSufficient(actor) && !selfSufficiencyBlockerOf(world, actor); },
+        requirementText: function (world, actor) { return isSelfSufficient(actor) ? 'Already building a self-sufficient economy' : selfSufficiencyBlockerOf(world, actor); },
+        changes: function () { return []; },
         applyExpectedChanges: false,
         onSuccess: function (world, actor) { startSelfSufficiency(world, actor); return 'the full-spectrum economy will take about 12 years to build'; },
     },
     {
         id: 'reopen_economy', label: 'Reopen the Economy', category: 'economy', targets: 'self',
-        description: 'Give up self-sufficiency and trade with the world again. What was built at home is abandoned.',
+        description: 'Give up self-sufficiency and trade with the world again: the efficiency comes back within a year or two, and so do the gains and losses of trade in the AI race and the full bite of embargoes. What was built at home is written off; closing again starts from the beginning.',
         cost: function () { return 20; },
         isAvailable: function (world, actor) { return isSelfSufficient(actor); },
         changes: function () { return []; },
@@ -968,13 +989,18 @@ const STATE_ACTIONS = [
     },
     {
         id: 'host_bases', label: 'Host Allied Bases', category: 'diplomacy', targets: 'self', regimes: ['democracy'],
-        description: 'Invite the forces of your bloc onto your soil. You are safer, and you count for more in the alliance.',
+        description: 'Invite the forces of your bloc leader onto your soil, once: its garrison adds to your strength (a tenth of its forces, at most 8), and you count for more in the alliance.',
         cost: function () { return 30; },
         isAvailable: function (world, actor) {
             const leader = actor.bloc ? world.countries[actor.bloc] : null;
-            return actor.type === 'minor' && Boolean(leader) && leader.id !== actor.id && !isAutocracy(leader);
+            return actor.type === 'minor' && Boolean(leader) && leader.id !== actor.id && !isAutocracy(leader) && actor.hostsBasesOf !== leader.id;
         },
-        changes: function (world, actor) { return [param(actor.id, 'military', 8), param(actor.id, 'legitimacy', -1)]; },
+        requirementText: function (world, actor) {
+            if (actor.bloc && actor.hostsBasesOf === actor.bloc) return 'The bases of ' + displayName(world, actor.bloc) + ' are already here';
+            return 'Only for a lesser democracy in the bloc of a free country';
+        },
+        changes: function (world, actor) { return [param(actor.id, 'military', Math.min(8, 0.1 * world.countries[actor.bloc].military)), param(actor.id, 'legitimacy', -1)]; },
+        onSuccess: function (world, actor) { actor.hostsBasesOf = actor.bloc; return ''; },
     },
     {
         id: 'chokepoint_industry', label: 'Build a Chokepoint Industry', category: 'technology', targets: 'self', doctrines: ['indispensable_node'],
@@ -1245,13 +1271,19 @@ const CORPORATION_ACTIONS = [
     },
     {
         id: 'open_source_release', label: 'Open-Source a Model', category: 'technology', targets: 'self',
-        description: 'Release a technology to the world: four rivals get it, adoption rises everywhere, your market share grows 0.3 points wherever you operate, and AI risk rises.',
+        description: 'Release your newest model to the world: four rivals get one of your technologies, adoption rises everywhere, your market share grows 0.3 points wherever you operate, and AI risk rises. '
+            + 'Only a model better than the last one you released wins anyone over: once per gain in capability.',
         cost: function () { return 40; },
+        isAvailable: function (world, actor) { return capabilityOf(actor) > (actor.releasedCapability || 0); },
+        requirementText: function (world, actor) {
+            return 'Nothing new to release: your best model (capability ' + Math.round(capabilityOf(actor)) + ') is the one you already open-sourced. Research a frontier technology first';
+        },
         changes: function (world) {
             return [{ kind: 'leak', delta: 4 }, worldChange('aiRisk', 1.5), { kind: 'allCountries', key: 'aiAdoption', delta: 0.004 }];
         },
         applyExpectedChanges: false,
         onSuccess: function (world, actor) {
+            actor.releasedCapability = capabilityOf(actor);
             leakTech(world, actor.id, 4);
             releaseWeights(world, actor);
             changeWorldParameter(world, 'aiRisk', { add: 1.5 });

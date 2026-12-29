@@ -9,6 +9,7 @@ import { sumMechanic } from './techMechanics.js';
 import { relationBetweenStates, computeScore, captureBaseline } from './values.js';
 import { raiseBreakingEdgeDecision, raisePeaceOfferDecision } from './decisions.js';
 import { MAXIMUM_MARKET_SHARE } from './actions.js';
+import { embargoShareFeltBy } from './economy.js';
 
 const MAJOR_POWERS = ['USA', 'CHN', 'EU', 'IND'];
 const SPOILS_MARKET_SHARE_POINTS = 8;      // percentage points of the loser's market a corporation that backed the winner takes
@@ -457,7 +458,7 @@ export function warStrengthOf(world, war, side) {
     const supporters = side === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
     const homeAdvantage = side === 'defender' ? 1.5 : 1;
     return homeAdvantage * sideStrength(world, mainId, supporters, moraleOf(war, side), war.committed)
-        * (1 - EMBARGO_STRENGTH_LOSS * embargoWeightOn(war, mainId)) * nonStateSupportFactorOf(war, mainId);
+        * (1 - EMBARGO_STRENGTH_LOSS * embargoWeightOn(war, mainId) * embargoShareFeltBy(world, world.countries[mainId])) * nonStateSupportFactorOf(war, mainId);
 }
 
 // What moves the morale of one side this season, as named causes in morale points a year.
@@ -476,7 +477,7 @@ export function moraleCausesOf(world, war, side, attackerShare) {
     if (main.unrest > 50) addCause('unrest at home', -0.15 * (main.unrest - 50));
     if (main.legitimacy < 40) addCause('the government is not believed', -0.15 * (40 - main.legitimacy));
     if ((main.alienation || 0) > 50) addCause('a people that no longer cares', -0.1 * (main.alienation - 50));
-    addCause('embargo', -16 * embargoWeightOn(war, mainId));
+    addCause('embargo', -16 * embargoWeightOn(war, mainId) * embargoShareFeltBy(world, main));
     const lenderCount = (war.loans || []).filter(function (loan) { return loan.borrowerId === mainId; }).length;
     addCause('lend-lease', Math.min(6, 2 * lenderCount));
     const committed = war.committed || [];
@@ -717,7 +718,8 @@ export function updateWars(world) {
         changeWorldParameter(world, 'globalTension', { add: seasonalAmount(1.5) });
         // An embargo empties the shelves of the country it is laid on.
         for (const belligerentId of [war.attacker, war.defender]) {
-            const embargoWeight = embargoWeightOn(war, belligerentId);
+            // A self-sufficient economy feels less of it: it makes what the embargo withholds.
+            const embargoWeight = embargoWeightOn(war, belligerentId) * embargoShareFeltBy(world, world.countries[belligerentId]);
             if (embargoWeight > 0) changeCountryParameter(world, belligerentId, 'gdp', { multiply: seasonalFactor(1 - EMBARGO_GDP_LOSS_PER_YEAR * embargoWeight) });
         }
 

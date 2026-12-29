@@ -19,9 +19,17 @@ const TRADE_RESPONSE = 1.5;                    // share of trade income lost per
 const TRADE_LOSS_LIMIT = 0.6;
 const TRADE_GAIN_LIMIT = 0.4;
 const SELF_SUFFICIENCY_YEARS = 12;             // years until a full-spectrum economy is built
-const SELF_SUFFICIENCY_FIRST_LOSS = 0.5;       // efficiency lost at first, per point of trade dependence
-const SELF_SUFFICIENCY_LASTING_LOSS = 0.1;     // and what remains lost for good
-const SELF_SUFFICIENCY_TRADE_SHARE_LEFT = 0.2; // share of its former trade dependence a self-sufficient country keeps
+const SELF_SUFFICIENCY_FIRST_FLOOR_LOSS = 0.04; // efficiency every economy loses at first by making at home what it bought abroad
+const SELF_SUFFICIENCY_FIRST_LOSS = 0.6;       // and more per point of trade dependence: the more it traded, the more it must rebuild
+const SELF_SUFFICIENCY_LASTING_FLOOR_LOSS = 0.015; // what remains lost for good
+const SELF_SUFFICIENCY_LASTING_LOSS = 0.15;    // and more per point of trade dependence
+const SELF_SUFFICIENCY_TRADE_SHARE_LEFT = 0.4; // share of its former trade dependence a self-sufficient country keeps: blunted, not immune
+const SELF_SUFFICIENCY_EMBARGO_SHARE_LEFT = 0.5; // share of an embargo's bite it still feels once the economy is built
+// Who can make everything at home: a large home market, an industry that can build anything, and chips of its own.
+const SELF_SUFFICIENCY_LEAST_POPULATION = 100;             // millions
+const SELF_SUFFICIENCY_LEAST_WORLD_GDP_SHARE = 0.03;
+export const SELF_SUFFICIENCY_INDUSTRY_TECH_IDS = ['supply_chain_agi', 'robotic_foundation'];
+export const SELF_SUFFICIENCY_CHIP_TECH_ID = 'advanced_semiconductor';
 const ALIENATION_PACE_PER_YEAR = 0.08;
 
 function isProducingChips(world, country) {
@@ -58,7 +66,7 @@ export function computeAccessOf(world, country) {
     if (exportControlFactor < 0.999) { access *= exportControlFactor; causes.push({ label: 'export controls', factor: exportControlFactor }); }
     let embargoWeight = 0;
     for (const war of world.wars) for (const embargo of (war.embargoes || {})[country.id] || []) embargoWeight += embargo.weight;
-    if (embargoWeight > 0) { const embargoFactor = 1 - Math.min(0.5, embargoWeight); access *= embargoFactor; causes.push({ label: 'embargo', factor: embargoFactor }); }
+    if (embargoWeight > 0) { const embargoFactor = 1 - Math.min(0.5, embargoWeight) * embargoShareFeltBy(world, country); access *= embargoFactor; causes.push({ label: 'embargo', factor: embargoFactor }); }
     return { access: clamp(access, LOWEST_COMPUTE_ACCESS, 1), causes: causes };
 }
 
@@ -77,6 +85,33 @@ export function updateWorldAiUse(world) {
 }
 
 export function isSelfSufficient(country) { return Boolean(country.selfSufficiencyTurn); }
+
+// Why a country cannot set out to make everything itself, in words; null when it can.
+// A small market cannot carry every industry; without an industry that can build anything, or without chips, it would only be poorer.
+export function selfSufficiencyBlockerOf(world, country) {
+    const worldGdp = world.globals.worldGdp || 1;
+    const worldGdpShare = country.gdp / worldGdp;
+    if (country.population < SELF_SUFFICIENCY_LEAST_POPULATION || worldGdpShare < SELF_SUFFICIENCY_LEAST_WORLD_GDP_SHARE) {
+        return 'Needs a home market of at least ' + SELF_SUFFICIENCY_LEAST_POPULATION + ' million people and ' + Math.round(100 * SELF_SUFFICIENCY_LEAST_WORLD_GDP_SHARE)
+            + '% of the world economy (you have ' + Math.round(country.population) + ' million and ' + (100 * worldGdpShare).toFixed(1) + '%)';
+    }
+    const hasIndustry = SELF_SUFFICIENCY_INDUSTRY_TECH_IDS.some(function (techId) { return country.techs.includes(techId); });
+    if (!hasIndustry) return 'Needs an industry that can build anything: research Supply Chain Sovereignty or Robotic Foundation Models';
+    const makesChips = Boolean(CHIP_MAKERS[country.id]) || country.techs.includes(SELF_SUFFICIENCY_CHIP_TECH_ID);
+    if (!makesChips) return 'Needs chips of its own: a chip industry, or Advanced Semiconductor Design';
+    return null;
+}
+
+// What closing costs in power points: a larger economy has more to rebuild.
+export function selfSufficiencyCostOf(country) {
+    return Math.round(40 + 20 * Math.sqrt(country.gdp / 1000));
+}
+
+// The share of an embargo's bite a country feels: all of it, down to SELF_SUFFICIENCY_EMBARGO_SHARE_LEFT once its economy is built.
+export function embargoShareFeltBy(world, country) {
+    if (!country) return 1;
+    return 1 - (1 - SELF_SUFFICIENCY_EMBARGO_SHARE_LEFT) * selfSufficiencyProgressOf(world, country);
+}
 
 // How far the full-spectrum economy has been built: 0 at the decision, 1 after SELF_SUFFICIENCY_YEARS.
 function selfSufficiencyProgressOf(world, country) {
@@ -133,13 +168,15 @@ export function updateEconomyOf(world, country) {
     // Self-sufficiency: everything made at home, badly at first.
     const progress = selfSufficiencyProgressOf(world, country);
     const dependenceAtClosing = country.tradeDependenceAtClosing || 0;
-    const efficiencyLoss = isSelfSufficient(country) ? dependenceAtClosing * (SELF_SUFFICIENCY_FIRST_LOSS * (1 - progress) + SELF_SUFFICIENCY_LASTING_LOSS * progress) : 0;
+    const firstLoss = SELF_SUFFICIENCY_FIRST_FLOOR_LOSS + SELF_SUFFICIENCY_FIRST_LOSS * dependenceAtClosing;
+    const lastingLoss = SELF_SUFFICIENCY_LASTING_FLOOR_LOSS + SELF_SUFFICIENCY_LASTING_LOSS * dependenceAtClosing;
+    const efficiencyLoss = isSelfSufficient(country) ? firstLoss * (1 - progress) + lastingLoss * progress : 0;
     country.selfSufficiencyFactor = (country.selfSufficiencyFactor || 1) + seasonalChance(0.5) * (1 - efficiencyLoss - (country.selfSufficiencyFactor || 1));
 
     // A computer-played government that restricts AI and is losing its trade closes its economy; one that embraces AI again reopens it.
     const isPlayer = Boolean(world.player && world.player.id === country.id);
     if (!isPlayer && !country.machineRule) {
-        if (!isSelfSufficient(country) && country.aiPolicy <= -0.3 && country.tradeFactor < 0.93) startSelfSufficiency(world, country);
+        if (!isSelfSufficient(country) && country.aiPolicy <= -0.3 && country.tradeFactor < 0.93 && !selfSufficiencyBlockerOf(world, country)) startSelfSufficiency(world, country);
         else if (isSelfSufficient(country) && country.aiPolicy >= 0.2 && progress < 1) endSelfSufficiency(world, country);
     }
 

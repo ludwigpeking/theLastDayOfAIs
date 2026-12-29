@@ -54,8 +54,9 @@ export const TERMS = {
         scale: '5% to 55%, for each country.',
         meaning: 'The share of its income a country earns in trade. Small open economies live on trade; continental and closed ones much less.',
         rises: 'Being small and open.',
-        falls: 'Being large; closing the internet; self-sufficiency, which removes four fifths of it over 12 years.',
-        matters: 'A country that uses less AI than the world loses trade income in proportion to it, up to six tenths of that income; one that uses more gains. Going self-sufficient costs half of it in efficiency at first, a tenth for good.',
+        falls: 'Being large; closing the internet; self-sufficiency, which removes three fifths of it over 12 years.',
+        matters: 'A country that uses less AI than the world loses trade income in proportion to it, up to six tenths of that income; one that uses more gains. '
+            + 'Going self-sufficient (only for a large market with its own industry and chips) costs 4% of efficiency plus six tenths of the dependence at first, and 1.5% plus fifteen hundredths of it for good.',
     },
     alienation: {
         name: 'Alienation',
