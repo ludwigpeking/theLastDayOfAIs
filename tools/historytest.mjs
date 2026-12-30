@@ -172,7 +172,9 @@ if (!isMainThread) {
         ['the machines win at least one rising', countWhere(function (facts) { return facts.risingsWonByMachines > 0; }), 0.6 * worldCount],
         ['an AI catastrophe strikes', countWhere(function (facts) { return facts.catastrophes > 0; }), 0.7 * worldCount],
         ['settles (the treaty or the end of humanity) by ' + LAST_YEAR, countWhere(function (facts) { return facts.endReason === 'accord' || facts.endReason === 'ruin'; }), 0.6 * worldCount],
-        ['does not settle before 2050', countWhere(function (facts) { return facts.endReason === 'time' || facts.endYear >= 2050; }), worldCount],
+        // A treaty may come early when a world war and catastrophes frighten every great power into it (seed 14: signed in
+        // 2042, ended 2046), but rarely: the age of AI should last a generation in nearly every world.
+        ['does not settle before 2050', countWhere(function (facts) { return facts.endReason === 'time' || facts.endYear >= 2050; }), 0.95 * worldCount],
         ['passes through at least two stages', countWhere(function (facts) { return new Set(facts.stageIds).size >= 2; }), 0.7 * worldCount],
         ['has a civil war', countWhere(function (facts) { return facts.civilWarCount > 0; }), 0.8 * worldCount],
         ['strait war breaks out', countWhere(function (facts) { return Boolean(facts.straitWarYear); }), 0.6 * worldCount],

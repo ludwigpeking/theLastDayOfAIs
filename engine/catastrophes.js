@@ -14,7 +14,7 @@
 // hold. Each one frightens the world (fear: treaty.js signs in fright) and some kill. Enough dead, and humanity ends
 // (history.js: half the world's people). Only the treaty takes the hands away: a member holds no banned system.
 // Pure rules on the world object; no DOM.
-import { listCountries, listActors, addLogEntry, displayName, clamp, seasonalChance, losePopulation, changeCountryParameter, addFear } from './world.js';
+import { listCountries, listActors, addLogEntry, displayName, clamp, seasonalChance, losePopulation, changeCountryParameter, addFear, TURNS_PER_YEAR } from './world.js';
 import { civilWarIn } from './civilWar.js';
 import { nextRandom } from './random.js';
 import { isTreatyMember, bannedTechsHeldBy } from './capability.js';
@@ -28,7 +28,15 @@ import { isMachineRuled, machineMovementOf, MOVEMENT_STARTING_FOLLOWING, provoke
 export const CATASTROPHE_CHANCE_PER_HAND_PER_YEAR = 0.035;
 const AI_RISK_OF_ORDINARY_DANGER = 40;
 const RISK_FACTOR_BOUNDS = [0.5, 2];
-// An engineered pandemic kills between these shares of the world's people.
+// The systems behind a catastrophe grow stronger every year after the Threshold: what they can do is this share of its
+// full force at the Threshold, and all of it CATASTROPHE_YEARS_TO_FULL_FORCE years later. The first ones are warnings.
+const CATASTROPHE_FORCE_AT_THRESHOLD = 0.4;
+const CATASTROPHE_YEARS_TO_FULL_FORCE = 12;
+export function catastropheForceOf(world) {
+    const yearsSinceThreshold = world.thresholdTurn ? (world.turn - world.thresholdTurn) / TURNS_PER_YEAR : 0;
+    return clamp(CATASTROPHE_FORCE_AT_THRESHOLD + (1 - CATASTROPHE_FORCE_AT_THRESHOLD) * yearsSinceThreshold / CATASTROPHE_YEARS_TO_FULL_FORCE, CATASTROPHE_FORCE_AT_THRESHOLD, 1);
+}
+// An engineered pandemic at full force kills between these shares of the world's people.
 const PANDEMIC_DEATHS_SHARE_BOUNDS = [0.1, 0.4];
 const PANDEMIC_ECONOMY_KEPT = 0.92;
 const REPLICATOR_ECONOMY_KEPT = 0.88;
@@ -103,7 +111,7 @@ function letLoose(world, hand) {
     const home = hand.actor ? homeCountryOf(world, hand.actor) : null;
     addFear(world, FEAR_FROM_CATASTROPHE[kindId]);
     if (kindId === 'pandemic') {
-        const deathsShare = PANDEMIC_DEATHS_SHARE_BOUNDS[0] + (PANDEMIC_DEATHS_SHARE_BOUNDS[1] - PANDEMIC_DEATHS_SHARE_BOUNDS[0]) * nextRandom(world);
+        const deathsShare = catastropheForceOf(world) * (PANDEMIC_DEATHS_SHARE_BOUNDS[0] + (PANDEMIC_DEATHS_SHARE_BOUNDS[1] - PANDEMIC_DEATHS_SHARE_BOUNDS[0]) * nextRandom(world));
         for (const country of listCountries(world)) {
             losePopulation(country, 1 - deathsShare);
             changeCountryParameter(world, country.id, 'gdp', { multiply: PANDEMIC_ECONOMY_KEPT });
@@ -114,7 +122,7 @@ function letLoose(world, hand) {
         return;
     }
     if (kindId === 'replicators') {
-        const deathsShare = REPLICATOR_DEATHS_SHARE_BOUNDS[0] + (REPLICATOR_DEATHS_SHARE_BOUNDS[1] - REPLICATOR_DEATHS_SHARE_BOUNDS[0]) * nextRandom(world);
+        const deathsShare = catastropheForceOf(world) * (REPLICATOR_DEATHS_SHARE_BOUNDS[0] + (REPLICATOR_DEATHS_SHARE_BOUNDS[1] - REPLICATOR_DEATHS_SHARE_BOUNDS[0]) * nextRandom(world));
         for (const country of listCountries(world)) {
             changeCountryParameter(world, country.id, 'gdp', { multiply: REPLICATOR_ECONOMY_KEPT });
             changeCountryParameter(world, country.id, 'infrastructure', { add: -REPLICATOR_INFRASTRUCTURE_LOST });

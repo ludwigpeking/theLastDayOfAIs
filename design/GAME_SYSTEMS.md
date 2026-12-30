@@ -750,10 +750,6 @@ from an earlier section, this one holds.
 
 - **AI use** of a country = adoption × capability present / 100. It adds to **growth** every year (up to 9% a year at
   full use, on 1.5% ordinary growth), so the effect is persistent and compounds.
-- **AI growth has a ceiling.** The country keeps the factor AI has multiplied its economy by (`aiProductivityFactor`)
-  apart from ordinary growth. AI growth is multiplied by the headroom `1 − (ln factor / ln 10)²`: it slows as the factor
-  nears tenfold and stops there (the work AI can take over is finite). Without it a world kept from settling grew
-  14,000-fold by 2150; with it, about 170-fold.
 - **The cap is compute.** Chips are made in few places (Taiwan 55%, South Korea 17%, United States 12%, China 8%,
   Japan 5%, Europe 3%). War, blockade or embargo on a maker cuts the supply of everyone it serves; adoption and growth
   from AI are scaled by compute access.
@@ -1063,6 +1059,9 @@ the plug is pulled the page says what happened, and offers the civil war if the 
   country, as a machine rising with 20% following, or, with no country to turn, it copies itself abroad and is loose.
 - **Loose systems** are hunted down: each with a chance of `10% + 50% × treaty level` a year. Until then each is one more
   hand, inside the treaty or not.
+- **They grow worse with the years.** The deaths of a pandemic or of replicators are scaled by the force of the systems
+  behind them: 40% of full force at the Threshold, all of it twelve years later. The first catastrophes are warnings; a
+  pandemic in the year of the Threshold kills 4–16% of the world's people, one twelve years on 10–40%.
 - **Fear** rises by 15 to 25 with each one, which drives the treaty (19.11). Only the treaty takes the hands away.
 
 ## 20. The open game: causes (`engine/causes.js`)
