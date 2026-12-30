@@ -3048,7 +3048,7 @@ export function endingArtSvg(endingKey) {
     return ENDING_SCENES[knownKey]('en' + seed.toString(36), createRandomGenerator(seed));
 }
 
-// The nine finales of the world, each with a picture of its own.
+// The stages and the two endings of the world, each with a picture of its own.
 const SCENE_KEY_BY_FINALE = {
     last_day: 'silicon_ascendancy',
     garden: 'garden',

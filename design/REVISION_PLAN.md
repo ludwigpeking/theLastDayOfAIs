@@ -20,6 +20,9 @@ the revision is playable.
 These were open questions. They are settled as follows so the work can go on; each is easy to change later.
 
 1. **Dates:** threshold between 2036 and 2044, end of the game in 2055 (112 seasons).
+   *Changed 2026-12-29 (the user): there is no last year. The nine finales became seven stages and two settlements —
+   the treaty (THE LAST DAY OF AIs) and the end of humanity; machine dominion no longer ends the world. Civil wars and
+   fear of the machines were added. See GAME_SYSTEMS 19.1.*
 2. **When the player's role is destroyed** (government overthrown, state taken by machines, company or movement broken):
    the game tells it, and offers SEE HOW THE WORLD ENDS: the world runs on without the player to its finale.
 3. **Focus trees stay** as offers. Their long goals no longer ask for progress on an objective.

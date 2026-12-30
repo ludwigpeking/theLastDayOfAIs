@@ -2,7 +2,8 @@
 // seeds, and compares how they end. A strategy is a taste for some actions (weights) and a distaste for others; it walks
 // the focus trees toward the focuses whose actions it likes. No look-ahead: the bot is cheap, so many games can be run.
 // The questions: do different strategies end differently, does a bad one lose, is one strategy best everywhere?
-// Usage: node tools/strategytest.mjs [--seeds 3] [--entities USA,CHN,openai] [--strategies racer,treaty] [--years 28]
+// Usage: node tools/strategytest.mjs [--seeds 3] [--entities USA,CHN,openai] [--strategies racer,treaty] [--years 28] [--ending]
+// --ending prints, for each game, the ending page's lines on the questions of the age (where the world went, which way the player leaned).
 import { loadGameData } from './loadGameData.mjs';
 import {
     createGame, endTurn, listAvailableActions, performAction, computeScore, getActor, actorTypeOf, evaluateObjective,
@@ -10,6 +11,8 @@ import {
 } from '../engine/index.js';
 import { isTreatyMember } from '../engine/capability.js';
 import { capturedCountriesOf, footprintShareOf } from '../engine/victory.js';
+import { playerPartOf } from '../engine/history.js';
+import { ACTIONS } from '../engine/actions.js';
 
 const argumentList = process.argv.slice(2);
 function optionValue(name, fallback) {
@@ -175,6 +178,16 @@ function playGame(entityId, strategy, seed) {
                 + ' captured ' + capturedCountriesOf(world, corporation).map(function (country) { return country.id; }).join(',')
                 + ' influence ' + influenceEntries.map(function (entry) { return entry[0] + ' ' + Math.round(entry[1]); }).join(', ')
                 + ' banned in ' + Object.keys(corporation.bannedIn || {}).filter(function (id) { return corporation.bannedIn[id]; }).join(','));
+        }
+    }
+    if (argumentList.includes('--ending')) {
+        const actionLabels = {};
+        for (const actorTypeKey of Object.keys(ACTIONS)) for (const action of ACTIONS[actorTypeKey]) actionLabels[action.id] = action.label;
+        console.log('  ' + entityId + ' ' + strategy.id + ' seed ' + seed + ' — ' + (world.finale ? world.finale.id : '-'));
+        for (const push of playerPartOf(world, entityId, actionLabels).pushes) {
+            const actsText = push.leaningActs.slice(0, 3).map(function (act) { return act.label + ' ×' + act.count; }).join(', ');
+            console.log('    ' + push.question + ' — The world: ' + push.worldWent.toLowerCase());
+            console.log('      Your acts leaned toward ' + push.pushedToward + ' (' + actsText + ')' + (push.isSameWay ? ', and the world went that way.' : ', but the world went another way.'));
         }
     }
     if (argumentList.includes('--trace')) {

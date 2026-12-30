@@ -18,8 +18,12 @@ import { sumMechanic, TECH_BY_ID } from './techMechanics.js';
 import { techCostFactorOf, techEffectFactorOf, techChanceBonusOf, isActionOpenedFor, techOpenerText } from './techActions.js';
 import { annualResearchOutputOf, techIsAvailableTo, grantTech, leakTech } from './research.js';
 import { relationBetweenStates } from './values.js';
-import { releaseWeights, capabilityPresentIn, capabilityOf, isTreatyMember, TREATY_BANNED_TECH_IDS } from './capability.js';
-import { treatySigningBlockerOf, treatyWithdrawalBlockerOf, joinTreaty, withdrawFromTreaty } from './treaty.js';
+import { releaseWeights, capabilityPresentIn, capabilityOf, isTreatyMember, TREATY_BANNED_TECH_IDS, bannedTechsHeldBy } from './capability.js';
+import { treatySigningBlockerOf, treatyWithdrawalBlockerOf, joinTreaty, withdrawFromTreaty, dismantleBannedSystems } from './treaty.js';
+import {
+    ensureCivilWars, civilWarById, backSide, sideBackedBy, sideNameOf, isMachineSide, launchGovernmentOffensive, offerTerms, termsChanceOf,
+    canMovementRise, raiseMovementRebellion, BACKING_KINDS, BACKING_YEARS, ARMED_MOVEMENT_MILITANCY,
+} from './civilWar.js';
 // The technologies the AI Safety Treaty bans, by name, for the texts of the actions.
 const TREATY_BANNED_TECH_NAMES_TEXT = TREATY_BANNED_TECH_IDS.map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; }).join(', ');
 import { isSelfSufficient, startSelfSufficiency, endSelfSufficiency, selfSufficiencyBlockerOf, selfSufficiencyCostOf } from './economy.js';
@@ -33,8 +37,12 @@ import {
 } from './doctrines.js';
 import { isAutocracy, checkVictory, evaluateObjective, CLIENT_DEPENDENCE, CAPTURE_INFLUENCE, MARS_PROGRAM_STAGES, followerShareOfWorld } from './victory.js';
 import { captureState, diffStates } from './feedback.js';
-import { isNuclearState, nuclearStrike, answerNuclearStrike, FLASHPOINTS, quarrelBetween } from './conflict.js';
+import { isNuclearState, nuclearStrike, answerNuclearStrike, FLASHPOINTS, quarrelBetween, mayUseNuclearWeaponsIn } from './conflict.js';
 import { isMachineRuled, liberate } from './machines.js';
+import {
+    OPERATIONS, THEATRES, startOperation, runningOperationOf, fightingSideOf, heldShareOf, allyCandidatesOf, callAllies, ALLY_CALL_REST_SEASONS,
+    peaceTermsOf, makePeace, refusePeace, rallyNation, RALLY_MORALE_GAIN,
+} from './warfare.js';
 import {
     factionEffectFactor, feedFaction, purgeStrongestFaction, shareSpoils, factionsOf, crisisWindowFactor, CONTRIBUTION_POINTS, addContribution,
     SELF_COUP_LEAST_LOYALTY, selfCoupChanceOf, selfCoupHoldoutsOf, settleSuccessfulSelfCoup, settleFailedSelfCoup,
@@ -764,14 +772,14 @@ const STATE_ACTIONS = [
     {
         id: 'nuclear_strike', label: 'Nuclear Strike', category: 'military', targets: 'war',
         description: 'Use nuclear weapons on the enemy in a war you are fighting. It breaks their will — and they, or a great power beside them, will probably answer in kind.',
-        requirementText: function () { return 'You must hold nuclear weapons and fight the war: as its attacker or defender, or with your own armies beside one of them.'; },
+        requirementText: function () { return 'You must hold nuclear weapons and fight the war: as its attacker or defender, or with your own armies beside one of them. Only a totalitarian state strikes first; any other may only answer a nuclear strike on its side.'; },
         cost: function () { return 60; },
         // Those who fight the war may strike: its two sides, and states that sent their own armies. A backer that only
         // sends arms cannot (the same rule for every actor).
         isAvailable: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
             const fightsTheWar = Boolean(war) && (war.attacker === actor.id || war.defender === actor.id || (war.committed || []).includes(actor.id));
-            return fightsTheWar && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id));
+            return fightsTheWar && isNuclearState(world, actor.id) && Boolean(nuclearEnemyOf(war, actor.id)) && mayUseNuclearWeaponsIn(world, war, actor.id);
         },
         changes: function (world, actor, warId) {
             const war = world.wars.find(function (candidate) { return candidate.id === warId; });
@@ -2040,8 +2048,303 @@ const WAR_INTERVENTION_ACTIONS = [
     },
 ];
 
+// ── Fighting a war: operations, allies, negotiation, the home front (warfare.js) ──
+// The player's own levers on a war it fights. Computer-played belligerents open operations by the rule of warfare.js.
+function warById(world, warId) { return world.wars.find(function (candidate) { return candidate.id === Number(warId); }) || null; }
+function theatreNameOf(theatreId) { return THEATRES.find(function (theatre) { return theatre.id === theatreId; }).name.toLowerCase(); }
+function note(text) { return { kind: 'note', text: text }; }
+// The war in which the actor is a main belligerent and the country fights on the other side, or null.
+function warAgainst(world, actorId, enemyId) {
+    return world.wars.find(function (war) {
+        const side = war.attacker === actorId ? 'attacker' : war.defender === actorId ? 'defender' : null;
+        if (!side) return false;
+        const enemySide = side === 'attacker' ? 'defender' : 'attacker';
+        return war[enemySide] === enemyId || (enemySide === 'attacker' ? war.attackerSupporters : war.defenderSupporters).includes(enemyId);
+    }) || null;
+}
+function canNegotiateIn(world, war) {
+    return world.turn - war.startTurn >= 2 && !isYoungWorldWar(world, war) && !world.countries[war.attacker].machineRule && !world.countries[war.defender].machineRule;
+}
+function operationAction(operationId, description) {
+    const operation = OPERATIONS[operationId];
+    return {
+        id: 'operation_' + operationId, label: operation.label, category: 'military', targets: 'war',
+        description: description,
+        requirementText: function () { return 'You must fight the war, as one of its two sides or with your own armies beside one, and have no ' + operation.name + ' under way in it.'; },
+        cost: function () { return operation.cost; },
+        isAvailable: function (world, actor, warId) {
+            const war = warById(world, warId);
+            if (!war || !isPlayerActor(world, actor)) return false;
+            const side = fightingSideOf(war, actor.id);
+            return Boolean(side) && !runningOperationOf(war, side, operation.theatreId);
+        },
+        changes: function (world, actor, warId) {
+            const war = warById(world, warId);
+            const side = war ? fightingSideOf(war, actor.id) : null;
+            if (!side) return [];
+            return [
+                note('Strength in the ' + theatreNameOf(operation.theatreId) + ' ×' + operation.strengthFactor + ' for ' + operation.seasons + ' seasons (you hold ' + Math.round(heldShareOf(war, side, operation.theatreId)) + '% of it now)'),
+                param(actor.id, 'military', -actor.military * operation.armyLoss),
+            ];
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, warId) { return startOperation(world, warById(world, warId), actor.id, operationId); },
+    };
+}
+
+// ── Civil wars (civilWar.js): every role takes part. Only the player acts by these; the computer's actors back sides
+//    by the rules of civilWar.js. A civil war is the target; each action names its side. ──
+function civilWarOf(world, civilWarId) { return civilWarById(world, civilWarId); }
+function civilWarPlaceText(world, civilWar) { return civilWar ? displayName(world, civilWar.countryId) : 'the civil war'; }
+// The share of the country's military that a backing of this kind adds, for the expected changes.
+function backingShareText(world, actor, civilWar, kind) {
+    const country = world.countries[civilWar.countryId];
+    const backingKind = BACKING_KINDS[kind];
+    let strength;
+    if (backingKind.strengthShareOfBacker) strength = Math.min(backingKind.strengthShareOfBacker * actor.military, backingKind.capShareOfCountry * country.military);
+    else if (kind === 'fighters') strength = country.military * clamp(3 * (country.followers[actor.id] || 0), 0.03, 0.3);
+    else strength = backingKind.strengthShareOfCountry * country.military;
+    return '+' + Math.round(100 * strength / Math.max(1, country.military)) + '% of the country\'s arms, for ' + BACKING_YEARS + ' years';
+}
+function isOutsiderOf(world, actor, civilWar) {
+    return Boolean(civilWar) && civilWar.countryId !== actor.id && isPlayerActor(world, actor);
+}
+function backingAction(side, kind, label, description, cost, extraCondition) {
+    return {
+        id: 'civil_' + kind + '_' + side, label: label, category: 'military', targets: 'civil_war',
+        description: description,
+        requirementText: function () { return 'A civil war in another country' + (extraCondition ? '; ' + extraCondition.text : '') + '. You may back only one side.'; },
+        cost: function () { return cost; },
+        isAvailable: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            if (!isOutsiderOf(world, actor, civilWar)) return false;
+            const backed = sideBackedBy(civilWar, actor.id);
+            if (backed && backed !== side) return false;
+            return !extraCondition || extraCondition.test(world, actor, civilWar);
+        },
+        changes: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            if (!civilWar) return [];
+            const changes = [note(sideNameOf(world, civilWar, side) + ' in ' + civilWarPlaceText(world, civilWar) + ': ' + backingShareText(world, actor, civilWar, kind))];
+            if (kind === 'troops') changes.push(note('Your army: −8% a year while it fights'));
+            return changes;
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            if (!civilWar) return '';
+            backSide(world, civilWar, actor.id, side, kind);
+            return BACKING_KINDS[kind].label + ' for ' + sideNameOf(world, civilWar, side);
+        },
+    };
+}
+const MACHINE_SIDE_ONLY = { text: 'the side must be a machine', test: function (world, actor, civilWar) { return isMachineSide(civilWar, 'government') || isMachineSide(civilWar, 'rebels'); } };
+const HUMAN_SIDE_ONLY_GOVERNMENT = { text: 'the government must be a human one', test: function (world, actor, civilWar) { return !isMachineSide(civilWar, 'government'); } };
+const HUMAN_SIDE_ONLY_REBELS = { text: 'the rebels must be people', test: function (world, actor, civilWar) { return !isMachineSide(civilWar, 'rebels'); } };
+function movementPresentIn(world, actor, civilWar) { return (world.countries[civilWar.countryId].followers[actor.id] || 0) >= 0.01; }
+const MOVEMENT_PRESENT = { text: 'at least 1% of its people must be your followers', test: movementPresentIn };
+
+const CIVIL_WAR_STATE_ACTIONS = [
+    backingAction('government', 'arms', 'Arm the Government', 'Send weapons to the government of a country in civil war. Its strength grows by a share of your own army, for two years.', 25),
+    backingAction('rebels', 'arms', 'Arm the Rebels', 'Send weapons to those who rise against the government. Their strength grows by a share of your own army, for two years.', 25),
+    backingAction('government', 'troops', 'Send Troops to the Government', 'Fight beside the government. Your troops count for much more than arms, and your army pays for it while they fight.', 45),
+    backingAction('rebels', 'troops', 'Send Troops to the Rebels', 'Fight beside the rebels. Your troops count for much more than arms, and your army pays for it while they fight.', 45),
+    {
+        id: 'civil_crush', label: 'Crush the Rebellion', category: 'military', targets: 'civil_war',
+        description: 'Throw everything at the rebels for a year: your side\'s strength ×1.5. The repression costs legitimacy and raises unrest.',
+        requirementText: function () { return 'A civil war in your own country, and no offensive already under way.'; },
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            return Boolean(civilWar) && isPlayerActor(world, actor) && civilWar.countryId === actor.id && !(civilWar.offensives.government >= world.turn);
+        },
+        changes: function (world, actor) { return [note('Your side\'s strength ×1.5 for a year'), param(actor.id, 'legitimacy', -3), param(actor.id, 'unrest', 5)]; },
+        onSuccess: function (world, actor, civilWarId) { launchGovernmentOffensive(world, civilWarOf(world, civilWarId)); return 'the offensive begins'; },
+    },
+    {
+        id: 'civil_terms', label: 'Offer Terms', category: 'diplomacy', targets: 'civil_war',
+        description: 'Offer the rebels a share of power to lay down their arms. A faction gets its loyalty back and grows; a movement\'s creed gains ground. Losing rebels accept more readily. No terms can be made with a machine.',
+        requirementText: function () { return 'A civil war in your own country against people, not machines.'; },
+        cost: function () { return 25; },
+        isAvailable: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            return Boolean(civilWar) && isPlayerActor(world, actor) && civilWar.countryId === actor.id && !isMachineSide(civilWar, 'rebels');
+        },
+        successChance: function (world, actor, civilWarId) { const civilWar = civilWarOf(world, civilWarId); return civilWar ? termsChanceOf(world, civilWar) : 0; },
+        changes: function (world, actor) { return [note('The civil war ends'), param(actor.id, 'legitimacy', -8)]; },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, civilWarId) { return offerTerms(world, civilWarOf(world, civilWarId)); },
+        onFailure: function () { return 'the rebels refuse'; },
+    },
+];
+const CIVIL_WAR_CORPORATION_ACTIONS = [
+    backingAction('government', 'funds', 'Fund the Government', 'Pay for the government\'s war: its strength grows for two years. A company backs whoever keeps its business open.', 25, HUMAN_SIDE_ONLY_GOVERNMENT),
+    backingAction('rebels', 'funds', 'Fund the Rebels', 'Pay for the rebels\' war: their strength grows for two years.', 25, HUMAN_SIDE_ONLY_REBELS),
+    {
+        id: 'civil_compute', label: 'Sell Compute to the Machine', category: 'economic', targets: 'civil_war',
+        description: 'Sell your chips and data centres\' time to the machine side of a civil war. Nothing strengthens a machine more; the human world will remember who did it.',
+        requirementText: function () { return 'A civil war with a machine on one side.'; },
+        cost: function () { return 20; },
+        isAvailable: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            return Boolean(civilWar) && isPlayerActor(world, actor) && (isMachineSide(civilWar, 'government') || isMachineSide(civilWar, 'rebels')) && !sideBackedBy(civilWar, actor.id);
+        },
+        changes: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            if (!civilWar) return [];
+            const side = isMachineSide(civilWar, 'rebels') ? 'rebels' : 'government';
+            return [note(sideNameOf(world, civilWar, side) + ': ' + backingShareText(world, actor, civilWar, 'compute')), note('You are paid 30 power points')];
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, civilWarId) {
+            const civilWar = civilWarOf(world, civilWarId);
+            const side = isMachineSide(civilWar, 'rebels') ? 'rebels' : 'government';
+            backSide(world, civilWar, actor.id, side, 'compute');
+            actor.powerPoints += 30;
+            return 'compute sold to ' + sideNameOf(world, civilWar, side);
+        },
+    },
+];
+function movementBackingKindOf(actor) { return (actor.militancy || 0) >= ARMED_MOVEMENT_MILITANCY ? 'fighters' : 'aid'; }
+function movementBackingAction(side, label, description) {
+    const action = backingAction(side, 'fighters', label, description, 20, MOVEMENT_PRESENT);
+    action.id = 'civil_join_' + side;
+    action.changes = function (world, actor, civilWarId) {
+        const civilWar = civilWarOf(world, civilWarId);
+        if (!civilWar) return [];
+        const kind = movementBackingKindOf(actor);
+        return [note((kind === 'fighters' ? 'Your followers fight for ' : 'Your followers send aid and volunteers to ') + sideNameOf(world, civilWar, side) + ': ' + backingShareText(world, actor, civilWar, kind))];
+    };
+    action.onSuccess = function (world, actor, civilWarId) {
+        const civilWar = civilWarOf(world, civilWarId);
+        backSide(world, civilWar, actor.id, side, movementBackingKindOf(actor));
+        return 'your followers join ' + sideNameOf(world, civilWar, side);
+    };
+    return action;
+}
+const CIVIL_WAR_MOVEMENT_ACTIONS = [
+    movementBackingAction('rebels', 'Join the Rebels', 'Your followers in the country join those who rise: a militant movement sends fighters, a peaceful one aid and volunteers.'),
+    movementBackingAction('government', 'Join the Government', 'Your followers in the country stand with the government: a militant movement sends fighters, a peaceful one aid and volunteers.'),
+    {
+        id: 'raise_rebellion', label: 'Raise a Rebellion', category: 'movement', targets: 'any_country',
+        description: 'Call your followers to arms against a government of another creed. A civil war begins: your followers hold a fifth of the country, and the outcome is decided by arms and by who backs each side. If you win, your creed rules.',
+        requirementText: function () { return 'At least 12% of the people your followers, unrest 50 or more, the government\'s legitimacy under 50, a government of another creed, no machine rule and no civil war there already.'; },
+        cost: function () { return 50; },
+        isAvailable: function (world, actor, countryId) { return isPlayerActor(world, actor) && canMovementRise(world, actor, world.countries[countryId]); },
+        changes: function (world, actor, countryId) { return [note('A civil war begins in ' + displayName(world, countryId)), param(countryId, 'unrest', 10)]; },
+        onSuccess: function (world, actor, countryId) { raiseMovementRebellion(world, actor.id, countryId); return 'the rising begins'; },
+    },
+];
+const DISMANTLE_ACTION = {
+    id: 'dismantle_banned', label: 'Dismantle the Banned Systems', category: 'domestic', targets: 'self',
+    description: 'Destroy every system the AI Safety Treaty bans, yours and your laboratories\' at home, so that you may sign. The research is lost for good.',
+    requirementText: function () { return 'You, or a laboratory at home, must hold a technology the treaty bans.'; },
+    cost: function () { return 40; },
+    isAvailable: function (world, actor) {
+        if (!isPlayerActor(world, actor) || !world.countries[actor.id]) return false;
+        return bannedTechsHeldBy(actor).length > 0 || Object.values(world.corporations).some(function (corporation) { return corporation.home === actor.id && bannedTechsHeldBy(corporation).length > 0; });
+    },
+    changes: function (world, actor) {
+        const heldNames = bannedTechsHeldBy(actor).map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; });
+        return [note(heldNames.length ? 'You lose: ' + heldNames.join(', ') : 'Your laboratories lose what the treaty bans'), param(actor.id, 'legitimacy', 2)];
+    },
+    onSuccess: function (world, actor) { dismantleBannedSystems(world, actor.id, 'by its own decision'); return 'the banned systems are destroyed'; },
+};
+
+const WAR_FIGHTING_ACTIONS = [
+    operationAction('land', 'Throw your armies at the enemy line. For two seasons your strength on land doubles. If you take 5 points of the land front or more, your side\'s morale +4 and the enemy\'s −7; if you take none, yours −5. Your army loses 4%.'),
+    operationAction('air', 'Fight for the sky. For two seasons your strength in the air doubles. Whoever holds 65% of the sky bombs the other: infrastructure −6 a year and morale −2 a year. Victory and failure count as for an offensive.'),
+    operationAction('sea', 'Close the sea lanes. For three seasons your strength at sea is ×1.8. Whoever holds 65% of the sea blockades the other: its economy −4% a year and morale −2 a year. Victory and failure count as for an offensive.'),
+    {
+        id: 'call_allies', label: 'Call on Your Allies', category: 'military', targets: 'war',
+        description: 'Ask your bloc, your clients and your friends to come in. Each answers on its own: it fights beside you, sends arms and money, or stays out. Once a year.',
+        requirementText: function () { return 'You must be one of the two sides of the war, not have called this year, and have a bloc, a client or a friend outside the war.'; },
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, warId) {
+            const war = warById(world, warId);
+            if (!war || !isPlayerActor(world, actor) || (war.attacker !== actor.id && war.defender !== actor.id)) return false;
+            const lastCallTurn = (war.allyCallTurns || {})[actor.id];
+            return (lastCallTurn === undefined || world.turn - lastCallTurn >= ALLY_CALL_REST_SEASONS) && allyCandidatesOf(world, war, actor.id).length > 0;
+        },
+        changes: function (world, actor, warId) {
+            const war = warById(world, warId);
+            if (!war) return [];
+            return allyCandidatesOf(world, war, actor.id).map(function (candidate) {
+                return note(displayName(world, candidate.countryId) + ' (' + candidate.tieText + '): fights ' + Math.round(100 * candidate.fightChance) + '%, sends arms ' + Math.round(100 * candidate.armsChance) + '%');
+            });
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, warId) { return callAllies(world, warById(world, warId), actor.id).join('; '); },
+    },
+    {
+        id: 'separate_peace', label: 'Offer a Separate Peace', category: 'military', targets: 'any_country',
+        description: 'Talk one ally of your enemy out of the war. If it accepts it leaves the war for good, and your enemy\'s morale falls (−8 if it fought, −3 if it only sent arms). If it refuses, your side\'s morale −2. Tired, losing or friendly states accept more readily.',
+        requirementText: function () { return 'The country must be an ally of your enemy in a war you fight as one of its two sides; the war must be at least two seasons old and not a world war in its first year.'; },
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, countryId) {
+            if (!isPlayerActor(world, actor) || !world.countries[actor.id]) return false;
+            const war = warAgainst(world, actor.id, countryId);
+            if (!war || !canNegotiateIn(world, war) || war.attacker === countryId || war.defender === countryId) return false;
+            return Boolean(peaceTermsOf(world, war, actor.id, countryId));
+        },
+        successChance: function (world, actor, countryId) {
+            const war = warAgainst(world, actor.id, countryId);
+            const terms = war ? peaceTermsOf(world, war, actor.id, countryId) : null;
+            return terms ? terms.chance : 0;
+        },
+        changes: function (world, actor, countryId) {
+            const war = warAgainst(world, actor.id, countryId);
+            const terms = war ? peaceTermsOf(world, war, actor.id, countryId) : null;
+            return terms ? [note(terms.text)] : [];
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, countryId) { return makePeace(world, warAgainst(world, actor.id, countryId), actor.id, countryId); },
+        onFailure: function (world, actor, countryId) { return refusePeace(world, warAgainst(world, actor.id, countryId), actor.id, countryId); },
+    },
+    {
+        id: 'demand_terms', label: 'Demand Terms', category: 'military', targets: 'any_country',
+        description: 'You are clearly winning: demand that the enemy accept defeat. If it does, the war ends and it pays you reparations for 5 years. If it refuses, your side\'s morale −2. The lower its morale, the likelier it gives in.',
+        requirementText: function () { return 'The country must be your enemy in a war you fight as one of its two sides, and you must be clearly winning: your morale 20 or more above its, and its below 50.'; },
+        cost: function () { return 30; },
+        isAvailable: function (world, actor, countryId) {
+            if (!isPlayerActor(world, actor) || !world.countries[actor.id]) return false;
+            const war = warAgainst(world, actor.id, countryId);
+            if (!war || !canNegotiateIn(world, war) || (war.attacker !== countryId && war.defender !== countryId)) return false;
+            return Boolean(peaceTermsOf(world, war, actor.id, countryId));
+        },
+        successChance: function (world, actor, countryId) {
+            const war = warAgainst(world, actor.id, countryId);
+            const terms = war ? peaceTermsOf(world, war, actor.id, countryId) : null;
+            return terms ? terms.chance : 0;
+        },
+        changes: function (world, actor, countryId) {
+            const war = warAgainst(world, actor.id, countryId);
+            const terms = war ? peaceTermsOf(world, war, actor.id, countryId) : null;
+            return terms ? [note(terms.text)] : [];
+        },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, countryId) { return makePeace(world, warAgainst(world, actor.id, countryId), actor.id, countryId); },
+        onFailure: function (world, actor, countryId) { return refusePeace(world, warAgainst(world, actor.id, countryId), actor.id, countryId); },
+    },
+    {
+        id: 'rally_nation', label: 'Rally the Nation', category: 'military', targets: 'war',
+        description: 'Speeches, parades, the names of the fallen read aloud. Your side\'s morale +6 and the pressure of defeat at home falls by a third; an autocracy\'s army regains some faith (+6 loyalty), a free country\'s governing side some votes (+1.5 points). Once a year.',
+        requirementText: function () { return 'You must fight the war, and not have rallied the nation for it this year.'; },
+        cost: function () { return 25; },
+        isAvailable: function (world, actor, warId) {
+            const war = warById(world, warId);
+            if (!war || !isPlayerActor(world, actor) || !fightingSideOf(war, actor.id)) return false;
+            const lastRallyTurn = (war.rallyTurns || {})[actor.id];
+            return lastRallyTurn === undefined || world.turn - lastRallyTurn >= TURNS_PER_YEAR;
+        },
+        changes: function () { return [note('Your side\'s morale +' + RALLY_MORALE_GAIN)]; },
+        applyExpectedChanges: false,
+        onSuccess: function (world, actor, warId) { return rallyNation(world, warById(world, warId), actor.id); },
+    },
+];
+
 export const ACTIONS = {
-    state: STATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS), corporation: CORPORATION_ACTIONS.concat(WAR_INTERVENTION_ACTIONS), nsa: NONSTATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS),
+    state: STATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS, WAR_FIGHTING_ACTIONS, CIVIL_WAR_STATE_ACTIONS, [DISMANTLE_ACTION]), corporation: CORPORATION_ACTIONS.concat(WAR_INTERVENTION_ACTIONS, CIVIL_WAR_CORPORATION_ACTIONS), nsa: NONSTATE_ACTIONS.concat(WAR_INTERVENTION_ACTIONS, CIVIL_WAR_MOVEMENT_ACTIONS),
 };
 
 // Human-readable requirements, shown to the player when an action is locked.
@@ -2128,6 +2431,7 @@ export function targetsFor(world, actorId, action) {
             return (actor.followers[nonStateId] || 0) >= 0.02 && !world.nonStateActors[nonStateId].bannedIn[actorId];
         });
         case 'war': return world.wars.map(function (war) { return war.id; });
+        case 'civil_war': return ensureCivilWars(world).map(function (civilWar) { return civilWar.id; });
         default: return [];
     }
 }
@@ -2330,7 +2634,7 @@ export function performAction(world, actorId, actionId, targetId, options) {
     if (!targetsFor(world, actorId, action).some(function (candidate) { return String(candidate) === String(resolvedTarget); })) {
         return { ok: false, text: 'invalid target' };
     }
-    const typedTarget = action.targets === 'war' ? Number(resolvedTarget) : resolvedTarget;
+    const typedTarget = action.targets === 'war' || action.targets === 'civil_war' ? Number(resolvedTarget) : resolvedTarget;
     if (!isActionAvailable(world, actorId, action, typedTarget)) return { ok: false, text: 'not available' };
     const fullCost = actionCost(world, actorId, action, targetId);
     const cost = typeof performOptions.costShare === 'number' ? Math.round(fullCost * performOptions.costShare) : fullCost;
@@ -2363,7 +2667,7 @@ export function performAction(world, actorId, actionId, targetId, options) {
         detail = action.onFailure(world, actor, typedTarget) || '';
     }
 
-    const targetLabel = action.targets === 'self' ? '' : action.targets === 'war' ? ' (war #' + typedTarget + ')' : ' → ' + displayName(world, String(typedTarget));
+    const targetLabel = action.targets === 'self' ? '' : action.targets === 'war' ? ' (war #' + typedTarget + ')' : action.targets === 'civil_war' ? ' (civil war #' + typedTarget + ')' : ' → ' + displayName(world, String(typedTarget));
     const text = displayName(world, actorId) + ': ' + action.label + targetLabel + (success ? '' : ' — failed') + (detail ? ' (' + detail + ')' : '');
     if (success && actorType === 'state') {
         feedFaction(world, actorId, action.id);

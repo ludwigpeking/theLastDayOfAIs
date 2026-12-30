@@ -7,7 +7,7 @@
 // much of its economy. A state that signs binds the laboratories at home by its law. A member may not research,
 // adopt or hold a banned technology, and may not race (Accelerate AI, a megaproject, a sprint, open weights);
 // to do either it must first withdraw, and a withdrawal is news.
-import { listCountries, listActors, getActor, actorTypeOf, addLogEntry, displayName, clamp, seasonalChance, seasonalAmount } from './world.js';
+import { listCountries, listActors, getActor, actorTypeOf, addLogEntry, displayName, clamp, seasonalChance, seasonalAmount, seasonalFactor, fearOf } from './world.js';
 import { nextRandom } from './random.js';
 import {
     TREATY_NAME, isTreatyMember, treatyMembersOf, addTreatyMember, removeTreatyMember, bannedTechsHeldBy, isTreatyBannedTech, capabilityOf, mostCapableActorIdsOf,
@@ -27,8 +27,73 @@ const CHECKABLE_TREATY_TECH = 'intl_treaty';
 function percentText(fraction) { return Math.round(100 * fraction) + '%'; }
 function policyText(value) { return (value >= 0 ? '+' : '−') + Math.abs(value).toFixed(2); }
 
-function democraticSupportNeededBy(country) {
-    return (country.techs || []).includes(CHECKABLE_TREATY_TECH) ? TREATY_LEAST_DEMOCRATIC_SUPPORT_WITH_CHECKS : TREATY_LEAST_DEMOCRATIC_SUPPORT;
+// ── Fear ──
+// The world's fear of its machines (world.js) loosens the conditions: at full fear AI may already run all of a signer's
+// economy, a quarter less of its people need stand for democracy than the treaty asks, and it may watch them 40
+// points more closely. Banned technologies still keep a state out; under great fear states destroy them to sign.
+const FEAR_KEPT_PER_YEAR = 0.88;
+const FEAR_ADOPTION_ALLOWANCE = 0.75;
+const FEAR_DEMOCRATIC_SUPPORT_RELIEF = 0.25;
+const FEAR_SURVEILLANCE_ALLOWANCE = 40;
+const FEAR_OF_DISMANTLING = 40;                 // from this fear on, a state outside may destroy its banned systems to sign ...
+const DISMANTLING_CHANCE_PER_YEAR_AT_FULL_FEAR = 0.25;   // ... with this chance a year at full fear (in proportion below)
+const FEAR_JOIN_FACTOR = 2;                     // join chances ×(1 + this × fear/100)
+const TOTALITARIAN_JOIN_CHANCE_AT_FULL_FEAR = 0.15;
+const FEAR_PULL_ON_ANY_AI_POLICY_PER_YEAR = 0.1;  // at full fear, on every state outside, whatever its creed
+
+export function treatyLimitsOf(world) {
+    const fearShare = fearOf(world) / 100;
+    return {
+        mostAdoption: Math.min(1, TREATY_MOST_AI_ADOPTION + FEAR_ADOPTION_ALLOWANCE * fearShare),
+        democraticSupportRelief: FEAR_DEMOCRATIC_SUPPORT_RELIEF * fearShare,
+        mostSurveillance: TREATY_MOST_SURVEILLANCE + FEAR_SURVEILLANCE_ALLOWANCE * fearShare,
+    };
+}
+
+// The world's law: once every great power governed by people keeps the treaty, it is no longer a pact of the free
+// states but the law of the world. What is outside can only sign or be cut off: a state needs no democratic support,
+// open laboratories or legitimacy to sign, only to give up its banned systems, its push for AI and the AI beyond the
+// treaty's limit (signInFright); each year it destroys its banned systems and signs with these chances, and a laboratory whose home state is a member must sign
+// by its law. The machine states are cut off (machines.js).
+const WORLD_LAW_DISMANTLING_CHANCE_PER_YEAR = 0.5;
+const WORLD_LAW_JOIN_CHANCE_PER_YEAR = 0.6;
+const WORLD_LAW_PULL_ON_AI_POLICY_PER_YEAR = 0.3;
+const WORLD_LAW_WITHDRAWAL_FACTOR = 0.15;          // leaving the world's law means being cut off
+export function isWorldLaw(world) {
+    const humanGreatPowers = listCountries(world).filter(function (country) { return country.type === 'major' && !country.machineRule; });
+    return humanGreatPowers.length > 0 && humanGreatPowers.every(function (country) { return isTreatyMember(world, country.id); });
+}
+// Whether the world's law binds a state that is still outside. A lesser state: while the world's law holds. A great
+// power: when every other great power governed by people keeps the treaty and the world is frightened (fear
+// FEAR_OF_DISMANTLING or more), the last one outside faces the whole world and may sign on the world's terms.
+export function isWorldLawFor(world, stateId) {
+    const state = world.countries[stateId];
+    if (!state || state.type !== 'major') return isWorldLaw(world);
+    if (fearOf(world) < FEAR_OF_DISMANTLING) return false;
+    const otherHumanGreatPowers = listCountries(world).filter(function (country) { return country.type === 'major' && !country.machineRule && country.id !== stateId; });
+    return otherHumanGreatPowers.length > 0 && otherHumanGreatPowers.every(function (country) { return isTreatyMember(world, country.id); });
+}
+
+function democraticSupportNeededBy(world, country) {
+    const base = (country.techs || []).includes(CHECKABLE_TREATY_TECH) ? TREATY_LEAST_DEMOCRATIC_SUPPORT_WITH_CHECKS : TREATY_LEAST_DEMOCRATIC_SUPPORT;
+    return Math.max(0, base - treatyLimitsOf(world).democraticSupportRelief);
+}
+
+// A state destroys the banned systems it and its laboratories at home hold, so that it may sign.
+export function dismantleBannedSystems(world, stateId, occasionText) {
+    const state = world.countries[stateId];
+    const holders = [state].concat(homeLaboratoriesOf(world, stateId)).filter(function (holder) { return bannedTechsHeldBy(holder).length; });
+    if (!holders.length) return false;
+    for (const holder of holders) {
+        holder.techs = holder.techs.filter(function (techId) { return !isTreatyBannedTech(techId); });
+        if (holder.research && holder.research.techId && isTreatyBannedTech(holder.research.techId)) holder.research = { techId: null, progress: 0 };
+    }
+    addLogEntry(world, {
+        kind: 'diplomacy', actorId: stateId, targetId: 'world', importance: 3,
+        text: 'DISMANTLED: ' + displayName(world, stateId) + ' destroys the systems ' + TREATY_NAME + ' bans' + (holders.length > 1 || holders[0] !== state ? ', in its own laboratories and in ' + holders.filter(function (holder) { return holder !== state; }).map(function (holder) { return displayName(world, holder.id); }).join(', ') : '')
+            + (occasionText ? ' (' + occasionText + ')' : ''),
+    });
+    return true;
 }
 
 // The laboratories at home in a state: the corporations whose home it is.
@@ -60,10 +125,13 @@ export function treatySigningBlockerOf(world, actorId) {
         if (laboratoryHolding) return laboratoryHolding;
     }
     if (actor.aiPolicy > TREATY_MOST_AI_POLICY) return 'your AI policy must be ' + policyText(TREATY_MOST_AI_POLICY) + ' or lower (now ' + policyText(actor.aiPolicy) + '): restrict AI first';
-    if (actor.aiAdoption > TREATY_MOST_AI_ADOPTION) return 'AI already runs ' + percentText(actor.aiAdoption) + ' of your economy; a signer may let it run at most ' + percentText(TREATY_MOST_AI_ADOPTION);
-    const supportNeeded = democraticSupportNeededBy(actor);
+    const limits = treatyLimitsOf(world);
+    if (actor.aiAdoption > limits.mostAdoption) return 'AI already runs ' + percentText(actor.aiAdoption) + ' of your economy; a signer may let it run at most ' + percentText(limits.mostAdoption);
+    // Under the world's law only the banned systems, the push for AI and the AI at work keep a state out.
+    if (isWorldLawFor(world, actorId)) return null;
+    const supportNeeded = democraticSupportNeededBy(world, actor);
     if (actor.politics.democracy < supportNeeded) return 'only ' + percentText(actor.politics.democracy) + ' of your people stand for democracy; the treaty needs ' + percentText(supportNeeded) + ' behind it';
-    if (actor.surveillance > TREATY_MOST_SURVEILLANCE) return 'your surveillance is ' + Math.round(actor.surveillance) + '; a state that watches its people beyond ' + TREATY_MOST_SURVEILLANCE + ' will not open its laboratories';
+    if (actor.surveillance > limits.mostSurveillance) return 'your surveillance is ' + Math.round(actor.surveillance) + '; a state that watches its people beyond ' + Math.round(limits.mostSurveillance) + ' will not open its laboratories';
     if (actor.legitimacy < TREATY_LEAST_LEGITIMACY) return 'your legitimacy is ' + Math.round(actor.legitimacy) + '; the treaty needs a government of at least ' + TREATY_LEAST_LEGITIMACY + ' to keep its word';
     return null;
 }
@@ -76,11 +144,35 @@ export function treatyPauseSigningBlockerOf(world, actorId) {
     const policyBefore = actor.aiPolicy;
     const adoptionBefore = actor.aiAdoption;
     actor.aiPolicy = Math.min(actor.aiPolicy, TREATY_MOST_AI_POLICY);
-    actor.aiAdoption = Math.min(actor.aiAdoption, TREATY_MOST_AI_ADOPTION);
+    actor.aiAdoption = Math.min(actor.aiAdoption, treatyLimitsOf(world).mostAdoption);
     const blocker = treatySigningBlockerOf(world, actorId);
     actor.aiPolicy = policyBefore;
     actor.aiAdoption = adoptionBefore;
     return blocker;
+}
+
+// A state signs in fright: its AI policy falls to the treaty's limit, and the AI beyond the treaty's limit is
+// switched off, which costs it that share of its economy, halved (what AI ran, people now do, worse).
+function signInFright(world, country, occasionText) {
+    const mostAdoption = treatyLimitsOf(world).mostAdoption;
+    const adoptionSwitchedOff = Math.max(0, country.aiAdoption - mostAdoption);
+    country.aiPolicy = Math.min(country.aiPolicy, TREATY_MOST_AI_POLICY);
+    country.aiAdoption = Math.min(country.aiAdoption, mostAdoption);
+    if (adoptionSwitchedOff > 0) country.gdp *= 1 - adoptionSwitchedOff / 2;
+    joinTreaty(world, country.id, (occasionText || 'in fear of the machines') + (adoptionSwitchedOff > 0 ? '; it switches off ' + percentText(adoptionSwitchedOff) + ' of the AI that ran its economy' : ''));
+}
+
+// A people that has taken its country back from its machines destroys what held it: the banned systems, its own and
+// its laboratories' at home. In a frightened world (fear FEAR_OF_DISMANTLING or more) or under the world's law, it
+// then signs the treaty if it can. Not for the player, who decides.
+export function settleAfterLiberation(world, countryId) {
+    const country = world.countries[countryId];
+    if (!country || country.machineRule) return;
+    const holders = [country].concat(homeLaboratoriesOf(world, countryId));
+    for (const holder of holders) holder.techs = holder.techs.filter(function (techId) { return !isTreatyBannedTech(techId); });
+    if (world.player && world.player.id === countryId) return;
+    if (isTreatyMember(world, countryId) || (fearOf(world) < FEAR_OF_DISMANTLING && !isWorldLawFor(world, countryId))) return;
+    if (!treatyPauseSigningBlockerOf(world, countryId)) signInFright(world, country);
 }
 
 // All the conditions for a state, each with whether it holds now: [{ text, isMet }]. For the player's interface.
@@ -88,15 +180,18 @@ export function treatyConditionsOf(world, stateId) {
     const country = world.countries[stateId];
     if (!country) return [];
     const laboratoriesHolding = homeLaboratoriesOf(world, stateId).filter(function (laboratory) { return bannedTechsHeldBy(laboratory).length; });
-    const supportNeeded = democraticSupportNeededBy(country);
-    return [
+    const supportNeeded = democraticSupportNeededBy(world, country);
+    const limits = treatyLimitsOf(world);
+    const conditions = [
         { text: 'No banned technology held, by you or a laboratory at home', isMet: !bannedTechsHeldBy(country).length && !laboratoriesHolding.length },
         { text: 'AI policy ' + policyText(TREATY_MOST_AI_POLICY) + ' or lower (now ' + policyText(country.aiPolicy) + ')', isMet: country.aiPolicy <= TREATY_MOST_AI_POLICY },
-        { text: 'AI runs at most ' + percentText(TREATY_MOST_AI_ADOPTION) + ' of the economy (now ' + percentText(country.aiAdoption) + ')', isMet: country.aiAdoption <= TREATY_MOST_AI_ADOPTION },
+        { text: 'AI runs at most ' + percentText(limits.mostAdoption) + ' of the economy (now ' + percentText(country.aiAdoption) + ')', isMet: country.aiAdoption <= limits.mostAdoption },
         { text: 'At least ' + percentText(supportNeeded) + ' of the people stand for democracy (now ' + percentText(country.politics.democracy) + ')', isMet: country.politics.democracy >= supportNeeded },
-        { text: 'Surveillance ' + TREATY_MOST_SURVEILLANCE + ' or lower (now ' + Math.round(country.surveillance) + ')', isMet: country.surveillance <= TREATY_MOST_SURVEILLANCE },
+        { text: 'Surveillance ' + Math.round(limits.mostSurveillance) + ' or lower (now ' + Math.round(country.surveillance) + ')', isMet: country.surveillance <= limits.mostSurveillance },
         { text: 'Legitimacy ' + TREATY_LEAST_LEGITIMACY + ' or higher (now ' + Math.round(country.legitimacy) + ')', isMet: country.legitimacy >= TREATY_LEAST_LEGITIMACY },
     ];
+    // Under the world's law the last three no longer apply.
+    return isWorldLawFor(world, stateId) ? conditions.slice(0, 3) : conditions;
 }
 
 // Why an actor may not withdraw, or null: a laboratory is bound by its home state's law, not by its own signature.
@@ -254,6 +349,8 @@ function bestRacerCapabilityOf(world) {
 
 export function updateTreatyMemberships(world) {
     treatyMembersOf(world);
+    world.globals.fear = fearOf(world) * seasonalFactor(FEAR_KEPT_PER_YEAR);
+    const fearShare = fearOf(world) / 100;
     const playerId = world.player ? world.player.id : null;
     const racersLead = racersLeadOf(world);
     const isThresholdInSight = !world.thresholdTurn && bestRacerCapabilityOf(world) >= THRESHOLD_IN_SIGHT_CAPABILITY && racersLead >= RACERS_LEAD_FEARED_POINTS;
@@ -265,7 +362,8 @@ export function updateTreatyMemberships(world) {
         if (country.machineRule || country.id === playerId) continue;
         if (isTreatyMember(world, country.id)) {
             const isAutocratic = country.regime === 'authoritarian' || country.regime === 'totalitarian';
-            if (country.aiPolicy > WITHDRAWAL_AI_POLICY && nextRandom(world) < seasonalChance(WITHDRAWAL_CHANCE_PER_YEAR_WHEN_PUSHING)) {
+            const withdrawalFactor = isWorldLaw(world) ? WORLD_LAW_WITHDRAWAL_FACTOR : 1;
+            if (country.aiPolicy > WITHDRAWAL_AI_POLICY && nextRandom(world) < seasonalChance(WITHDRAWAL_CHANCE_PER_YEAR_WHEN_PUSHING * withdrawalFactor)) {
                 withdrawFromTreaty(world, country.id, 'its government pushes AI again');
                 continue;
             }
@@ -279,13 +377,52 @@ export function updateTreatyMemberships(world) {
         }
         const isSwayed = country.politics.democracy >= PULLED_LEAST_DEMOCRATIC_SUPPORT && country.aiPolicy <= PULLED_HIGHEST_AI_POLICY && country.aiPolicy > PULLED_LOWEST_AI_POLICY;
         if (isSwayed && pullPerYear > 0) country.aiPolicy = Math.max(PULLED_LOWEST_AI_POLICY, country.aiPolicy - seasonalAmount(pullPerYear));
+        // Fear sways every government, whatever its creed.
+        if (fearShare > 0 && country.aiPolicy > PULLED_LOWEST_AI_POLICY) country.aiPolicy = Math.max(PULLED_LOWEST_AI_POLICY, country.aiPolicy - seasonalAmount(FEAR_PULL_ON_ANY_AI_POLICY_PER_YEAR * fearShare));
         const withdrawalTurn = (world.globals.treatyWithdrawalTurns || {})[country.id];
         if (withdrawalTurn !== undefined && world.turn - withdrawalTurn < SEASONS_BEFORE_SIGNING_AGAIN) continue;
+        const holdsBanned = bannedTechsHeldBy(country).length || homeLaboratoriesOf(world, country.id).some(function (laboratory) { return bannedTechsHeldBy(laboratory).length; });
+        if (holdsBanned && fearOf(world) >= FEAR_OF_DISMANTLING && nextRandom(world) < seasonalChance(DISMANTLING_CHANCE_PER_YEAR_AT_FULL_FEAR * fearShare)) {
+            dismantleBannedSystems(world, country.id, 'in fear of the machines');
+            // It destroyed them in order to sign: it signs now if it can, giving up its push for AI and switching off
+            // what AI runs beyond the treaty's limit, as a government does in the fright of the Threshold.
+            if (!treatyPauseSigningBlockerOf(world, country.id)) {
+                signInFright(world, country);
+                continue;
+            }
+        }
+        if (isWorldLawFor(world, country.id)) {
+            country.aiPolicy = Math.max(PULLED_LOWEST_AI_POLICY, country.aiPolicy - seasonalAmount(WORLD_LAW_PULL_ON_AI_POLICY_PER_YEAR));
+            if (holdsBanned && nextRandom(world) < seasonalChance(WORLD_LAW_DISMANTLING_CHANCE_PER_YEAR)) dismantleBannedSystems(world, country.id, 'under the law of the world');
+            // It gives up its push for AI and the AI beyond the limit as it signs, as a government does in the fright of the Threshold.
+            if (!treatyPauseSigningBlockerOf(world, country.id) && nextRandom(world) < seasonalChance(WORLD_LAW_JOIN_CHANCE_PER_YEAR)) {
+                signInFright(world, country, 'every great power keeps the treaty; outside it there are no chips, no markets and no credit');
+            }
+            continue;
+        }
         if (treatySigningBlockerOf(world, country.id)) continue;
-        const joinChance = (JOIN_CHANCE_PER_YEAR_BY_REGIME[country.regime] || 0) * (leadsTheRace(world, country.id) ? LEADING_BUILDER_JOIN_FACTOR : 1);
+        const regimeJoinChance = country.regime === 'totalitarian' ? TOTALITARIAN_JOIN_CHANCE_AT_FULL_FEAR * fearShare : (JOIN_CHANCE_PER_YEAR_BY_REGIME[country.regime] || 0);
+        const joinChance = regimeJoinChance * (1 + FEAR_JOIN_FACTOR * fearShare) * (leadsTheRace(world, country.id) ? LEADING_BUILDER_JOIN_FACTOR : 1);
         if (joinChance > 0 && nextRandom(world) < seasonalChance(joinChance)) {
             const champion = treatyChampionOf(world, [country.id]);
             joinTreaty(world, country.id, champion ? 'at the invitation of ' + displayName(world, champion.id) : 'the first to sign');
         }
+    }
+    if (isWorldLaw(world)) bindLaboratoriesByWorldLaw(world, playerId);
+}
+
+// Under the world's law a laboratory whose home state is a member destroys its banned systems and signs, by that law.
+function bindLaboratoriesByWorldLaw(world, playerId) {
+    for (const corporation of Object.values(world.corporations)) {
+        if (corporation.id === playerId || isTreatyMember(world, corporation.id) || !isTreatyMember(world, corporation.home)) continue;
+        if (nextRandom(world) >= seasonalChance(WORLD_LAW_DISMANTLING_CHANCE_PER_YEAR)) continue;
+        const heldBanned = bannedTechsHeldBy(corporation).length > 0;
+        corporation.techs = corporation.techs.filter(function (techId) { return !isTreatyBannedTech(techId); });
+        if (corporation.research && corporation.research.techId && isTreatyBannedTech(corporation.research.techId)) corporation.research = { techId: null, progress: 0 };
+        addTreatyMember(world, corporation.id, corporation.home);
+        addLogEntry(world, {
+            kind: 'diplomacy', actorId: corporation.id, targetId: 'world', treatyChange: 'join', importance: isLoudActor(world, corporation.id) ? 3 : 2,
+            text: 'TREATY: by the law of ' + displayName(world, corporation.home) + ', ' + displayName(world, corporation.id) + (heldBanned ? ' destroys its banned systems and' : '') + ' becomes a member of ' + TREATY_NAME,
+        });
     }
 }

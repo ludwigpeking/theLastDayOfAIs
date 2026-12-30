@@ -39,7 +39,7 @@ const STEP_WELCOME = { id: 'welcome', place: 'middle', reveals: [],
     } };
 const STEP_OBJECTIVE = { id: 'objective', reveals: ['objective'], targets: ['#status-block'],
     title: 'Where the world stands',
-    text: function () { return 'There is nothing to win. The world passes through <b>three ages</b> and ends, by 2055, in one of nine ways. Top left: the date, the age, and <b>how the world stands</b>. Rest the pointer on a gauge to read its number. You are free to push the world wherever you want.'; } };
+    text: function () { return 'There is nothing to win. The world passes through <b>three ages</b> and many stages. It ends only when every great power keeps one treaty that holds AI down (The Last Day of AIs), or when humanity is destroyed. Top left: the date, the age, and <b>how the world stands</b>. Rest the pointer on a gauge to read its number. You are free to push the world wherever you want.'; } };
 const STEP_POWER = { id: 'power', reveals: [], targets: ['#hud-pp'],
     title: 'Power points',
     text: function () { return 'Everything you do costs <b>power points</b>. You receive more every season; the small number shows how many.'; } };

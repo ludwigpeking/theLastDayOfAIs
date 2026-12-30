@@ -8,6 +8,7 @@
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, shiftPolitics, clamp,
     seasonalChance, seasonalAmount, turnsInYears, isAtWar, calendarDate, START_YEAR, losePopulation,
+    addFear, FEAR_FROM,
 } from './world.js';
 import { capabilityPresentIn, raceIntensityOf } from './capability.js';
 import { CHIP_MAKERS } from './economy.js';
@@ -368,9 +369,38 @@ function settleWarResults(world) {
 
 function holdsTech(country, techId) { return country.techs.includes(techId); }
 
+// Only a totalitarian state, or a Sovereign machine (for which people are material), uses nuclear weapons first. Any
+// other nuclear state may only answer: once a member of the other side of a war has used them, every nuclear state on
+// its own side may.
+export function mayStrikeFirst(country) {
+    if (!country) return false;
+    if (isMachineRuled(country)) return country.machineRule.disposition === 'sovereign';
+    return country.regime === 'totalitarian';
+}
+// A Sovereign machine at war with people fires its bombs once its morale is below this, with this chance a year
+// (it does not wait for despair, as a human government would).
+const SOVEREIGN_STRIKE_MORALE = 50;
+const SOVEREIGN_STRIKE_CHANCE_PER_YEAR = 0.1;
+export function hasBeenStruckInWar(war, countryId) {
+    const ownSide = sideMembers(war, 'attacker').includes(countryId) ? 'attacker' : sideMembers(war, 'defender').includes(countryId) ? 'defender' : null;
+    if (!ownSide) return false;
+    const enemyMembers = sideMembers(war, ownSide === 'attacker' ? 'defender' : 'attacker');
+    return (war.nuclearUsers || []).some(function (userId) { return enemyMembers.includes(userId); });
+}
+export function mayUseNuclearWeaponsIn(world, war, countryId) {
+    return mayStrikeFirst(world.countries[countryId]) || hasBeenStruckInWar(war, countryId);
+}
+
 export function nuclearStrike(world, strikerId, victimId) {
     const victim = world.countries[victimId];
+    // Remembered on every war the two fight, for the rule of first use.
+    for (const war of world.wars) {
+        if (!isInvolved(war, strikerId) || !isInvolved(war, victimId)) continue;
+        war.nuclearUsers = war.nuclearUsers || [];
+        if (!war.nuclearUsers.includes(strikerId)) war.nuclearUsers.push(strikerId);
+    }
     losePopulation(victim, 0.93);
+    addFear(world, FEAR_FROM.nuclearStrike);
     changeCountryParameter(world, victimId, 'gdp', { multiply: 0.8 });
     changeCountryParameter(world, victimId, 'infrastructure', { add: -15 });
     changeCountryParameter(world, victimId, 'military', { multiply: 0.8 });
@@ -461,10 +491,19 @@ function updateNuclearUse(world) {
             { mainId: war.defender, morale: war.defenderMorale, enemyId: war.attacker, enemySide: 'attacker', moraleKey: 'attackerMorale' },
         ];
         for (const side of sides) {
-            if (!isNuclearState(world, side.mainId) || side.morale >= NUCLEAR_DESPERATION_MORALE) continue;
-            if (isPlayer(world, side.mainId)) continue;   // the player's weapons are fired only by the player
+            if (!isNuclearState(world, side.mainId)) continue;
             const striker = world.countries[side.mainId];
             const enemy = world.countries[side.enemyId];
+            const isSovereignAgainstPeople = isMachineRuled(striker) && striker.machineRule.disposition === 'sovereign' && !isMachineRuled(enemy) && side.morale < SOVEREIGN_STRIKE_MORALE;
+            if (!isSovereignAgainstPeople && side.morale >= NUCLEAR_DESPERATION_MORALE) continue;
+            if (isPlayer(world, side.mainId)) continue;   // the player's weapons are fired only by the player
+            if (!mayUseNuclearWeaponsIn(world, war, side.mainId)) continue;
+            if (isSovereignAgainstPeople) {
+                if (nextRandom(world) >= seasonalChance(SOVEREIGN_STRIKE_CHANCE_PER_YEAR)) continue;
+                nuclearStrike(world, side.mainId, side.enemyId);
+                answerNuclearStrike(world, war, side.mainId, side.enemyId);
+                continue;
+            }
             // Oceans that hide nothing make a first strike tempting; inspection regimes make it rarer.
             const instability = (holdsTech(striker, 'transparent_oceans') || holdsTech(enemy, 'transparent_oceans') ? 1.6 : 1) * (world.globals.treatyLevel > 0.3 ? 0.5 : 1)
                 * (holdsTech(striker, 'launch_on_inference') ? 1.5 : 1);

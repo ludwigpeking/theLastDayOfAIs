@@ -6,7 +6,7 @@
 
 The Last Day of AIs is a turn-based grand strategy game played on a living globe. One turn is one season; the game begins in 2027. The player takes one role among thirty states, two dozen corporations and eight movements — a great power, a frontline democracy, a hermit regime, a chip maker, a church, a mercenary company — and plays it through the arrival of artificial general intelligence.
 
-It is not a game about winning. Nothing has to be won. It is a game about a sequence: a world that starts in growth and ends, by 2055, in one of nine ways — and about the part one actor had in which way it went.
+It is not a game about winning. Nothing has to be won. It is a game about a sequence: a world that starts in growth, passes through stages — free, divided, watched, owned by companies, governed by machines — and ends in only one of two ways: everyone stops together, or humanity is destroyed. And it is about the part one actor had in which way it went.
 
 ## The essence
 
@@ -58,19 +58,26 @@ The world turns at seven questions. The game shows, at every moment, which way e
 
 ## How it can end
 
-By 2055 at the latest, the world has reached one of nine finales:
+There is no last year. While anyone races, the world only passes from one stage to the next. It stands in a stage once it has held for two years:
 
-- **The Last Day** — machines that have no use for people hold most of the world.
-- **The Garden** — machines keep most of the world, feed and protect people, and ask them nothing.
-- **The Silence** — most of the world is given to machines that build for purposes nobody can read.
-- **The Ruin** — the world burned or broke before the argument ended.
-- **The Accord** — frightened by what it had built, humanity agreed to stop.
+- **The Sovereign Machines** — machines that have no use for people govern most of the machine world.
+- **The Garden** — machines keep most of the machine world, feed and protect people, and ask them nothing.
+- **The Silence** — most of the machine world is given to machines that build for purposes nobody can read.
 - **The Company World** — states have become the property of a few corporations.
 - **The Glass World** — most people live under governments that see everything and answer to nobody.
-- **The Free World** — most people can remove their governments, and the machines work under a switch people hold.
+- **The Free World** — most people can remove their governments.
 - **The Divided World** — free peoples, unfree peoples and machine states face each other, none able to win.
 
-The ending shows the finale, how each of the seven forks went, and then the player's part: what became of their role, which way they pushed each fork, and their gravest acts. A player whose government falls, or whose country passes to machines, can watch the world go on to its finale without them.
+Machines are not one entity. Each machine state is its own mind; they fight each other, wear each other down, break apart, and are taken back by their people. A world that machines mostly govern is a stage, not an end.
+
+Only two things end the world:
+
+- **The Last Day of AIs** — every great power keeps the treaty that holds AI below the threshold of self-improvement, no state answers to its machines, and members hold 90% of the world's AI, for three years. Fear of the machines drives it: each takeover, machine war and nuclear strike frightens governments into signing. When the last great power signs, the treaty becomes the law of the world. The rest must sign or be cut off, and the machine states, without chips or power, break within a few years.
+- **The End of Humanity** — three people in four are dead, or eight nuclear strikes have fallen. A totalitarian state, or a Sovereign machine holding a country's bombs, may strike first.
+
+Civil wars run through every stage. Factions rise against rulers, armed movements against governments of another creed, soldiers against machines that seize the state, people against their machine governments, and minds of a broken machine against each other. Every role can back a side: states with arms or troops, corporations with money or compute, movements with fighters or aid.
+
+The ending shows the settlement and why the world ended there, the stages it passed through with their years, how each of the seven forks went, and then the player's part: what became of their role, which way their acts leaned on each question and whether the world went that way, and their gravest acts. A player whose government falls, or whose country passes to machines, can watch the world go on to its end without them.
 
 ## Why it was made
 

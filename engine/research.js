@@ -1,7 +1,7 @@
 // Research: output per actor, available techs, completion and diffusion.
 import { TECHS } from './techData.js';
 import { TECH_BY_ID, polityKeyOf, researchCostFor, sumPolityBuff } from './techMechanics.js';
-import { actorTypeOf, getActor, listActors, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance, lastingFactorOf } from './world.js';
+import { actorTypeOf, getActor, listActors, listCountries, corporationFootprint, followerEconomy, addLogEntry, displayName, clamp, TURNS_PER_YEAR, seasonalChance, lastingFactorOf } from './world.js';
 import { nextRandom, randomPick } from './random.js';
 import { researchRegimeFactor } from './factions.js';
 import { frontierPaceOf, isFrontierTech, isTreatyMember, isTreatyBannedTech } from './capability.js';
@@ -55,11 +55,23 @@ export function availableTechsFor(world, actorId) {
         .map(function (tech) { return tech.id; });
 }
 
+// Following is cheaper than leading: where other states already have a technology, its papers, its engineers and its
+// parts can be had. The cost falls with the share of the world's states that hold it, by CATCH_UP_GREATEST_DISCOUNT
+// when every state does. Not on the frontier: frontier systems wait for compute, whoever has built them before.
+export const CATCH_UP_GREATEST_DISCOUNT = 0.6;
+export function catchUpOf(world, techId) {
+    if (isFrontierTech(techId)) return { holderCount: 0, countryCount: 0, discount: 0, isFrontier: true };
+    const countries = listCountries(world);
+    const holderCount = countries.filter(function (country) { return country.techs.includes(techId); }).length;
+    return { holderCount: holderCount, countryCount: countries.length, discount: countries.length ? CATCH_UP_GREATEST_DISCOUNT * holderCount / countries.length : 0 };
+}
+
 // The frontier is the slow part of research: it waits for compute and for what the world allows, so its technologies
 // cost more work the slower the frontier moves (see frontierPaceOf).
 export function researchCostForActor(world, actorId, techId) {
     const baseCost = researchCostFor(techId, polityKeyOfActor(world, actorId));
-    if (baseCost === null || !isFrontierTech(techId)) return baseCost;
+    if (baseCost === null) return baseCost;
+    if (!isFrontierTech(techId)) return Math.ceil(baseCost * (1 - catchUpOf(world, techId).discount));
     return Math.ceil(baseCost / frontierPaceOf(world, actorId));
 }
 

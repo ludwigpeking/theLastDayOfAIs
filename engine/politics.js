@@ -10,6 +10,10 @@ import { relationBetweenStates, computeScore, captureBaseline } from './values.j
 import { raiseBreakingEdgeDecision, raisePeaceOfferDecision } from './decisions.js';
 import { MAXIMUM_MARKET_SHARE } from './actions.js';
 import { embargoShareFeltBy } from './economy.js';
+import {
+    theatreBalanceOf, advanceFronts, updateHomeFront, runComputerOperations, isBarredFromWar, heldShareOf,
+    DEEP_FRONT, AIR_SUPREMACY_FRONT, BLOCKADE_FRONT,
+} from './warfare.js';
 
 const MAJOR_POWERS = ['USA', 'CHN', 'EU', 'IND'];
 const SPOILS_MARKET_SHARE_POINTS = 8;      // percentage points of the loser's market a corporation that backed the winner takes
@@ -29,12 +33,14 @@ const NEGOTIATED_TRANSITION_LEGITIMACY_AT_HALF = 50;
 const NEGOTIATED_TRANSITION_LEGITIMACY_PER_SUPPORT = 60;
 const NEGOTIATED_TRANSITION_LEGITIMACY_MAXIMUM = 75;
 export const NEGOTIATED_TRANSITION_CHANCE_PER_YEAR = 0.3;
+// And the people must be pressing for it: without crowds, strikes and petitions no ruler negotiates himself away.
+export const NEGOTIATED_TRANSITION_UNREST = 35;
 export function negotiatedTransitionLegitimacyOf(country) {
     const supportAboveHalf = Math.max(0, country.politics.democracy - NEGOTIATED_TRANSITION_DEMOCRACY_SHARE);
     return Math.min(NEGOTIATED_TRANSITION_LEGITIMACY_MAXIMUM, NEGOTIATED_TRANSITION_LEGITIMACY_AT_HALF + NEGOTIATED_TRANSITION_LEGITIMACY_PER_SUPPORT * supportAboveHalf);
 }
 export function isReadyForNegotiatedTransition(country) {
-    return country.politics.democracy > NEGOTIATED_TRANSITION_DEMOCRACY_SHARE && country.legitimacy < negotiatedTransitionLegitimacyOf(country);
+    return country.politics.democracy > NEGOTIATED_TRANSITION_DEMOCRACY_SHARE && country.legitimacy < negotiatedTransitionLegitimacyOf(country) && country.unrest > NEGOTIATED_TRANSITION_UNREST;
 }
 
 // Chance per year that unrest turns into a successful revolution.
@@ -391,6 +397,8 @@ export function startWar(world, attackerId, defenderId, reasonText) {
 
 // isFullEntry: the state fights the war with its own armies instead of sending arms and money.
 export function joinWar(world, war, countryId, side, isFullEntry) {
+    // A state that made a separate peace stays out of this war for some years.
+    if (isBarredFromWar(world, war, countryId)) return;
     if (side === 'attacker') war.attackerSupporters.push(countryId);
     else war.defenderSupporters.push(countryId);
     if (isFullEntry) { commitToWar(world, war, countryId, side); return; }
@@ -403,7 +411,7 @@ export function joinWar(world, war, countryId, side, isFullEntry) {
 const ENTRY_MORALE_SHOCK = 20;              // morale points, for a newcomer as strong as the main enemy it faces
 export function commitToWar(world, war, countryId, side) {
     war.committed = war.committed || [];
-    if (war.committed.includes(countryId)) return;
+    if (war.committed.includes(countryId) || isBarredFromWar(world, war, countryId)) return;
     war.committed.push(countryId);
     const newcomer = world.countries[countryId];
     const enemyMain = world.countries[side === 'attacker' ? war.defender : war.attacker];
@@ -502,6 +510,11 @@ export function moraleCausesOf(world, war, side, attackerShare) {
     const committed = war.committed || [];
     const allyCount = supporters.filter(function (supporterId) { return committed.includes(supporterId); }).length + ((war.backers || {})[mainId] || []).length;
     addCause('allies fight beside it', Math.min(6, 3 * allyCount));
+    // The fronts of the last season (warfare.js): the land lost, the sky and the sea ruled by the enemy.
+    const landHeld = heldShareOf(war, side, 'land');
+    if (landHeld < 100 - DEEP_FRONT) addCause(side === 'defender' ? 'the enemy holds its land' : 'its armies are thrown back', -0.25 * (100 - DEEP_FRONT - landHeld));
+    if (heldShareOf(war, otherSide(side), 'air') >= AIR_SUPREMACY_FRONT) addCause('bombed from the air', -2);
+    if (heldShareOf(war, otherSide(side), 'sea') >= BLOCKADE_FRONT) addCause('blockaded at sea', -2);
     return causes;
 }
 
@@ -712,10 +725,14 @@ export function updateWars(world) {
     for (const war of world.wars.slice()) {
         const attacker = world.countries[war.attacker];
         const defender = world.countries[war.defender];
+        runComputerOperations(world, war);
         const attackerStrength = warStrengthOf(world, war, 'attacker');
         const defenderStrength = warStrengthOf(world, war, 'defender');
         const noise = 0.75 + 0.5 * nextRandom(world);
-        const attackerShare = attackerStrength * noise / (attackerStrength * noise + defenderStrength);
+        // Land, air and sea, each with its front (warfare.js); together they make the share of the season's fighting.
+        const balance = theatreBalanceOf(world, war, attackerStrength, defenderStrength, noise);
+        const attackerShare = balance.attackerShare;
+        war.lastAttackerShare = attackerShare;
 
         changeCountryParameter(world, war.attacker, 'military', { multiply: seasonalFactor(1 - 0.1 * (1 - attackerShare)) });
         changeCountryParameter(world, war.defender, 'military', { multiply: seasonalFactor(1 - 0.1 * attackerShare) });
@@ -750,6 +767,10 @@ export function updateWars(world) {
             const moraleKey = side + 'Morale';
             war[moraleKey] = clamp(war[moraleKey] + seasonalAmount(pointsPerYear), 0, 100);
         }
+        advanceFronts(world, war, balance);
+        // A war that goes badly costs its governments at home; the generals of a losing autocracy may end it.
+        updateHomeFront(world, war, attackerShare);
+        if (world.status !== 'running' || !world.wars.includes(war)) continue;
 
         // The great powers have only just met: their war goes on, whatever the morale of its first belligerents.
         if (isYoungWorldWar(world, war)) continue;
@@ -762,6 +783,9 @@ export function updateWars(world) {
     }
     // Countries at peace recover from exhaustion.
     for (const country of listCountries(world)) {
-        if (!isAtWar(world, country.id)) country.warExhaustion = Math.max(0, country.warExhaustion - seasonalAmount(0.15));
+        if (!isAtWar(world, country.id)) {
+            country.warExhaustion = Math.max(0, country.warExhaustion - seasonalAmount(0.15));
+            country.warDefeatPressure = 0;
+        }
     }
 }

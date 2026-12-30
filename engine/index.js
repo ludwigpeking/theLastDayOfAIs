@@ -2,7 +2,7 @@
 import { buildGameData, DATA_FILES } from './data.js';
 import {
     createWorld, actorTypeOf, getActor, displayName, listCountries, presentTechsOf,
-    START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel,
+    START_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel,
 } from './world.js';
 import { initializeWorld, endTurn, incomeOf, standingCostOf, actsThisSeason, continueWithoutPlayer } from './simulation.js';
 import {
@@ -25,13 +25,13 @@ import {
 } from './factions.js';
 import { playTurnForActor, chooseResearch, estimateOptionValue } from './ai.js';
 import { computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES } from './values.js';
-import { availableTechsFor, researchCostForActor, researchOutputOf } from './research.js';
+import { availableTechsFor, researchCostForActor, researchOutputOf, catchUpOf } from './research.js';
 import {
     FOCUS_TREES, AI_POLICY_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, beginFocusTree, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     chooseFocusAutomatically, validateFocusTrees,
 } from './focuses.js';
 import { eventOutlookForCountry, terminalOutlook } from './eventSystem.js';
-import { revolutionProbability, NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition } from './politics.js';
+import { revolutionProbability, NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, NEGOTIATED_TRANSITION_UNREST, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition } from './politics.js';
 
 // Starts a new game. options: { playerId, seed, maxTurns, autoResearch, doctrineId, withFocusTree }
 // withFocusTree: the player walks the focus tree written for them (if there is one) instead of picking a doctrine.
@@ -62,10 +62,10 @@ export {
     chooseFocusAutomatically, validateFocusTrees,
     buildGameData, DATA_FILES, endTurn, continueWithoutPlayer, listAvailableActions, listLockedActions, performAction, ACTIONS, findAction, actionCost,
     playTurnForActor, chooseResearch, estimateOptionValue, computeScore, captureBaseline, STATE_VALUE_WEIGHTS, IDEAL_POLICIES,
-    availableTechsFor, researchCostForActor, researchOutputOf, eventOutlookForCountry, revolutionProbability,
-    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition,
+    availableTechsFor, researchCostForActor, researchOutputOf, catchUpOf, eventOutlookForCountry, revolutionProbability,
+    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, NEGOTIATED_TRANSITION_UNREST, negotiatedTransitionLegitimacyOf, isReadyForNegotiatedTransition,
     actorTypeOf, getActor, displayName, listCountries, presentTechsOf, incomeOf, standingCostOf,
-    START_YEAR, END_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel, actsThisSeason,
+    START_YEAR, TURNS_PER_YEAR, SEASON_NAMES, calendarDate, seasonLabel, actsThisSeason,
     actionSuccessChance, expectedChangesOf, MARS_PROGRAM, corporateInfluenceIn,
     evaluateObjective, checkVictory, sphereShareOf, sphereMembersOf, clientStatesOf, capturedCountriesOf,
     capturedGdpShareOf, footprintShareOf, followerShareOfWorld, worldGdpOf, isAutocracy, CAPTURE_INFLUENCE, CLIENT_DEPENDENCE,
@@ -78,20 +78,25 @@ export {
 export { rivalsOf, isRivalOfPlayer, alliesInCauseOf, rivalReasonOf } from './rivalry.js';
 export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf, warOutlookOf } from './conflict.js';
-export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, WARNING_SEASONS } from './machines.js';
+export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, WARNING_SEASONS, integrityOf } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
 export { computeAccessOf, worldChipSupplyOf, aiUseOf, tradeDependenceOf, isSelfSufficient, alienationCausesOf, CHIP_MAKERS } from './economy.js';
 export {
     AGES, UPHEAVAL_EVENTS, FINALES, MOMENTS, ageOf, eventsOf, forksOf, finaleIdOf, worldMeasuresOf, concludeWorld, playerPartOf,
     FINALE_BARS, standsInAccord, standsInCompanyWorld, standsInGlassWorld, standsInFreeWorld, standsInMachineWorld,
+    stagesOf, currentStageIdOf, stageIdNowOf, settlementStandingOf, SETTLEMENT_IDS, SETTLEMENT_YEARS, SETTLEMENT_TREATY_LEVEL,
 } from './history.js';
 export { targetSizeCostFactorOf } from './actions.js';
+export {
+    CIVIL_WAR_KINDS, BACKING_KINDS, BACKING_YEARS, REBEL_VICTORY_CONTROL, REBEL_DEFEAT_CONTROL, ensureCivilWars, civilWarById, civilWarIn, sideNameOf, isMachineSide,
+    civilWarStrengthOf, backingRowsOf, sideBackedBy, termsChanceOf,
+} from './civilWar.js';
 export {
     CAUSES, CAUSE_BY_ID, causeOfPlayer, chooseCause, causeStandingOf, captureCauseBaseline, ensureCauseBaseline, causeReportOf, servingOptionsOf,
     adversariesOf, causeAdversariesOf, contestedCauseIdOf, causeContestValueOf, START_LABEL, LOADED_START_LABEL,
 } from './causes.js';
 export { capabilityOf, capabilityPresentIn, capabilitySourceIn, capabilityLeaderOf, publicCapabilityOf, frontierPaceOf, raceIntensityOf, SELF_IMPROVEMENT_CAPABILITY, treatyLevelOf, isTreatyMember, treatyMemberIdsOf, isTreatyBannedTech, TREATY_NAME, TREATY_BANNED_TECH_IDS } from './capability.js';
-export { treatySigningBlockerOf, treatyConditionsOf, treatyWithdrawalBlockerOf, treatyChampionOf, racersLeadOf } from './treaty.js';
+export { treatySigningBlockerOf, treatyConditionsOf, treatyWithdrawalBlockerOf, treatyChampionOf, racersLeadOf, isWorldLaw, isWorldLawFor, dismantleBannedSystems, treatyLimitsOf } from './treaty.js';
 export { riskCarriedByActor } from './simulation.js';
 export { startWar } from './politics.js';
 export { listDecisions, resolveDecision, isUnderTruce, electionForecastOf } from './decisions.js';

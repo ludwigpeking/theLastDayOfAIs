@@ -17,6 +17,7 @@ import { updateRegimes, updateWars, effectiveSurveillance } from './politics.js'
 import { rollEvents } from './eventSystem.js';
 import { updateConflict } from './conflict.js';
 import { updateMachines } from './machines.js';
+import { updateCivilWars } from './civilWar.js';
 import { playTurnForActor, chooseResearch } from './ai.js';
 import { isRivalOfPlayer, rivalsOf } from './rivalry.js';
 import { expireDecisions, raiseSeasonDecisions, announceThresholdWithoutPlayer } from './decisions.js';
@@ -620,6 +621,7 @@ export function endTurn(world, gameData, options) {
     updateRegimes(world);
     if (world.status === 'running') updateWars(world);
     if (world.status === 'running') updateConflict(world);
+    if (world.status === 'running') updateCivilWars(world);
     if (world.status === 'running') updateMachines(world);
     updateDependenceAndInfluence(world);
     updateInnerPolitics(world);
@@ -629,6 +631,7 @@ export function endTurn(world, gameData, options) {
     // The course of the world is read from its state: events of the Upheaval, forks, and the Ruin if it has come.
     updateHistory(world);
     if (world.status === 'running' && world.history.ruinTurn) concludeWorld(world, 'ruin');
+    if (world.status === 'running' && world.history.accordTurn) concludeWorld(world, 'accord');
 
     world.turn++;
     world.season++;
@@ -655,12 +658,8 @@ export function endTurn(world, gameData, options) {
     }
     keepCountryTotalsWithinBounds(world);
     recordHistory(world);
-    if (world.status === 'running' && world.turn > world.maxTurns) {
-        addLogEntry(world, { kind: 'ending', importance: 3, text: 'The year ' + world.year + ' arrives. What the world has become, it now is.' });
-        concludeWorld(world, 'time');
-    }
-    // Machine states that have come to hold the world end it in their own finale.
-    if (world.status === 'ended' && world.endReason === 'machine_dominion' && !world.finale) concludeWorld(world, 'machine_dominion');
+    // There is no last year in the game; a test may stop the world at one (maxTurns), and then it stands in its stage.
+    if (world.status === 'running' && world.maxTurns && world.turn > world.maxTurns) concludeWorld(world, 'time');
     // The player's cause: the start numbers after the first season, the numbers the season began with, its warning.
     recordCauseSeason(world, causeNumbersBefore, resolvedTurn);
     if (settings.onTurnEnd) settings.onTurnEnd(world);

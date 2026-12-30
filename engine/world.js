@@ -5,10 +5,10 @@ import { TECH_BY_ID } from './techMechanics.js';
 
 // One turn is one season. The game starts in the winter of 2027, the first season after the real past.
 export const START_YEAR = 2027;
-export const END_YEAR = 2055;
 export const TURNS_PER_YEAR = 4;
 export const SEASON_NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'];
-export const DEFAULT_MAX_TURNS = (END_YEAR - START_YEAR) * TURNS_PER_YEAR;
+// No last season: the world ends only in a settlement (history.js). Tests pass maxTurns to stop it earlier.
+export const DEFAULT_MAX_TURNS = 0;
 
 // The model was tuned with one turn a year. These convert its yearly rates to one season.
 // A chance per year, or the share of a gap closed per year → the same per season.
@@ -534,6 +534,16 @@ export function keepCountryTotalsWithinBounds(world) {
 }
 
 // ── Log ─────────────────────────────────────────────────────────────────────
+
+// The world's fear of its machines, 0 … 100: raised by takeovers, wars between machines, collapses, civil wars over
+// the machines and nuclear strikes; it fades in quiet years (treaty.js). Fear loosens the conditions of the treaty.
+export const FEAR_FROM = {
+    takeover: 10, sovereignTakeover: 18, machineWar: 3, machineCollapse: 6, machineCivilWar: 5, nuclearStrike: 15,
+};
+export function fearOf(world) { return world.globals.fear || 0; }
+export function addFear(world, amount) {
+    world.globals.fear = Math.min(100, fearOf(world) + amount);
+}
 
 export function addLogEntry(world, entry) {
     world.log.push(Object.assign({ turn: world.turn, year: world.year, season: world.season, date: calendarDate(world) }, entry));

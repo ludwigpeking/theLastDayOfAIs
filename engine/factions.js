@@ -24,6 +24,8 @@ const ACTION_FACTION = {
     propaganda: 'apparatus', restrict_internet: 'apparatus', preserve_culture: 'apparatus', national_address: 'apparatus', restrict_ai: 'apparatus',
 };
 const FACTION_GROWTH_PER_ACTION = 4;
+export const ARMY_LOYALTY_LOSS_IN_DEFEAT = 40;   // loyalty points off the army's mood at full defeat pressure
+const OTHER_LOYALTY_LOSS_IN_DEFEAT = 15;
 const PURGE_COST_IN_STRENGTH = 28;
 
 function isAutocraticRegime(regime) { return regime === 'authoritarian' || regime === 'totalitarian'; }
@@ -193,7 +195,9 @@ export function updateInnerPolitics(world) {
         for (const factionId of FACTION_IDS) {
             const faction = factions[factionId];
             const growthMood = country.gdpGrowth > 0.03 ? 5 : country.gdpGrowth < 0 ? -10 : 0;
-            const loyaltyTarget = clamp(50 + 0.3 * (country.legitimacy - 50) - 0.3 * (faction.strength - 40) + growthMood, 5, 95);
+            // A war that goes badly (warfare.js) costs the ruler the army's faith above all.
+            const defeatMood = -(factionId === 'army' ? ARMY_LOYALTY_LOSS_IN_DEFEAT : OTHER_LOYALTY_LOSS_IN_DEFEAT) * (country.warDefeatPressure || 0);
+            const loyaltyTarget = clamp(50 + 0.3 * (country.legitimacy - 50) - 0.3 * (faction.strength - 40) + growthMood + defeatMood, 5, 95);
             faction.loyalty += seasonalChance(0.35) * (loyaltyTarget - faction.loyalty);
             faction.strength = clamp(faction.strength + seasonalAmount(faction.strength > 25 ? -1 : 1), 0, 100);
             // The patrons' patience returns slowly.

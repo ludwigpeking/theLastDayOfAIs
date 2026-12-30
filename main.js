@@ -3,9 +3,9 @@ import { initGlobe, setGlobeClick, updateWarArcs, setCountryViewComponents, focu
 import { initTechTree, tcInit, tcDraw, tcUpdateCard, tcSetPolity, tcFitView, stopSpeech, clearTcSelection, tcCompleteResearch, tcSelectTech } from './techTree.js';
 import {
     buildGameData, DATA_FILES, createGame, endTurn as advanceWorld, listAvailableActions, listLockedActions, performAction, computeScore,
-    setResearch, availableTechsFor, researchCostForActor, researchOutputOf, displayName, actorTypeOf, getActor,
+    setResearch, availableTechsFor, researchCostForActor, researchOutputOf, catchUpOf, displayName, actorTypeOf, getActor,
     listCountries, eventOutlookForCountry, revolutionProbability, incomeOf,
-    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, negotiatedTransitionLegitimacyOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
+    NEGOTIATED_TRANSITION_DEMOCRACY_SHARE, NEGOTIATED_TRANSITION_CHANCE_PER_YEAR, NEGOTIATED_TRANSITION_UNREST, negotiatedTransitionLegitimacyOf, IDEAL_POLICIES, seasonLabel, SEASON_NAMES, START_YEAR, TURNS_PER_YEAR,
     ACTIONS, actionSuccessChance, expectedChangesOf, evaluateObjective, doctrinesForActor, doctrineOf, chooseDoctrine,
     FOCUS_TREES, FOCUS_TRACK_IDS, FOCUS_TRACK_NAMES, focusTrackTreeOf, findFocusOf, hasFocusTree, focusTreeOf, listFocuses, currentFocusOf, runningFocusOf, startFocus, abandonFocus, focusEffectLines,
     canChangeDoctrine, evaluateMilestones, sphereMembersOf, sphereShareOf, clientStatesOf, capturedCountriesOf, capturedGdpShareOf,
@@ -17,8 +17,17 @@ import {
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf, warOutlookOf,
     WARNING_SEASONS, isTreatyMember, isTreatyBannedTech, TREATY_NAME, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
+import {
+    CIVIL_WAR_KINDS, REBEL_VICTORY_CONTROL, REBEL_DEFEAT_CONTROL, BACKING_YEARS, ensureCivilWars, civilWarById, civilWarIn, civilWarStrengthOf, sideBackedBy,
+    stagesOf, currentStageIdOf, settlementStandingOf, SETTLEMENT_IDS, SETTLEMENT_YEARS, SETTLEMENT_TREATY_LEVEL, isWorldLaw,
+} from './engine/index.js';
 import { organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
 import { lastingFactorOf } from './engine/world.js';
+import { emergenceFactorsOf, AUTONOMOUS_FORCE_TECH_IDS, EMERGENCE_CAPABILITY } from './engine/machines.js';
+import {
+    THEATRES, OPERATIONS, frontsOf, runningOperationOf, fightingSideOf, homeFrontRowsOf, theatreFactorOf, theatreTechNamesOf,
+    THEATRE_TECH_STRENGTH, AIR_SUPREMACY_FRONT, BLOCKADE_FRONT,
+} from './engine/warfare.js';
 import { IDEOLOGY_LABELS } from './engine/schema.js';
 import { MILESTONE_REWARDS } from './engine/doctrines.js';
 import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.js';
@@ -152,6 +161,13 @@ const researchAdapter = {
         return { techId: project.techId, progress: project.progress, cost: researchCostForActor(world, world.player.id, project.techId) };
     },
     costFor: function (techId) { return world ? researchCostForActor(world, world.player.id, techId) : null; },
+    // How much cheaper the technology is because other states already have it, as one line, or ''.
+    catchUpText: function (techId) {
+        if (!world || player().techs.includes(techId)) return '';
+        const catchUp = catchUpOf(world, techId);
+        if (catchUp.isFrontier) return 'A frontier technology: following is no cheaper than leading; its cost follows the pace of the frontier';
+        return catchUp.holderCount ? catchUp.holderCount + ' of ' + catchUp.countryCount + ' states have it: ' + Math.round(100 * catchUp.discount) + '% cheaper to follow' : 'No state has it yet: full price to lead';
+    },
     // Why the player may not research a technology for now, or null: the AI Safety Treaty bans it to its members.
     bannedReasonOf: function (techId) {
         return world && isTreatyBannedTech(techId) && isTreatyMember(world, world.player.id) ? 'Banned by ' + TREATY_NAME + ', which you signed' : null;
@@ -484,7 +500,7 @@ function renderBrief() {
         + '<div class="secondary">' + escapeHtml(partyLineOf(actorType, actor)) + '</div></div></div>'
         + '<div class="brief-columns"><div>'
         + pageSectionHtml('What your side wants · ' + evaluation.title, '<div class="secondary">' + escapeHtml(evaluation.summary) + '</div>'
-            + '<div class="muted brief-free">Nothing has to be won: the world ends in one of nine ways by 2055, and you may push it where you want. Your side would call this success:</div>'
+            + '<div class="muted brief-free">Nothing has to be won. There is no last year: the world ends only when one treaty holds AI down everywhere (The Last Day of AIs), or when humanity is destroyed. Everything else it becomes is a stage on the way. Your side would call this success:</div>'
             + '<div class="win-list">' + evaluation.conditions.map(function (condition, conditionIndex) {
                 return '<div class="win-row"><div class="win-number">' + (conditionIndex + 1) + '</div>'
                     + '<div class="win-label">' + escapeHtml(condition.label) + '</div>'
@@ -569,9 +585,12 @@ function savedGameOfNow() {
     };
 }
 
+const OLD_LAST_SEASON = 112;
 function resumeGame(savedGame) {
     if (!savedGame || !savedGame.world || savedGame.world.version !== 2 || !savedGame.world.player) throw new Error('This save cannot be read by this version of the game.');
     world = savedGame.world;
+    // A save from when the game stopped in 2055 (season 112): the world now goes on until it settles.
+    if (world.maxTurns === OLD_LAST_SEASON) world.maxTurns = 0;
     // A save from before the moments were staged: the moments already passed count as shown.
     ensureShownMoments(world);
     uiMessages.length = 0;
@@ -725,19 +744,6 @@ function moraleCausesText(war, side) {
     if (!causes || !causes.length) return 'no fighting yet';
     return causes.map(function (cause) { return cause.label + ' ' + signed(cause.pointsPerYear, 1); }).join(', ') + ' (morale points a year)';
 }
-function warHoverText(war) {
-    const attackerName = displayName(world, war.attacker);
-    const defenderName = displayName(world, war.defender);
-    const committed = war.committed || [];
-    function alliesText(supporterIds) {
-        return supporterIds.length ? supporterIds.map(function (supporterId) { return displayName(world, supporterId) + (committed.includes(supporterId) ? ' (fighting)' : ' (arms and money)'); }).join(', ') : 'nobody';
-    }
-    return attackerName + ' attacked ' + defenderName + (war.reason ? ' ' + war.reason : '') + '. '
-        + attackerName + ' — ' + moraleCausesText(war, 'attacker') + '; beside it: ' + alliesText(war.attackerSupporters) + '. '
-        + defenderName + ' — ' + moraleCausesText(war, 'defender') + '; beside it: ' + alliesText(war.defenderSupporters) + '. '
-        + 'Below ' + BREAKING_EDGE_MORALE + ' a side is at the breaking edge: it may collapse (unconditional capitulation), sue for peace (reparations), or fight on.';
-}
-
 // One row per war: both sides, their morale, and a bar split between them. Below 30 a side is at the breaking edge.
 function renderWarStrip() {
     const SEASONS_PER_YEAR = 4;
@@ -749,12 +755,384 @@ function renderWarStrip() {
         const attackerWidthPercent = Math.round(100 * attackerMorale / Math.max(1, attackerMorale + defenderMorale));
         const yearsAtWar = Math.max(0, Math.floor((world.turn - war.startTurn) / SEASONS_PER_YEAR));
         const breakingName = attackerMorale < BREAKING_EDGE_MORALE ? attacker.name : defenderMorale < BREAKING_EDGE_MORALE ? defender.name : '';
-        return '<div class="war-row" title="' + escapeHtml(warHoverText(war)) + '"><span class="war-side">' + flagBadgeHtml(attacker.flag) + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
+        return '<div class="war-row" onclick="openWarPanel(' + war.id + ')" title="Open the war room: the fronts, both sides, and what you can do"><span class="war-side">' + flagBadgeHtml(attacker.flag) + ' ' + escapeHtml(attacker.name) + ' <b>' + attackerMorale + '</b></span>'
             + '<span class="war-bar"><span class="war-fill" style="width:' + attackerWidthPercent + '%"></span></span>'
             + '<span class="war-side"><b>' + defenderMorale + '</b> ' + escapeHtml(defender.name) + ' ' + flagBadgeHtml(defender.flag) + '</span>'
-            + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + (breakingName ? ' · ⚠ ' + escapeHtml(breakingName) + ' is breaking' : '') + '</span></div>';
-    }).join('');
+            + '<span class="war-age">⚔ morale · year ' + (yearsAtWar + 1) + (breakingName ? ' · ⚠ ' + escapeHtml(breakingName) + ' is breaking' : '') + ' · open the war room ›</span></div>';
+    }).join('') + ensureCivilWars(world).map(civilWarStripRowHtml).join('');
 }
+
+// ── The war room: one war in full — the three fronts, both sides and their home fronts, what you can do, the news ──
+let openWarId = null;
+window.openWarPanel = function (warId) { openCivilWarId = null; openWarId = Number(warId); renderWarPanel(); };
+window.closeWarPanel = function () { openWarId = null; openCivilWarId = null; renderWarPanel(); };
+
+const WAR_ROOM_ACTION_ORDER = ['operation_land', 'operation_air', 'operation_sea', 'call_allies', 'rally_nation', 'demand_terms', 'separate_peace', 'sue_for_peace', 'nuclear_strike', 'direct_support', 'lend_lease', 'war_embargo'];
+const WAR_ROOM_FIGHTER_ACTION_IDS = ['operation_land', 'operation_air', 'operation_sea', 'call_allies', 'rally_nation', 'demand_terms', 'separate_peace', 'sue_for_peace', 'nuclear_strike'];
+// Actions aimed at a country that the war room offers on the war's two main belligerents, and on any member of it.
+const WAR_ROOM_ON_BELLIGERENTS = ['war_embargo', 'lend_lease', 'direct_support', 'demand_terms'];
+const WAR_ROOM_ON_MEMBERS = ['separate_peace'];
+const WAR_ROOM_NEWS_COUNT = 6;
+const WAR_LANE = { width: 860, height: 46, gap: 14, left: 64, right: 600 };
+
+function renderWarPanel() {
+    const element = document.getElementById('war-panel');
+    if (!element) return;
+    const civilWar = openCivilWarId === null || !world ? null : civilWarById(world, openCivilWarId);
+    if (civilWar) {
+        const civilScrollTop = element.querySelector('.dialog-body') ? element.querySelector('.dialog-body').scrollTop : 0;
+        element.innerHTML = civilWarRoomHtml(civilWar);
+        element.classList.remove('off');
+        element.querySelector('.dialog-body').scrollTop = civilScrollTop;
+        return;
+    }
+    openCivilWarId = null;
+    const war = openWarId === null || !world ? null : world.wars.find(function (candidate) { return candidate.id === openWarId; });
+    if (!war) {
+        openWarId = null;
+        element.classList.add('off');
+        element.innerHTML = '';
+        return;
+    }
+    const scrollTop = element.querySelector('.dialog-body') ? element.querySelector('.dialog-body').scrollTop : 0;
+    element.innerHTML = warRoomHtml(war);
+    element.classList.remove('off');
+    element.querySelector('.dialog-body').scrollTop = scrollTop;
+}
+
+function warRoomHtml(war) {
+    const yearsAtWar = Math.floor((world.turn - war.startTurn) / TURNS_PER_YEAR);
+    const isWorldWarHere = Boolean(world.worldWar) && world.worldWar.warId === war.id;
+    const head = '<div class="dialog-head"><div><div class="label">War room · year ' + (yearsAtWar + 1) + (isWorldWarHere ? ' · world war' : '') + '</div>'
+        + '<div class="title">' + flagBadgeHtml(world.countries[war.attacker].flag) + ' ' + escapeHtml(plainNameOf(war.attacker)) + ' <span class="war-room-against">against</span> '
+        + escapeHtml(plainNameOf(war.defender)) + ' ' + flagBadgeHtml(world.countries[war.defender].flag) + '</div>'
+        + (war.reason ? '<div class="secondary">' + escapeHtml(plainNameOf(war.attacker)) + ' attacked ' + escapeHtml(war.reason) + '</div>' : '') + '</div>'
+        + '<button class="button button-quiet" onclick="closeWarPanel()">Close</button></div>';
+    const body = '<div class="dialog-body">'
+        + pageSectionHtml('The fronts', warFrontsSvg(war) + '<div class="muted">Each bar is one theatre: red is held by ' + escapeHtml(plainNameOf(war.attacker)) + ', amber by ' + escapeHtml(plainNameOf(war.defender))
+            + '. Each season a front moves toward the balance of strength there; land counts for half of the fighting, air and sea a quarter each. Holding ' + AIR_SUPREMACY_FRONT + '% of the sky bombs the enemy; ' + BLOCKADE_FRONT + '% of the sea blockades it.</div>')
+        + '<div class="war-room-sides">' + warSideHtml(war, 'attacker') + warSideHtml(war, 'defender') + '</div>'
+        + warRoomMovesHtml(war)
+        + warRoomNewsHtml(war)
+        + '</div>';
+    const foot = '<div class="dialog-foot"><span class="muted">Below ' + BREAKING_EDGE_MORALE + ' morale a side is at the breaking edge: it may collapse (unconditional capitulation), sue for peace (reparations), or fight on.</span></div>';
+    return head + body + foot;
+}
+
+// A number that varies a little along a front line, the same each time it is drawn.
+function frontJitterOf(warId, pointIndex) { return ((warId * 131 + pointIndex * 47) % 13) / 12 - 0.5; }
+
+function warFrontsSvg(war) {
+    const fronts = frontsOf(war);
+    const frontsBefore = war.frontsBefore || fronts;
+    const laneWidth = WAR_LANE.right - WAR_LANE.left;
+    const totalHeight = THEATRES.length * (WAR_LANE.height + WAR_LANE.gap) - WAR_LANE.gap;
+    let svg = '<svg class="war-fronts" viewBox="0 0 ' + WAR_LANE.width + ' ' + totalHeight + '" role="img" aria-label="The fronts of the war">'
+        + '<defs><filter id="front-glow" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="2.2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+        + '<pattern id="lane-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="8" class="war-lane-hatch"/></pattern></defs>';
+    THEATRES.forEach(function (theatre, index) {
+        const top = index * (WAR_LANE.height + WAR_LANE.gap);
+        const middle = top + WAR_LANE.height / 2;
+        const attackerHeld = fronts[theatre.id];
+        const frontX = WAR_LANE.left + laneWidth * attackerHeld / 100;
+        const change = attackerHeld - frontsBefore[theatre.id];
+        svg += '<text class="war-lane-name" x="0" y="' + (middle + 5) + '">' + theatre.name.toUpperCase() + '</text>';
+        svg += '<rect class="war-lane-defender" x="' + WAR_LANE.left + '" y="' + top + '" width="' + laneWidth + '" height="' + WAR_LANE.height + '"/>';
+        svg += '<rect class="war-lane-attacker" x="' + WAR_LANE.left + '" y="' + top + '" width="' + (frontX - WAR_LANE.left).toFixed(1) + '" height="' + WAR_LANE.height + '"/>';
+        svg += '<rect x="' + WAR_LANE.left + '" y="' + top + '" width="' + laneWidth + '" height="' + WAR_LANE.height + '" fill="url(#lane-hatch)"/>';
+        for (let tick = 1; tick < 10; tick++) {
+            const tickX = WAR_LANE.left + laneWidth * tick / 10;
+            svg += '<line class="war-lane-tick' + (tick === 5 ? ' war-lane-middle' : '') + '" x1="' + tickX + '" y1="' + (tick === 5 ? top : top + WAR_LANE.height - 6) + '" x2="' + tickX + '" y2="' + (top + WAR_LANE.height) + '"/>';
+        }
+        svg += theatreGlyphsSvg(war, theatre.id, top, frontX);
+        svg += frontLineSvg(war, theatre.id, top, frontX);
+        // Chevrons at the front show which way it moved this season.
+        if (Math.abs(change) >= 0.5) {
+            const direction = change > 0 ? 1 : -1;
+            const chevronCount = Math.min(3, 1 + Math.floor(Math.abs(change) / 3));
+            for (let chevronIndex = 0; chevronIndex < chevronCount; chevronIndex++) {
+                const chevronX = frontX + direction * (10 + 9 * chevronIndex);
+                svg += '<path class="war-push war-push-' + (direction > 0 ? 'attacker' : 'defender') + '" style="animation-delay:' + (0.15 * chevronIndex).toFixed(2) + 's" d="M' + (chevronX - 4 * direction) + ' ' + (middle - 7) + ' L' + chevronX + ' ' + middle + ' L' + (chevronX - 4 * direction) + ' ' + (middle + 7) + '"/>';
+            }
+        }
+        svg += operationBadgesSvg(war, theatre.id, top, frontX);
+        svg += '<text class="war-lane-held" x="' + (WAR_LANE.right + 14) + '" y="' + (middle - 3) + '">' + escapeHtml(plainNameOf(war.attacker)) + ' ' + Math.round(attackerHeld) + '%</text>';
+        svg += '<text class="war-lane-change" x="' + (WAR_LANE.right + 14) + '" y="' + (middle + 15) + '">' + escapeHtml(frontStatusTextOf(war, theatre.id, change)) + '</text>';
+    });
+    return svg + '</svg>';
+}
+
+function frontStatusTextOf(war, theatreId, change) {
+    const words = [];
+    if (Math.abs(change) >= 0.5) words.push((change > 0 ? '▲ ' : '▼ ') + Math.abs(change).toFixed(1) + ' this season');
+    else words.push('holding');
+    const attackerHeld = frontsOf(war)[theatreId];
+    if (theatreId === 'air' && (attackerHeld >= AIR_SUPREMACY_FRONT || attackerHeld <= 100 - AIR_SUPREMACY_FRONT)) words.push('bombing');
+    if (theatreId === 'sea' && (attackerHeld >= BLOCKADE_FRONT || attackerHeld <= 100 - BLOCKADE_FRONT)) words.push('blockade');
+    return words.join(' · ');
+}
+
+function frontLineSvg(war, theatreId, top, frontX) {
+    const points = [];
+    const stepCount = 8;
+    for (let stepIndex = 0; stepIndex <= stepCount; stepIndex++) {
+        const pointY = top + WAR_LANE.height * stepIndex / stepCount;
+        const amplitude = theatreId === 'land' ? 6 : theatreId === 'sea' ? 3 : 0;
+        points.push((frontX + amplitude * frontJitterOf(war.id, stepIndex)).toFixed(1) + ',' + pointY.toFixed(1));
+    }
+    return '<polyline class="war-front war-front-' + theatreId + '" filter="url(#front-glow)" points="' + points.join(' ') + '"/>';
+}
+
+// Small signs of what fights in each theatre, more of them on the side that holds more of it.
+function theatreGlyphsSvg(war, theatreId, top, frontX) {
+    let svg = '';
+    const middle = top + WAR_LANE.height / 2;
+    for (const side of ['attacker', 'defender']) {
+        const areaStart = side === 'attacker' ? WAR_LANE.left : frontX;
+        const areaEnd = side === 'attacker' ? frontX : WAR_LANE.right;
+        const areaWidth = areaEnd - areaStart;
+        const glyphCount = Math.max(0, Math.min(5, Math.round(areaWidth / 70)));
+        const direction = side === 'attacker' ? 1 : -1;
+        for (let glyphIndex = 0; glyphIndex < glyphCount; glyphIndex++) {
+            const glyphX = areaStart + areaWidth * (glyphIndex + 0.5) / glyphCount;
+            const glyphY = middle + 9 * frontJitterOf(war.id + glyphIndex, glyphIndex + (side === 'attacker' ? 3 : 7));
+            const glyphClass = 'war-glyph war-glyph-' + side;
+            if (theatreId === 'land') {
+                svg += '<rect class="' + glyphClass + '" x="' + (glyphX - 7).toFixed(1) + '" y="' + (glyphY - 4).toFixed(1) + '" width="14" height="8"/>'
+                    + '<line class="' + glyphClass + '" x1="' + (glyphX - 7).toFixed(1) + '" y1="' + (glyphY - 4).toFixed(1) + '" x2="' + (glyphX + 7).toFixed(1) + '" y2="' + (glyphY + 4).toFixed(1) + '"/>'
+                    + '<line class="' + glyphClass + '" x1="' + (glyphX + 7).toFixed(1) + '" y1="' + (glyphY - 4).toFixed(1) + '" x2="' + (glyphX - 7).toFixed(1) + '" y2="' + (glyphY + 4).toFixed(1) + '"/>';
+            } else if (theatreId === 'air') {
+                svg += '<path class="' + glyphClass + ' war-glyph-drift" d="M' + (glyphX + 7 * direction).toFixed(1) + ' ' + glyphY.toFixed(1) + ' L' + (glyphX - 6 * direction).toFixed(1) + ' ' + (glyphY - 6).toFixed(1) + ' L' + (glyphX - 3 * direction).toFixed(1) + ' ' + glyphY.toFixed(1) + ' L' + (glyphX - 6 * direction).toFixed(1) + ' ' + (glyphY + 6).toFixed(1) + ' Z"/>';
+            } else {
+                svg += '<path class="' + glyphClass + '" d="M' + (glyphX - 9).toFixed(1) + ' ' + (glyphY - 2).toFixed(1) + ' L' + (glyphX + 9).toFixed(1) + ' ' + (glyphY - 2).toFixed(1) + ' L' + (glyphX + 6).toFixed(1) + ' ' + (glyphY + 4).toFixed(1) + ' L' + (glyphX - 6).toFixed(1) + ' ' + (glyphY + 4).toFixed(1) + ' Z"/>'
+                    + '<path class="war-wave" d="M' + (glyphX - 12).toFixed(1) + ' ' + (glyphY + 9).toFixed(1) + ' q3 -3 6 0 t6 0 t6 0 t6 0"/>';
+            }
+        }
+    }
+    return svg;
+}
+
+// A running operation: a gold tag on its side of the lane, with the seasons it has left.
+function operationBadgesSvg(war, theatreId, top, frontX) {
+    let svg = '';
+    for (const side of ['attacker', 'defender']) {
+        const operation = runningOperationOf(war, side, theatreId);
+        if (!operation) continue;
+        const labelText = '▶ ' + OPERATIONS[operation.operationId].name.toUpperCase() + ' · ' + operation.seasonsLeft + (operation.seasonsLeft === 1 ? ' SEASON' : ' SEASONS');
+        const labelX = side === 'attacker' ? Math.max(WAR_LANE.left + 6, frontX - 12) : Math.min(WAR_LANE.right - 6, frontX + 12);
+        svg += '<text class="war-operation" text-anchor="' + (side === 'attacker' ? 'end' : 'start') + '" x="' + labelX.toFixed(1) + '" y="' + (top + 14) + '">' + escapeHtml(labelText) + '</text>';
+    }
+    return svg;
+}
+
+function warSideHtml(war, side) {
+    const mainId = war[side];
+    const country = world.countries[mainId];
+    const morale = Math.max(0, Math.round(side === 'attacker' ? war.attackerMorale : war.defenderMorale));
+    const supporters = side === 'attacker' ? war.attackerSupporters : war.defenderSupporters;
+    const committed = war.committed || [];
+    const fightingShare = war.lastAttackerShare === undefined ? null : side === 'attacker' ? war.lastAttackerShare : 1 - war.lastAttackerShare;
+    let html = '<div class="war-room-side war-room-' + side + '"><div class="war-room-side-head">' + flagBadgeHtml(country.flag) + '<span class="title">' + escapeHtml(plainNameOf(mainId)) + '</span>'
+        + (world.player && world.player.id === mainId ? '<span class="label">you</span>' : '') + '</div>';
+    html += '<div class="page-rows">';
+    html += hoverStatRowHtml('Morale', morale + (morale < BREAKING_EDGE_MORALE ? ' — breaking: collapse ' + percent(collapseChanceOf(morale)) + ' a year' : ''), morale < BREAKING_EDGE_MORALE ? 'bad' : '', 'From 100 at the start. Below ' + BREAKING_EDGE_MORALE + ' the side is at the breaking edge.');
+    if (fightingShare !== null) html += hoverStatRowHtml('Won of the fighting last season', percent(fightingShare), fightingShare < 0.45 ? 'bad' : fightingShare > 0.55 ? 'good' : '', 'Land counts half, air and sea a quarter each.');
+    for (const theatre of THEATRES) {
+        const factor = theatreFactorOf(world, war, side, theatre.id);
+        if (factor === 1) continue;
+        const techNames = theatreTechNamesOf(world, mainId, theatre.id, TECH_BY_ID);
+        const operation = runningOperationOf(war, side, theatre.id);
+        html += hoverStatRowHtml('Strength in the ' + theatre.name.toLowerCase(), '×' + factor.toFixed(2), 'good', [techNames.length ? techNames.join(', ') + ': +' + Math.round(100 * THEATRE_TECH_STRENGTH) + '% each' : '', operation ? OPERATIONS[operation.operationId].name + ': ×' + OPERATIONS[operation.operationId].strengthFactor : ''].filter(Boolean).join('; '));
+    }
+    html += '</div>';
+    const causes = (war.moraleCauses || {})[side] || [];
+    if (causes.length) {
+        html += '<div class="label war-room-sublabel">Morale this year</div><div class="page-rows">'
+            + causes.map(function (cause) { return hoverStatRowHtml(sentenceCaseOf(cause.label), signed(cause.pointsPerYear, 1), cause.pointsPerYear >= 0 ? 'good' : 'bad'); }).join('') + '</div>';
+    }
+    const allyNames = supporters.map(function (supporterId) { return plainNameOf(supporterId) + (committed.includes(supporterId) ? ' (fights)' : ' (arms and money)'); })
+        .concat(((war.backers || {})[mainId] || []).map(function (backerId) { return plainNameOf(backerId) + ' (fights)'; }));
+    const embargoNames = ((war.embargoes || {})[mainId] || []).map(function (embargo) { return plainNameOf(embargo.actorId); });
+    html += '<div class="label war-room-sublabel">Beside it</div><div class="secondary">' + escapeHtml(allyNames.length ? allyNames.join(', ') : 'nobody') + '</div>';
+    if (embargoNames.length) html += '<div class="secondary">Embargoed by ' + escapeHtml(embargoNames.join(', ')) + '</div>';
+    const homeRows = homeFrontRowsOf(world, mainId);
+    if (homeRows.length && !country.machineRule) {
+        html += '<div class="label war-room-sublabel">At home</div><div class="page-rows">'
+            + homeRows.map(function (row) { return hoverStatRowHtml(row.label, row.value, row.tone === 'warn' ? 'accent' : row.tone); }).join('') + '</div>';
+    }
+    return html + '</div>';
+}
+
+function warRoomMovesHtml(war) {
+    if (!isWorldRunning() || !hasPlayer()) return '';
+    const memberIds = [war.attacker, war.defender].concat(war.attackerSupporters, war.defenderSupporters);
+    const options = playerActionOptions().filter(function (option) {
+        if (!WAR_ROOM_ACTION_ORDER.includes(option.action.id) || !guideAllowsAction(option.action.id)) return false;
+        if (option.action.targets === 'war') return Number(option.targetId) === war.id;
+        if (WAR_ROOM_ON_BELLIGERENTS.includes(option.action.id)) return String(option.targetId) === war.attacker || String(option.targetId) === war.defender;
+        return WAR_ROOM_ON_MEMBERS.includes(option.action.id) && memberIds.includes(String(option.targetId));
+    }).sort(function (first, second) { return WAR_ROOM_ACTION_ORDER.indexOf(first.action.id) - WAR_ROOM_ACTION_ORDER.indexOf(second.action.id); });
+    const isFighting = Boolean(fightingSideOf(war, world.player.id));
+    let html = options.map(function (option) {
+        const suffix = option.action.targets === 'war' ? '' : ': ' + plainNameOf(option.targetId);
+        return actionButtonHtml(option, suffix);
+    }).join('');
+    // What a state that fights the war cannot do yet, and why.
+    if (isFighting) {
+        const waitingRows = WAR_ROOM_FIGHTER_ACTION_IDS.filter(function (actionId) {
+            return !options.some(function (option) { return option.action.id === actionId; });
+        }).map(function (actionId) {
+            const action = findActionOfType(playerType(), actionId);
+            if (!action) return '';
+            return hoverStatRowHtml(action.label, warActionWaitingTextOf(war, actionId), 'muted', action.requirementText ? action.requirementText(world, player()) : '');
+        }).join('');
+        if (waitingRows) html += '<div class="label war-room-sublabel">Not now</div><div class="page-rows war-room-waiting">' + waitingRows + '</div>';
+    }
+    if (!html) return '';
+    return pageSectionHtml(isFighting ? 'Your moves in this war' : 'What you can do about this war', html);
+}
+
+// Why a war action of the player is not offered now, in a few words with the numbers that matter.
+function warActionWaitingTextOf(war, actionId) {
+    const side = fightingSideOf(war, world.player.id);
+    const enemySide = side === 'attacker' ? 'defender' : 'attacker';
+    const isMain = war[side] === world.player.id;
+    const ownMorale = Math.round(war[side + 'Morale']);
+    const enemyMorale = Math.round(war[enemySide + 'Morale']);
+    const operation = OPERATIONS[actionId.replace('operation_', '')];
+    if (operation) {
+        const running = runningOperationOf(war, side, operation.theatreId);
+        return running ? 'under way: ' + running.seasonsLeft + (running.seasonsLeft === 1 ? ' season left' : ' seasons left') : 'not now';
+    }
+    if (!isMain && ['call_allies', 'demand_terms', 'separate_peace', 'sue_for_peace'].includes(actionId)) return 'only the two sides of the war';
+    if (actionId === 'call_allies') return (war.allyCallTurns || {})[world.player.id] !== undefined ? 'once a year; you have called' : 'nobody outside the war is close enough to ask';
+    if (actionId === 'rally_nation') return 'once a year; you have rallied it';
+    if (actionId === 'demand_terms') return 'when you are clearly winning: your morale 20 above theirs and theirs below 50 (now ' + ownMorale + ' to ' + enemyMorale + ')';
+    if (actionId === 'separate_peace') return world.turn - war.startTurn < 2 ? 'after the war\'s second season' : 'your enemy has no ally to talk out of it';
+    if (actionId === 'sue_for_peace') return 'after two years of war, when your morale is 55 or lower (now ' + ownMorale + ')';
+    if (actionId === 'nuclear_strike') {
+        if (!isNuclearState(world, world.player.id)) return 'you have no nuclear weapons';
+        return 'only a totalitarian state (or a Sovereign machine) strikes first; you may only answer a nuclear strike on your side';
+    }
+    return 'not now';
+}
+
+function warRoomNewsHtml(war) {
+    const mainIds = [war.attacker, war.defender];
+    const entries = world.log.filter(function (entry) {
+        if (entry.turn === undefined || entry.turn < war.startTurn) return false;
+        if (entry.kind !== 'war' && !/^THE GENERALS|^THE WAR AT HOME|^COUP/.test(entry.text)) return false;
+        return mainIds.includes(entry.actorId) || mainIds.includes(entry.targetId);
+    }).slice(-WAR_ROOM_NEWS_COUNT).reverse();
+    if (!entries.length) return '';
+    return pageSectionHtml('Latest from the war', entries.map(function (entry) { return reportLine(withoutFlags(entry.text), entry.importance >= 2 ? '' : 'muted'); }).join(''));
+}
+
+// ── The civil war room: one civil war — its front, both sides and what makes their strength, who backs them, your moves ──
+let openCivilWarId = null;
+window.openCivilWarPanel = function (civilWarId) { openWarId = null; openCivilWarId = Number(civilWarId); renderWarPanel(); };
+const CIVIL_WAR_ACTION_ORDER = ['civil_crush', 'civil_terms', 'civil_troops_government', 'civil_arms_government', 'civil_troops_rebels', 'civil_arms_rebels',
+    'civil_funds_government', 'civil_funds_rebels', 'civil_compute', 'civil_join_government', 'civil_join_rebels'];
+const CIVIL_WAR_KIND_SENTENCES = {
+    faction: 'An interest group of the regime has turned its guns on the ruler. If it wins, it takes power; if it loses, it is broken.',
+    movement: 'A movement has called its followers to arms against a government of another creed. If it wins, its creed rules.',
+    machines: 'The machines of the state have stopped taking orders, and the soldiers who still answer to people fight to take the country back. If the machines win, the state is theirs.',
+    uprising: 'The people of a machine state have risen against the machine. If they win, they govern themselves again; every season of fighting wears the machine down.',
+    schism: 'The damaged systems of a machine state have split into two minds that fight for the grid. Both wear down as they fight; if the machine breaks, people take back what is left.',
+};
+
+function civilWarRoomHtml(civilWar) {
+    const country = world.countries[civilWar.countryId];
+    const yearsAtWar = Math.floor((world.turn - civilWar.startTurn) / TURNS_PER_YEAR);
+    const head = '<div class="dialog-head"><div><div class="label">Civil war · year ' + (yearsAtWar + 1) + ' · ' + escapeHtml(CIVIL_WAR_KINDS[civilWar.kind].name) + '</div>'
+        + '<div class="title">' + flagBadgeHtml(country.flag) + ' ' + escapeHtml(plainNameOf(country.id)) + ': ' + escapeHtml(sentenceCaseOf(civilWar.rebel.name))
+        + ' <span class="war-room-against">against</span> ' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '</div>'
+        + '<div class="secondary">' + escapeHtml(CIVIL_WAR_KIND_SENTENCES[civilWar.kind]) + '</div></div>'
+        + '<button class="button button-quiet" onclick="closeWarPanel()">Close</button></div>';
+    const body = '<div class="dialog-body">'
+        + pageSectionHtml('The front', civilFrontSvg(civilWar) + '<div class="muted">Red is held by the rebels, amber by ' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '. Each season the front moves toward the balance of strength. The rebels win at '
+            + REBEL_VICTORY_CONTROL + '% and are crushed below ' + REBEL_DEFEAT_CONTROL + '%; after five years whoever holds more of the country wins. While it lasts the country loses 12% of its economy a year, and people, roads and power with it.</div>')
+        + '<div class="war-room-sides">' + civilSideHtml(civilWar, 'rebels') + civilSideHtml(civilWar, 'government') + '</div>'
+        + civilWarMovesHtml(civilWar)
+        + civilWarNewsHtml(civilWar)
+        + '</div>';
+    return head + body;
+}
+function civilWarGovernmentNameOf(civilWar) {
+    const country = world.countries[civilWar.countryId];
+    return country.machineRule ? country.machineRule.name : 'the government';
+}
+
+function civilFrontSvg(civilWar) {
+    const laneWidth = WAR_LANE.right - WAR_LANE.left;
+    const top = 0;
+    const middle = WAR_LANE.height / 2;
+    const frontX = WAR_LANE.left + laneWidth * civilWar.rebelControl / 100;
+    const change = civilWar.rebelControl - (civilWar.rebelControlBefore === undefined ? civilWar.rebelControl : civilWar.rebelControlBefore);
+    let svg = '<svg class="war-fronts" viewBox="0 0 ' + WAR_LANE.width + ' ' + WAR_LANE.height + '" role="img" aria-label="The front of the civil war">'
+        + '<defs><filter id="front-glow" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="2.2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+        + '<pattern id="lane-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="8" class="war-lane-hatch"/></pattern></defs>';
+    svg += '<text class="war-lane-name" x="0" y="' + (middle + 5) + '">LAND</text>';
+    svg += '<rect class="war-lane-defender" x="' + WAR_LANE.left + '" y="' + top + '" width="' + laneWidth + '" height="' + WAR_LANE.height + '"/>';
+    svg += '<rect class="war-lane-attacker" x="' + WAR_LANE.left + '" y="' + top + '" width="' + (frontX - WAR_LANE.left).toFixed(1) + '" height="' + WAR_LANE.height + '"/>';
+    svg += '<rect x="' + WAR_LANE.left + '" y="' + top + '" width="' + laneWidth + '" height="' + WAR_LANE.height + '" fill="url(#lane-hatch)"/>';
+    for (const mark of [REBEL_DEFEAT_CONTROL, 50, REBEL_VICTORY_CONTROL]) {
+        const markX = WAR_LANE.left + laneWidth * mark / 100;
+        svg += '<line class="war-lane-tick war-lane-middle" x1="' + markX + '" y1="' + top + '" x2="' + markX + '" y2="' + (top + WAR_LANE.height) + '"/>';
+    }
+    const fakeWar = { id: civilWar.id };
+    svg += frontLineSvg(fakeWar, 'land', top, frontX);
+    if (Math.abs(change) >= 0.5) {
+        const direction = change > 0 ? 1 : -1;
+        for (let chevronIndex = 0; chevronIndex < Math.min(3, 1 + Math.floor(Math.abs(change) / 3)); chevronIndex++) {
+            const chevronX = frontX + direction * (10 + 9 * chevronIndex);
+            svg += '<path class="war-push war-push-' + (direction > 0 ? 'attacker' : 'defender') + '" style="animation-delay:' + (0.15 * chevronIndex).toFixed(2) + 's" d="M' + (chevronX - 4 * direction) + ' ' + (middle - 7) + ' L' + chevronX + ' ' + middle + ' L' + (chevronX - 4 * direction) + ' ' + (middle + 7) + '"/>';
+        }
+    }
+    svg += '<text class="war-lane-held" x="' + (WAR_LANE.right + 14) + '" y="' + (middle - 3) + '">Rebels ' + Math.round(civilWar.rebelControl) + '%</text>';
+    svg += '<text class="war-lane-change" x="' + (WAR_LANE.right + 14) + '" y="' + (middle + 15) + '">' + (Math.abs(change) >= 0.5 ? (change > 0 ? '▲ ' : '▼ ') + Math.abs(change).toFixed(1) + ' this season' : 'holding') + '</text>';
+    return svg + '</svg>';
+}
+
+function civilSideHtml(civilWar, side) {
+    const strength = civilWarStrengthOf(world, civilWar, side);
+    const share = side === 'rebels' ? civilWar.lastRebelShare : 1 - civilWar.lastRebelShare;
+    const isPlayerSide = hasPlayer() && ((side === 'government' && civilWar.countryId === world.player.id) || sideBackedBy(civilWar, world.player.id) === side);
+    const name = side === 'rebels' ? sentenceCaseOf(civilWar.rebel.name) : sentenceCaseOf(civilWarGovernmentNameOf(civilWar));
+    let html = '<div class="war-room-side war-room-' + (side === 'rebels' ? 'attacker' : 'defender') + '"><div class="war-room-side-head"><span class="title">' + escapeHtml(name) + '</span>'
+        + (isPlayerSide ? '<span class="label">your side</span>' : '') + '</div><div class="page-rows">';
+    html += hoverStatRowHtml('Strength against the other side', percent(share), share < 0.45 ? 'bad' : share > 0.55 ? 'good' : '', 'Its share of the strength of both sides; the front moves toward it.');
+    html += strength.rows.map(function (row) { return hoverStatRowHtml(sentenceCaseOf(withoutFlags(row.label)), row.value, row.value.charAt(0) === '+' ? 'good' : '', ''); }).join('');
+    return html + '</div></div>';
+}
+
+function civilWarMovesHtml(civilWar) {
+    if (!isWorldRunning() || !hasPlayer()) return '';
+    const options = playerActionOptions().filter(function (option) {
+        return option.action.targets === 'civil_war' && Number(option.targetId) === civilWar.id && guideAllowsAction(option.action.id);
+    }).sort(function (first, second) { return CIVIL_WAR_ACTION_ORDER.indexOf(first.action.id) - CIVIL_WAR_ACTION_ORDER.indexOf(second.action.id); });
+    const backedSide = sideBackedBy(civilWar, world.player.id);
+    const note = backedSide ? '<div class="secondary">You back ' + escapeHtml(backedSide === 'rebels' ? civilWar.rebel.name : civilWarGovernmentNameOf(civilWar)) + '; a backing counts for ' + BACKING_YEARS + ' years and may be renewed.</div>' : '';
+    return pageSectionHtml('Your moves in this civil war', note + (options.length ? options.map(function (option) { return actionButtonHtml(option, ''); }).join('') : '<div class="secondary">Nothing you can do here now.</div>'));
+}
+
+function civilWarNewsHtml(civilWar) {
+    const entries = world.log.filter(function (entry) { return entry.kind === 'civil_war' && entry.civilWarId === civilWar.id; }).slice(-WAR_ROOM_NEWS_COUNT).reverse();
+    if (!entries.length) return '';
+    return pageSectionHtml('Latest from the civil war', entries.map(function (entry) { return reportLine(withoutFlags(entry.text), entry.importance >= 3 ? '' : 'muted'); }).join(''));
+}
+
+// One row of the war strip for a civil war: the rebels' share of the country, and how long it has lasted.
+function civilWarStripRowHtml(civilWar) {
+    const country = world.countries[civilWar.countryId];
+    const rebelPercent = Math.round(civilWar.rebelControl);
+    const yearsAtWar = Math.floor((world.turn - civilWar.startTurn) / TURNS_PER_YEAR);
+    return '<div class="war-row" onclick="openCivilWarPanel(' + civilWar.id + ')" title="Open the civil war: its front, both sides, and what you can do"><span class="war-side">' + flagBadgeHtml(country.flag) + ' ' + escapeHtml(sentenceCaseOf(civilWar.rebel.name)) + ' <b>' + rebelPercent + '%</b></span>'
+        + '<span class="war-bar"><span class="war-fill" style="width:' + rebelPercent + '%"></span></span>'
+        + '<span class="war-side">' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '</span>'
+        + '<span class="war-age">civil war in ' + escapeHtml(plainNameOf(country.id)) + ' · year ' + (yearsAtWar + 1) + ' · open ›</span></div>';
+}
+
 
 // ── The status block, top left: the date, the age, the player, research, and the world in three gauges ──
 // Machine danger is the factor by which world AI risk multiplies every state's chance of passing to machine rule, once
@@ -795,6 +1173,7 @@ const GAUGE_ICON_PATHS = {
     threshold: '<path d="M12 3 L21 20 H3 Z"/><path d="M12 9 V14"/><path d="M12 17 V17.2"/>',
     machine: '<rect x="5" y="7" width="14" height="11"/><path d="M9 7 V4 M15 7 V4 M9 12 h1 M14 12 h1 M9 15 h6"/>',
     war: '<path d="M4 20 L20 4 M14 4 H20 V10 M4 4 L10 10 M14 14 L20 20"/>',
+    treaty: '<path d="M6 3 H15 L19 7 V21 H6 Z"/><path d="M9 10 H16 M9 14 H16 M9 18 L11 16 L13 18 L16 15"/>',
 };
 function gaugeIconSvg(iconName) {
     return '<svg class="gauge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' + GAUGE_ICON_PATHS[iconName] + '</svg>';
@@ -834,6 +1213,30 @@ function machineDangerGaugeHtml() {
     const dangerWord = machineDangerWordOf(dangerFactor);
     return gaugeHtml('gauge-machine-danger', 'machine', 'Machine danger', dangerWord + ' ' + factorText, dangerWord === 'high' || dangerWord === 'severe' ? 'bad' : '',
         100 * dangerFactor / MACHINE_DANGER_FACTOR_HIGHEST, 'machine', 'Each state\'s chance of losing control is ' + factorText + ' the ordinary.', hoverText);
+}
+// ── The end of the age: how far the world is from the one peace that ends it — every great power in the treaty,
+//    no machine state, members holding most of the world's AI, for SETTLEMENT_YEARS years — and the fear that drives it. ──
+function settlementGaugeHtml() {
+    const standing = settlementStandingOf(world);
+    const fear = Math.round(world.globals.fear || 0);
+    // Before the Threshold, with no treaty and no fear, there is nothing to show.
+    if (!world.thresholdTurn && standing.treatyLevel < 0.1 && fear < 5) return '';
+    const lines = [];
+    // ✔ = the condition holds now; ○ = not yet (as the forks are marked).
+    function lineHtml(kindText, valueText, isMet) {
+        return '<span class="quarrel-line"><span class="quarrel-kind">' + (isMet ? '✔ ' : '○ ') + escapeHtml(kindText) + '</span><span class="quarrel-chance">' + escapeHtml(valueText) + '</span></span>';
+    }
+    lines.push(lineHtml('Great powers outside', standing.greatPowersOutside.length ? standing.greatPowersOutside.map(plainNameOf).join(', ') : 'none', !standing.greatPowersOutside.length));
+    lines.push(lineHtml('Machine states', String(standing.machineStateCount), standing.machineStateCount === 0));
+    lines.push(lineHtml('AI held by members', Math.round(100 * standing.treatyLevel) + '% of ' + Math.round(100 * SETTLEMENT_TREATY_LEVEL) + '%', standing.treatyLevel >= SETTLEMENT_TREATY_LEVEL));
+    const fearLine = '<span class="quarrel-line"><span class="quarrel-kind">Fear of the machines</span><span class="quarrel-chance">' + fear + ' of 100</span></span>';
+    const yearsHeld = standing.since ? Math.floor((world.turn - standing.since) / TURNS_PER_YEAR) : 0;
+    const valueText = standing.holds ? 'year ' + (yearsHeld + 1) + ' of ' + SETTLEMENT_YEARS : 'not yet';
+    const hoverText = 'The age of AI ends only when every great power governed by people keeps ' + TREATY_NAME + ', no state answers to its machines, and members hold '
+        + Math.round(100 * SETTLEMENT_TREATY_LEVEL) + '% of the world\'s AI, for ' + SETTLEMENT_YEARS + ' years. Fear grows with each state the machines take, each war between machines and each nuclear strike; it loosens the treaty\'s conditions and makes governments sign. '
+        + 'When every great power has signed, the treaty is the law of the world: the rest must sign or be cut off, and the machine states, without chips or power, break within a few years.';
+    return gaugeHtml('gauge-settlement', 'treaty', 'The last day of AIs', valueText, standing.holds ? '' : 'secondary', 100 * standing.treatyLevel, 'good',
+        'Ends the age of AI: the whole world in the treaty, for ' + SETTLEMENT_YEARS + ' years.', hoverText, '<span class="quarrel-list">' + lines.join('') + fearLine + '</span>');
 }
 // ── War: who may fight whom. The crises open now (they decide within a few seasons), then the quarrels most likely to
 //    become crises, with their chance a year. A line that concerns the player is in the colour of acting. The wars under
@@ -944,7 +1347,7 @@ function updateHUD() {
     // NEXT YEAR comes after the guided first game, which goes one season at a time.
     document.getElementById('btn-next-year').hidden = !isWorldRunning() || isGuideActive();
     document.getElementById('turn-date').textContent = seasonLabel(world);
-    document.getElementById('turn-count').textContent = 'season ' + (world.maxTurns ? Math.min(world.turn, world.maxTurns) + ' of ' + world.maxTurns : world.turn);
+    document.getElementById('turn-count').textContent = 'season ' + world.turn;
     document.getElementById('status-age').textContent = phaseOf();
     document.getElementById('status-flag').innerHTML = flagBadgeHtml(actor.flag || actor.icon);
     document.getElementById('role-badge').textContent = actor.name;
@@ -955,7 +1358,7 @@ function updateHUD() {
     const incomeElement = document.getElementById('pp-income');
     incomeElement.innerHTML = '<span class="big-number-word">Power</span> <span class="' + (netIncome >= 0 ? 'good' : 'bad') + '">' + signed(netIncome, 0) + '</span> a season';
     renderResearchLine();
-    document.getElementById('status-world').innerHTML = '<div class="label">The world</div>' + thresholdGaugeHtml() + machineDangerGaugeHtml() + warDangerGaugeHtml();
+    document.getElementById('status-world').innerHTML = '<div class="label">The world</div>' + thresholdGaugeHtml() + machineDangerGaugeHtml() + settlementGaugeHtml() + warDangerGaugeHtml();
     renderWarStrip();
     renderWaiting();
     // A gold dot on a tab that needs the player: an idle focus tree on STRATEGY, nothing in research on TECHNOLOGY.
@@ -1031,7 +1434,7 @@ function forkLineText(worldFork) {
 // The seven forks in full, one line each (on STRATEGY › aims, where the panel's fork line leads).
 function forksListHtml() {
     const finale = FINALES[finaleIdOf(world)];
-    return '<div class="dom-section-title" title="The questions at which the world turns. ✔ = decided; ○ = still open, with the way it leans now. Nothing here has to be won.">THE SEVEN FORKS · IF IT ENDED TODAY: ' + escapeHtml(finale.title) + '</div>'
+    return '<div class="dom-section-title" title="The questions at which the world turns. ✔ = decided; ○ = still open, with the way it leans now. Nothing here has to be won.">THE SEVEN FORKS · THE WORLD NOW: ' + escapeHtml(finale.title) + '</div>'
         + forksOf(world).map(function (worldFork) {
             const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
             return '<div class="obj-line' + (worldFork.isDecided ? ' met' : '') + '" title="' + escapeHtml(forkLineText(worldFork)) + '"><span class="obj-mark">' + (worldFork.isDecided ? '✔' : '○') + '</span>'
@@ -1054,6 +1457,7 @@ function refreshAll() {
     if (!hasPlayer()) return;
     renderDecisions();
     updateHUD();
+    renderWarPanel();
     renderSelfPanel();
     refreshCountryPanel();
     if (activeTab === 'strategy') { renderFocus(); renderStrategy(); }
@@ -1068,11 +1472,13 @@ function refreshAll() {
 // ═══════════════════════════════════════════
 // The moves on AI itself stand with research on the TECHNOLOGY board, whatever their kind: how far the country pushes AI,
 // and the AI Safety Treaty.
-const AI_MOVE_ACTION_IDS = ['accelerate_ai', 'restrict_ai', 'ai_safety_treaty', 'withdraw_from_treaty', 'safety_pledge'];
+const AI_MOVE_ACTION_IDS = ['accelerate_ai', 'restrict_ai', 'ai_safety_treaty', 'dismantle_banned', 'withdraw_from_treaty', 'safety_pledge'];
 // Where an action is done. EARTH: what is done to another country, in a war, or on the world stage.
 // DOMESTIC: what is built or decided at home. TECH: research and AI. LEDGER: what is done to one corporation or movement.
 function placeOfAction(action) {
     if (action.targets === 'foreign_country' || action.targets === 'any_country' || action.targets === 'war') return 'earth';
+    // Actions in a civil war are taken in its civil war room only.
+    if (action.targets === 'civil_war') return 'civil_war';
     // What is done to one corporation or one movement is done from its entry in the LEDGER.
     if (action.targets === 'own_corporation' || action.targets === 'own_movement') return 'ledger';
     if (action.category === 'technology' || AI_MOVE_ACTION_IDS.includes(action.id)) return 'tech';
@@ -1222,11 +1628,12 @@ window.armNuclearStrike = function (warId) {
     nuclearDisarmTimer = setTimeout(function () { armedNuclearWarId = null; if (world) refreshAll(); }, NUCLEAR_CONFIRM_SECONDS * 1000);
     refreshAll();
 };
-function actionButtonHtml(option) {
+// suffixOverride: the words after the label instead of the usual target (the war room names only the country, or nothing).
+function actionButtonHtml(option, suffixOverride) {
     const actor = player();
     const affordable = option.cost <= actor.powerPoints;
     const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
-    const targetSuffix = option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
+    const targetSuffix = typeof suffixOverride === 'string' ? suffixOverride : option.action.targets === 'own_corporation' || option.action.targets === 'own_movement'
         ? ': ' + plainNameOf(option.targetId) : option.action.targets === 'war' ? warSuffixOf(option.targetId) : '';
     const isNuclearStrike = option.action.id === 'nuclear_strike';
     const isArmed = isNuclearStrike && armedNuclearWarId === String(option.targetId);
@@ -1251,6 +1658,7 @@ const WORLD_LABELS = { aiRisk: 'World AI risk', globalTension: 'World tension', 
 
 // One line of an action's expected changes, in the player's words.
 function describeExpectedChange(change) {
+    if (change.kind === 'note') return change.text;
     const where = change.countryId && world.countries[change.countryId] ? plainNameOf(change.countryId) + ': ' : '';
     switch (change.kind) {
         case 'param': {
@@ -1682,6 +2090,8 @@ function negotiatedTransitionRowHtml(country, isFogged) {
     const missing = [];
     if (country.politics.democracy <= NEGOTIATED_TRANSITION_DEMOCRACY_SHARE) missing.push('democracy support over ' + percent(NEGOTIATED_TRANSITION_DEMOCRACY_SHARE) + ' (now ' + percent(country.politics.democracy) + ')');
     if (legitimacyShown >= legitimacyNeeded) missing.push('legitimacy under ' + legitimacyNeeded + ' (now ' + legitimacyShown + (isFogged ? ' reported' : '') + '; the bar rises with democracy support)');
+    const unrestShown = Math.round(isFogged ? reportedUnrestOf(country) : country.unrest);
+    if (unrestShown <= NEGOTIATED_TRANSITION_UNREST) missing.push('unrest over ' + NEGOTIATED_TRANSITION_UNREST + ' (now ' + unrestShown + (isFogged ? ' reported' : '') + ')');
     const text = missing.length ? 'needs ' + missing.join(' and ') : (isFogged ? 'may be under way: ' : 'under way: ') + percent(NEGOTIATED_TRANSITION_CHANCE_PER_YEAR) + ' a year';
     return statRowHtml('Peaceful transition', text, missing.length ? '' : 'good', true);
 }
@@ -1783,7 +2193,9 @@ function refreshCountryPanel() {
     regimePill.textContent = rulerLabelOf(country);
     regimePill.className = 'regime-pill rp-' + rulerClassOf(country);
     const isOwnCountry = selectedCountryId === world.player.id;
-    document.getElementById('cn-relation').textContent = isOwnCountry ? 'Your own country.' : relationLineOf(country);
+    const civilWarHere = civilWarIn(world, country.id);
+    document.getElementById('cn-relation').innerHTML = escapeHtml(isOwnCountry ? 'Your own country.' : relationLineOf(country))
+        + (civilWarHere ? ' <button class="button button-quiet civil-war-link" onclick="openCivilWarPanel(' + civilWarHere.id + ')">⚔ Civil war: ' + escapeHtml(civilWarHere.rebel.name) + ' holds ' + Math.round(civilWarHere.rebelControl) + '% · open ›</button>' : '');
     const detailsElement = document.getElementById('cn-details');
     detailsElement.hidden = false;
     // In the guided first game the numbers are shown at once: the guide speaks of them.
@@ -2036,6 +2448,8 @@ function headlinePictureOf(entry) {
     const momentId = momentIdOfEntry(entry);
     if (momentId) return momentArtSvg(momentId);
     if (entry.kind === 'ending') return world.finale ? finaleArtSvg(world.finale.id) : endingArtSvg('defeat');
+    if (entry.kind === 'stage' && FINALES[entry.stageId]) return finaleArtSvg(entry.stageId);
+    if (entry.kind === 'civil_war') return momentArtSvg('breach');
     if (entry.kind === 'war' || startsWithAny(entry.text, MACHINE_WAR_PREFIXES)) return momentArtSvg('breach');
     if (entry.kind === 'machine') return momentArtSvg('reckoning');
     return momentArtSvg('threshold');
@@ -2059,6 +2473,7 @@ function newsHeadlineHtml(entry, isMomentPage) {
     // The Threshold is told in the one definition the game uses everywhere.
     if (momentId === 'threshold') text = UPHEAVAL_EVENTS.threshold.description;
     if (finale) { title = finale.title; text = finale.text; }
+    if (entry.kind === 'stage' && FINALES[entry.stageId]) { title = FINALES[entry.stageId].title; text = FINALES[entry.stageId].text + ' It is a stage, not an end.'; }
     return headlineBlockHtml(headlinePictureOf(entry), (NEWS_KIND_TITLES[entry.kind] || 'News') + ' · ' + where, plainTextOf(title), plainTextOf(text))
         + (momentId && isMomentPage ? foldHtml('What changes now', '<div>' + escapeHtml(MOMENTS[momentId].rules) + '</div>') : '');
 }
@@ -2230,7 +2645,8 @@ function treatyReportHtml(news, headline) {
     const parts = [];
     if (signedNames.length) parts.push(signedNames.join(', ') + ' signed');
     if (leftNames.length) parts.push(leftNames.join(', ') + ' withdrew');
-    const playerStanding = isTreatyMember(world, world.player.id) ? 'You are a member.' : 'You are not a member.';
+    const playerStanding = (isWorldLaw(world) ? 'Every great power keeps it: it is the law of the world, and machine states get no chips or power. ' : '')
+        + (isTreatyMember(world, world.player.id) ? 'You are a member.' : 'You are not a member.');
     return '<div class="report-note">' + escapeHtml(TREATY_NAME.charAt(0).toUpperCase() + TREATY_NAME.slice(1) + ': ' + parts.join('; ') + '. Its members now hold '
         + percent(treatyLevelOf(world)) + ' of the world\'s AI. ' + playerStanding) + '</div>';
 }
@@ -2255,7 +2671,8 @@ function momentIdOfEntry(entry) {
 function momentTurnsOf(world) {
     const history = world.history || {};
     const machines = world.machines || {};
-    let lastYearsTurn = machines.dominionSinceTurn || 0;
+    // The Last Years: the first season the treaty held the whole world (history.treatyHoldsSinceTurn, or its news).
+    let lastYearsTurn = history.treatyHoldsSinceTurn || 0;
     if (!lastYearsTurn) {
         const firstLastYearsEntry = world.log.find(function (entry) { return momentIdOfEntry(entry) === 'last_years'; });
         lastYearsTurn = firstLastYearsEntry ? firstLastYearsEntry.turn : 0;
@@ -2312,7 +2729,7 @@ function seasonHeadlineOf(seasonEntries, playerWarPairKeys, shownMomentIds) {
     return ranked[0] || null;
 }
 
-// "If it ended today" has changed: one sentence with the largest reason the measures give.
+// The stage of the world has changed: one sentence with the largest reason the measures give.
 const FINALE_PRECEDENCE = ['ruin', 'machine', 'accord', 'company_world', 'glass_world', 'free_world', 'divided_world'];
 const MACHINE_FINALE_IDS = ['last_day', 'garden', 'silence'];
 const MACHINE_KIND_PHRASES = { sovereign: 'machines that have no use for people', guardian: 'machines that keep people', recluse: 'machines that ignore people' };
@@ -2359,7 +2776,7 @@ function finaleShiftTextOf(world, previousFinaleId, finaleId, seasonEntries) {
     const measures = worldMeasuresOf(world);
     const isLowerFinale = finalePrecedenceOf(finaleId) > finalePrecedenceOf(previousFinaleId);
     const reason = isLowerFinale ? finaleLostReasonOf(previousFinaleId, measures) : finaleReachedReasonOf(world, finaleId, measures, seasonEntries);
-    return reason + ', the world would now end as ' + FINALES[finaleId].title + ' (it stood at ' + FINALES[previousFinaleId].title + ').';
+    return reason + ', the world has become ' + FINALES[finaleId].title + ' (it was ' + FINALES[previousFinaleId].title + '). It is a stage, not an end.';
 }
 
 // ── A page over the game (a moment, the loss of control, the ending): the picture, the time and place in a label, the title
@@ -2400,7 +2817,7 @@ function momentPageHtml(momentId, causeId, isTimed, pagePositionText) {
     return pageHeadHtml(momentArtSvg(momentId), moment.title, 'moment-' + momentId, seasonAndAgeText())
         + '<p class="page-text">' + escapeHtml(plainTextOf(moment.card)) + '</p>'
         + pagePanelHtml('What changes now', '<div>' + escapeHtml(moment.rules) + '</div>')
-        + '<div class="page-rows">' + hoverStatRowHtml('If it ended today', sentenceCaseOf(finale.title), '', finale.text) + momentCauseHtml(causeId) + '</div>'
+        + '<div class="page-rows">' + hoverStatRowHtml('The world now', sentenceCaseOf(finale.title), '', finale.text + ' It is a stage, not an end.') + momentCauseHtml(causeId) + '</div>'
         + (isTimed ? '' : pageFootHtml(pagePositionText ? 'Moment ' + pagePositionText + ' of this season' : '',
             '<button class="button button-primary" onclick="continueFromMoment()">' + (momentPageQueue.length ? 'Next: ' + escapeHtml(pageTitleOf(momentPageQueue[0])) + ' →' : 'Continue →') + '</button>'));
 }
@@ -2436,6 +2853,14 @@ function restoreControlOption() {
     if (playerType() !== 'state') return null;
     return playerActionOptions().find(function (option) { return option.action.id === 'restore_control'; }) || null;
 }
+// The chance of a machine takeover and what multiplies it, one factor after another.
+function takeoverRiskHoverText(country) {
+    const factors = emergenceFactorsOf(world, country);
+    const definition = 'The chance each year that the machines of this country take over its government. Nothing before the Threshold, nor where the AI here is weaker than ' + EMERGENCE_CAPABILITY + ', nor in a member of ' + TREATY_NAME + '.';
+    if (!factors) return definition;
+    return definition + ' NOW: ' + factors.filter(function (entry) { return Math.abs(entry.factor - 1) >= 0.005; })
+        .map(function (entry) { return entry.label + ' ×' + entry.factor.toFixed(2); }).join('; ') + '.';
+}
 // What lowers the risk besides the shutdown, each with its number now.
 function takeoverRiskLeversHtml(home, isOwnState) {
     const takeoverFactor = lastingFactorOf(home, 'takeoverRisk');
@@ -2446,10 +2871,12 @@ function takeoverRiskLeversHtml(home, isOwnState) {
     const lines = [
         'As things stand, the chance that ' + nameInSentenceOf(home) + ' passes to machine rule is ' + percent(emergenceRiskOf(world, home)) + ' a year.',
         whose + ' answers at the Threshold and in the AI policy tree ' + factorText + '.',
+        'Machines that run the weapons can hold a country; machines that only run its offices can be switched off. ' + whose + ' autonomous weapons technologies: '
+            + AUTONOMOUS_FORCE_TECH_IDS.filter(function (techId) { return home.techs.includes(techId); }).length + ' of ' + AUTONOMOUS_FORCE_TECH_IDS.length + '. Free institutions and a large state resist best.',
         whose + ' AI policy is ' + signed(home.aiPolicy, 2) + '. A state that pushes AI hands more of itself to its systems'
             + (isOwnState ? '; Restrict AI (DOMESTIC) pulls it back.' : '; Lobby for Regulation, if you trade there, pulls it back.'),
-        (isMember ? (isOwnState ? 'You are' : 'It is') + ' a member of ' + TREATY_NAME + ': ' + (isOwnState ? 'you' : 'it') + ' may not build its banned machines, the riskiest there are.'
-            : (isOwnState ? 'You are' : 'It is') + ' not a member of ' + TREATY_NAME + '. Members may not build its banned machines, the riskiest there are, and the world\'s risk drives this chance'
+        (isMember ? (isOwnState ? 'You are' : 'It is') + ' a member of ' + TREATY_NAME + ': ' + (isOwnState ? 'your' : 'its') + ' AI is held below the threshold, and ' + (isOwnState ? 'you' : 'it') + ' cannot fall to ' + (isOwnState ? 'your' : 'its') + ' machines.'
+            : (isOwnState ? 'You are' : 'It is') + ' not a member of ' + TREATY_NAME + '. A member cannot fall to its machines; outside it, the world\'s risk drives this chance'
                 + (isOwnState ? '; Sign the AI Safety Treaty (DIPLOMACY) when you can.' : '.')),
     ];
     return '<ul>' + lines.map(function (line) { return '<li>' + escapeHtml(line) + '</li>'; }).join('') + '</ul>';
@@ -2748,7 +3175,7 @@ window.reopenReport = function () {
     if (!lastReportHtml) return;
     document.getElementById('report-body').innerHTML = lastReportHtml;
     document.getElementById('report-body').scrollTop = 0;
-    document.getElementById('report-foot').textContent = world ? 'Now ' + seasonLabel(world) + (world.status === 'running' ? ' · if it ended today: ' + sentenceCaseOf(FINALES[finaleIdOf(world)].title) : '') : '';
+    document.getElementById('report-foot').textContent = world ? 'Now ' + seasonLabel(world) + (world.status === 'running' ? ' · the world now: ' + sentenceCaseOf(FINALES[finaleIdOf(world)].title) : '') : '';
     document.getElementById('report').classList.remove('off');
     // After the report is on screen: the decision box waits until the report is closed.
     renderDecisions();
@@ -2863,15 +3290,29 @@ function endingFirstPageHtml(finale) {
     const machineStateCount = machineStatesOf(world).length;
     return pageHeadHtml(finaleArtSvg(world.finale.id), finale.title, 'finale-' + world.finale.id, world.finale.year + ' · ' + ENDING_PAGE_TITLES[0])
         + finaleClosingHtml(finale)
+        + (finale.argument ? pagePanelHtml('Why the world ended here', '<p class="page-text">' + escapeHtml(finale.argument) + '</p>') : '')
         + pageSectionHtml('The count', '<div class="page-rows two-columns">'
             + hoverStatRowHtml('States governed by machines', machineStateCount, machineStateCount ? 'machine' : '', machineStateCount ? 'They hold ' + percent(shares.total) + ' of the world economy' : '')
+            + hoverStatRowHtml('Machine states that fell', (world.stats.liberations || 0) + (world.stats.machineCollapses || 0), '', 'Taken back by people, or broken in wars between machines')
+            + hoverStatRowHtml('Civil wars', world.stats.civilWars || 0, '', '')
             + hoverStatRowHtml('Regimes that fell', world.stats.regimeChanges.length, '', '')
             + hoverStatRowHtml('World wars', world.stats.worldWars || 0, (world.stats.worldWars || 0) ? 'bad' : '', '')
             + hoverStatRowHtml('Nuclear strikes', world.stats.nuclearStrikes || 0, (world.stats.nuclearStrikes || 0) ? 'bad' : '', '') + '</div>');
 }
 
+// The stages the world passed through before it settled, each with its years.
+function endingStagesHtml() {
+    const stages = (world.finale && world.finale.stages) || stagesOf(world).map(function (stage) { return { id: stage.id, year: yearOfTurnNumber(Math.max(1, stage.turn)) }; });
+    return pageSectionHtml('The stages it passed through', stages.map(function (stage, stageIndex) {
+        const nextStage = stages[stageIndex + 1];
+        const untilYear = nextStage ? nextStage.year : world.finale.year;
+        return '<div class="fork-row"><span class="strong">' + stage.year + (untilYear !== stage.year ? '–' + untilYear : '') + '</span><span>' + escapeHtml(sentenceCaseOf(FINALES[stage.id].title)) + ': ' + escapeHtml(FINALES[stage.id].text) + '</span></div>';
+    }).join('') + '<div class="muted">Each held for a while, and none of them was an end.</div>');
+}
+
 function endingSecondPageHtml(finale) {
     let html = pageHeadHtml('', ENDING_PAGE_TITLES[1], 'finale-' + world.finale.id, world.finale.year + ' · ' + finale.title)
+        + endingStagesHtml()
         + pageSectionHtml('The seven forks', forksOf(world).map(function (worldFork) {
             const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
             const year = forkYearOf(worldFork);
@@ -2925,9 +3366,11 @@ function endingThirdPageHtml(finale) {
         html += pageSectionHtml('Your cause', causeHtml);
     }
     if (part.pushes.length) {
-        html += pageSectionHtml('Where you pushed the world, and where it went', part.pushes.map(function (push) {
-            return hoverStatRowHtml(push.question, push.pushedToward + (push.isSameWay ? ' · it went your way' : ' · it went: ' + push.worldWent.toLowerCase()), push.isSameWay ? 'good' : '',
-                push.actCount + (push.actCount === 1 ? ' act' : ' acts'));
+        html += pageSectionHtml('The questions of the age: where the world went, and which way your acts leaned', part.pushes.map(function (push) {
+            const actsText = push.leaningActs.slice(0, 3).map(function (act) { return act.label + ' ×' + act.count; }).join(', ');
+            return hoverStatRowHtml(push.question, 'The world: ' + push.worldWent.toLowerCase(), '', '')
+                + '<div class="secondary ending-lean">Your acts leaned toward ' + escapeHtml(push.pushedToward) + (actsText ? ' (' + escapeHtml(actsText) + ')' : '')
+                + (push.isSameWay ? ', and the world went that way.' : ', but the world went another way.') + '</div>';
         }).join(''));
     }
     const actGroups = playerActsByActionOf(actionLabels);
@@ -3274,7 +3717,7 @@ function causeColumnHtml() {
     const listNeedsChoice = !chosen && !shownId;
     let html = '<div class="dom-section-title">Your cause' + (chosen ? '' : '<span class="choose-tag">Choose one ▸</span>') + '</div>'
         + '<div class="aims-note">Your cause is the world you play for: your own goal, beyond what your role wants. '
-        + 'Every season you see whether the world stands as it asks; in 2055 the world is judged against it. '
+        + 'Every season you see whether the world stands as it asks; when the world ends it is judged against it. '
         + (chosen ? 'Change it when you like.' : 'Click one to see how it is measured and what serves it, then declare it.') + '</div>'
         + '<div class="cause-list' + (listNeedsChoice ? ' needs-choice' : '') + '">' + CAUSES.map(function (cause) {
             const isChosen = Boolean(chosen && chosen.id === cause.id);
@@ -3947,7 +4390,7 @@ function countrySectionPartsOf(country, ideologyForIdeals, actionsOf) {
         + statHtml('STRENGTH OF AI HERE', Math.round(capabilityPresent) + ' of 100', '', termHoverText('capabilityPresent'))
         + statHtml('ALIENATION', Math.round(country.alienation || 0), (country.alienation || 0) > 50 ? 'dom-neg' : '', termHoverText('alienation'))
         + statHtml('MACHINE TAKEOVER RISK', world.thresholdTurn ? percent(takeoverRisk) + ' / yr' : 'none before the Threshold', takeoverRisk > 0.03 ? 'dom-neg' : '',
-            'The chance each year that the machines of this country take over its government. Nothing before the Threshold. After it: the strength of the AI here (from 70), how much of the state runs on it and how hard AI is pushed, a weak government, world AI risk, alienation; safety research and a tested off-switch protect.')
+            takeoverRiskHoverText(country))
         + statHtml('REVOLUTION RISK', percent(revolutionProbability(country)) + ' a year', revolutionProbability(country) > 0.05 ? 'dom-neg' : '')
         + '</div>' + sectionActions(['society'], 'What you can do') + '</section>';
     parts.economy = '<section class="board-section"><div class="dom-section-title">Economy and army</div><div class="dom-stats">'
@@ -3989,10 +4432,11 @@ function warsSectionHtml() {
     const isState = playerType() === 'state';
     const reparations = isState ? (world.reparations || []) : [];
     const wars = isState ? world.wars : world.wars.filter(function (war) { return warOptionsOf(war, true).length > 0; });
-    if (!wars.length && !reparations.length) return '';
-    let html = '<section class="board-section"><div class="dom-section-title" title="Select one of the two belligerents on the globe to act on a war: embargo it, lend to it, or enter the war beside it.">Wars and reparations</div><div class="dom-stats">';
+    const civilWars = ensureCivilWars(world);
+    if (!wars.length && !reparations.length && !civilWars.length) return '';
+    let html = '<section class="board-section"><div class="dom-section-title" title="Click a war or a civil war to open it: its fronts, both sides, and what you can do.">Wars, civil wars and reparations</div><div class="dom-stats">';
     for (const war of wars) {
-        html += '<div class="dom-stat dom-wide dom-war" title="' + escapeHtml(warHoverText(war)) + '"><span class="dom-k">' + escapeHtml(plainNameOf(war.attacker)) + ' against ' + escapeHtml(plainNameOf(war.defender)) + (war.reason ? ', ' + escapeHtml(war.reason) : '') + '</span>'
+        html += '<div class="dom-stat dom-wide dom-war" onclick="openWarPanel(' + war.id + ')" title="Open the war room: the fronts, both sides, and what you can do"><span class="dom-k">' + escapeHtml(plainNameOf(war.attacker)) + ' against ' + escapeHtml(plainNameOf(war.defender)) + (war.reason ? ', ' + escapeHtml(war.reason) : '') + '</span>'
             + '<span class="dom-v">morale ' + Math.round(war.attackerMorale) + ' / ' + Math.round(war.defenderMorale) + '</span></div>';
         for (const side of ['attacker', 'defender']) {
             const morale = side === 'attacker' ? war.attackerMorale : war.defenderMorale;
@@ -4000,6 +4444,10 @@ function warsSectionHtml() {
                 + '<span class="dom-v' + (morale < BREAKING_EDGE_MORALE ? ' dom-neg' : '') + '">' + (morale < BREAKING_EDGE_MORALE ? 'breaking — collapse ' + percent(collapseChanceOf(morale)) + ' / yr' : '') + '</span></div>';
         }
         html += warOptionsOf(war, true).map(function (option) { return actionButtonHtml(option); }).join('');
+    }
+    for (const civilWar of civilWars) {
+        html += '<div class="dom-stat dom-wide dom-war" onclick="openCivilWarPanel(' + civilWar.id + ')" title="Open the civil war: its front, both sides, and what you can do"><span class="dom-k">Civil war in ' + escapeHtml(plainNameOf(civilWar.countryId)) + ': '
+            + escapeHtml(civilWar.rebel.name) + ' against ' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '</span><span class="dom-v">rebels hold ' + Math.round(civilWar.rebelControl) + '% · open ›</span></div>';
     }
     for (const reparation of reparations) {
         html += '<div class="dom-stat dom-wide"><span class="dom-k">Reparations: ' + escapeHtml(plainNameOf(reparation.payerId) + ' pays ' + plainNameOf(reparation.receiverId)) + '</span>'
@@ -4668,7 +5116,7 @@ let headlineLogCount = 0;
 let headlineQueue = [];
 let headlineTimer = null;
 
-const NEWS_KIND_TITLES = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT', ending: 'THE END' };
+const NEWS_KIND_TITLES = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT', ending: 'THE END', stage: 'THE WORLD BECOMES', civil_war: 'CIVIL WAR' };
 function headlineOf(entry) {
     const separatorIndex = entry.text.indexOf(':');
     const prefix = separatorIndex > 0 ? entry.text.slice(0, separatorIndex) : '';

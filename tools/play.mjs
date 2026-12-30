@@ -113,7 +113,7 @@ function describePlayer(world) {
     const score = computeScore(world, playerId);
     const lines = [];
     lines.push(describeObjective(world));
-    lines.push('== ' + seasonLabel(world) + ' (turn ' + Math.min(world.turn, world.maxTurns) + '/' + world.maxTurns + ') — you are ' + displayName(world, playerId) + (world.player.ideology ? ' [' + IDEOLOGY_LABELS[world.player.ideology] + ']' : '') + ' ==');
+    lines.push('== ' + seasonLabel(world) + ' (season ' + world.turn + (world.maxTurns ? ' of ' + world.maxTurns : '') + ') — you are ' + displayName(world, playerId) + (world.player.ideology ? ' [' + IDEOLOGY_LABELS[world.player.ideology] + ']' : '') + ' ==');
     if (world.status !== 'running') {
         lines.push('GAME OVER: ' + world.endReason + (world.ending ? ' — ' + world.ending : ''));
         const peers = Object.keys(world.countries).concat(Object.keys(world.corporations), Object.keys(world.nonStateActors))

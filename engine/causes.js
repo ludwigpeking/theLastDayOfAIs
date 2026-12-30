@@ -82,7 +82,7 @@ export const CAUSES = [
         text: 'The machine that improves itself should not be built, or should be put away. A slower world, and a human one.',
         measures: [['meanAiPolicy', 'How far the world pushes AI (−1 forbids, +1 unleashes)', 'lower', policyText], ['treatyLevel', 'World AI held by members of the AI Safety Treaty', 'higher', percentText], ['aiRisk', 'World AI risk', 'lower', wholeText]],
         contest: [['meanAiPolicy', 0.3]],
-        // THE ACCORD: treaty members hold half the world's AI, the world holds its machines back, machines hold less than a fifth.
+        // The cause holds while treaty members hold half the world's AI, the world holds its machines back, and machines hold less than a fifth.
         holds: function (numbers) { return !numbers.isRuined && standsInAccord(numbers); },
         // The mark: the world pushes AI 0.1 harder than in 2027.
         turnsAgainst: function (numbers, startNumbers) { return numbers.meanAiPolicy > startNumbers.meanAiPolicy + 0.1; },
@@ -688,7 +688,7 @@ const SERVING_OPTIONS = {
     },
     restraint: {
         state: { actionIds: ['ai_safety_treaty', 'restrict_ai', 'export_controls', 'self_sufficiency'], aiPolicyColumns: [2, 1, 2, 0, 0, 0],
-            note: 'THE ACCORD needs members of the AI Safety Treaty to hold half the world\'s AI and the world holding its machines back: sign the treaty, restrict AI at home, and deny chips to the racers.' },
+            note: 'The cause needs members of the AI Safety Treaty to hold half the world\'s AI and the world holding its machines back; THE LAST DAY OF AIs needs every great power in it. Sign the treaty, restrict AI at home, and deny chips to the racers.' },
         corporation: { actionIds: ['safety_pledge', 'lobby_regulation'], aiPolicyColumns: [1, null, null, 2, 0, 0],
             note: 'A company counts in the treaty by its share of the world\'s AI: sign it for yourself, and lobby governments to restrict AI.' },
         movement: { actionIds: ['protest', 'lobby', 'general_strike'], aiPolicyColumns: [1, null, 1, 0, 0, 0],

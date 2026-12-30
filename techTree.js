@@ -503,6 +503,8 @@ function tcUpdateCard(){
   head.insertAdjacentHTML('beforeend',techIconSvg(selectedNode.id,TC_CARD_ICON_PIXELS));
   head.appendChild(tcTextLine(selectedNode.name,'title tc-nc-title'));
   inner.appendChild(head);
+  const catchUpText=research.catchUpText?research.catchUpText(selectedNode.id):'';
+  if(catchUpText)inner.appendChild(tcTextLine(catchUpText,'secondary'));
 
   // What can be done about it, first, so that it is never below the fold.
   const missing=tcMissingBefore(selectedNode.id);

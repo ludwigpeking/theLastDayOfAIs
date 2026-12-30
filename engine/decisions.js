@@ -279,22 +279,86 @@ function raiseHostileActDecision(world, resolvedTurn) {
     const attackerId = Object.keys(strikeCountByActor).sort(function (first, second) { return strikeCountByActor[second] - strikeCountByActor[first]; })[0];
     if (world.decisions.some(function (pending) { return pending.kind === 'hostile_act' && pending.fromId === attackerId; })) return;
     const strike = strikes.find(function (record) { return record.actorId === attackerId; });
-    const actionLabel = strike.actionId.replace(/_/g, ' ');
     const attackerName = displayName(world, attackerId);
     const isSanction = strike.actionId === 'sanctions';
     const exposureChance = hasUnderdogLeverage(world, attackerId) ? 0.75 : 0.55;
+    const deedText = HOSTILE_ACT_DEEDS[strike.actionId] || strike.actionId.replace(/_/g, ' ');
+    const timesText = strikeCountByActor[attackerId] > 1 ? ' (' + strikeCountByActor[attackerId] + ' times this season)' : '';
+    const harmLines = hostileActHarmLinesOf(world, attackerId, resolvedTurn);
+    const retaliationText = retaliationEffectTextOf(world, attackerId);
     raiseDecision(world, {
         kind: 'hostile_act', fromId: attackerId, data: { actionId: strike.actionId, exposureChance: exposureChance },
-        title: attackerName + ' strikes at you (' + actionLabel + ')',
-        text: attackerName + ' has moved against you: ' + actionLabel + (strikeCountByActor[attackerId] > 1 ? ', ' + strikeCountByActor[attackerId] + ' times this season' : '') + '. How do you answer?',
+        title: attackerName + ' ' + deedText + timesText,
+        text: hostileActorIntroductionOf(world, attackerId)
+            + 'This season it ' + deedText + (world.player.type === 'state' ? ' in your country' : ' against you') + timesText + '. '
+            + (harmLines.length ? 'It cost you: ' + harmLines.join(', ') + '. ' : '')
+            + 'Left unanswered, it may do it again next season.',
         defaultOptionId: 'absorb',
         options: [
-            option('absorb', 'Absorb it', 0, 'Nothing more happens — and they learn that it is free'),
-            option('retaliate', 'Answer in kind', 25, 'They lose standing where you can reach them and hesitate for ' + DETERRENCE_SEASONS + ' seasons; tension +2'),
-            option('expose', 'Take it to the world', 12, Math.round(100 * exposureChance) + '% chance: they are shamed, you gain standing, and they leave you alone for ' + TRUCE_YEARS_AFTER_EXPOSURE + ' years'),
-            option('settle', 'Settle quietly', 20, 'A truce of ' + TRUCE_YEARS_AFTER_SETTLEMENT + ' years' + (isSanction ? '; the sanctions are lifted' : '') + (world.player.type === 'state' && world.countries[attackerId] ? '; you lean on them a little more' : '')),
+            option('absorb', 'Let it pass', 0, 'Nothing happens now; it may strike again next season'),
+            option('retaliate', RETALIATION_LABELS[actorTypeOf(world, attackerId)] || 'Answer in kind', 25, retaliationText + '; it holds off for ' + DETERRENCE_SEASONS + ' seasons' + (actorTypeOf(world, attackerId) === 'nsa' ? '' : '; world tension +2')),
+            option('expose', 'Take it to the world', 12, Math.round(100 * exposureChance) + '%: ' + retaliationText + ', your ' + (world.player.type === 'state' ? 'legitimacy' : 'power points') + ' +' + (world.player.type === 'state' ? 3 : 15) + ', and it leaves you alone for ' + TRUCE_YEARS_AFTER_EXPOSURE + ' years. Otherwise nothing happens'),
+            option('settle', 'Settle quietly', 20, 'It leaves you alone for ' + TRUCE_YEARS_AFTER_SETTLEMENT + ' years' + (isSanction ? '; the sanctions are lifted' : '') + (world.player.type === 'state' && world.countries[attackerId] ? '; you depend on it a little more' : '')),
         ],
     });
+}
+
+// What a hostile act did, in the words of a news report: "<attacker> organised protests".
+const HOSTILE_ACT_DEEDS = {
+    sanctions: 'put sanctions on you', information_warfare: 'ran a disinformation campaign', cyber_attack: 'hacked your state networks',
+    espionage: 'stole from your laboratories', sponsor_coup: 'armed generals against you', color_revolution: 'backed a street movement to topple you',
+    support_dissidents: 'funded your dissidents', export_controls: 'cut off your chips', regulate_corporation: 'broke up your business',
+    nationalize_corporation: 'banned or seized your business', ban_movement: 'banned your movement', sabotage: 'burned data centres and cut cables',
+    cyber_operation: 'hacked networks and research laboratories', incite_revolution: 'tried to turn unrest into an uprising',
+    terror_attack: 'carried out a terror attack', protest: 'organised protests', general_strike: 'called a general strike',
+};
+const MOVEMENT_KIND_WORDS = {
+    Religion: 'a religious movement', 'Liberal NGO': 'a liberal campaign group', Futurist: 'a futurist movement', 'Env. NGO': 'an environmental campaign group',
+    Paramilitary: 'a private army', Jihadist: 'a jihadist network',
+};
+const RETALIATION_LABELS = { state: 'Answer in kind', corporation: 'Hit its business here', nsa: 'Arrest its organisers' };
+
+// Who struck, for a reader who may never have heard of it: a movement's kind, aim and following; a corporation's trade.
+function hostileActorIntroductionOf(world, attackerId) {
+    const attackerType = actorTypeOf(world, attackerId);
+    const home = homeCountryOf(world);
+    if (attackerType === 'nsa') {
+        const movement = world.nonStateActors[attackerId];
+        const followingShare = home ? home.followers[attackerId] || 0 : 0;
+        return displayName(world, attackerId) + ' is ' + (MOVEMENT_KIND_WORDS[movement.kind] || 'a movement')
+            + (home ? ', followed by ' + oneDecimalPercentText(followingShare) + ' of the people in ' + home.name : '') + '. Its aim: ' + (movement.goal || 'its own') + ' ';
+    }
+    if (attackerType === 'corporation') return displayName(world, attackerId) + ' is a corporation' + (home && world.corporations[attackerId].shares[home.id] ? ' with ' + Math.round(world.corporations[attackerId].shares[home.id]) + '% of the market in ' + home.name : '') + '. ';
+    return '';
+}
+
+// The changes the attacker's successful hostile acts made to the player this season, as recorded with them.
+function hostileActHarmLinesOf(world, attackerId, resolvedTurn) {
+    const harmLines = [];
+    for (const entry of world.log) {
+        if (entry.kind !== 'action' || entry.actorId !== attackerId || entry.turn !== resolvedTurn || !entry.success || !HOSTILE_ACTION_IDS.includes(entry.actionId)) continue;
+        for (const line of entry.changeLines || []) {
+            // "Legitimacy 40 → 34 (−6)": one line per figure, from where it was before the first blow to where the last left it.
+            const match = line.match(/^(.*) (\S+) → (\S+)(?: \(.*\))?$/);
+            if (!match) continue;
+            const earlier = harmLines.find(function (harm) { return harm.name === match[1]; });
+            if (earlier) earlier.after = match[3];
+            else harmLines.push({ name: match[1], before: match[2], after: match[3] });
+        }
+    }
+    return harmLines.slice(0, 4).map(function (harm) { return harm.name + ' ' + harm.before + ' → ' + harm.after; });
+}
+
+// What answering in kind takes from the attacker (strikeBack, at strength 1), in numbers.
+function retaliationEffectTextOf(world, attackerId) {
+    const attackerType = actorTypeOf(world, attackerId);
+    const home = homeCountryOf(world);
+    if (attackerType === 'state') return 'its legitimacy −3, its unrest +2';
+    if (attackerType === 'corporation') return home ? 'its market share in ' + home.name + ' −10%, its influence there −8' : 'it loses a little standing';
+    const followingShare = home ? home.followers[attackerId] || 0 : 0;
+    return home ? 'its following in ' + home.name + ' ' + oneDecimalPercentText(followingShare) + ' → ' + oneDecimalPercentText(0.9 * followingShare) : 'it loses a little following';
+}
+function oneDecimalPercentText(fraction) { return (100 * fraction).toFixed(1) + '%';
 }
 
 function resolveHostileAct(world, decision, optionId) {
@@ -302,7 +366,8 @@ function resolveHostileAct(world, decision, optionId) {
     const attackerName = displayName(world, attackerId);
     if (optionId === 'retaliate') {
         strikeBack(world, attackerId, 1);
-        changeWorldParameter(world, 'globalTension', { add: 2 });
+        // Arresting a movement's organisers is a matter at home; striking back at a state or a corporation is not.
+        if (actorTypeOf(world, attackerId) !== 'nsa') changeWorldParameter(world, 'globalTension', { add: 2 });
         if (!world.strikeRestUntil) world.strikeRestUntil = {};
         world.strikeRestUntil[attackerId] = world.turn + DETERRENCE_SEASONS;
         return 'You answer ' + attackerName + ' in kind. They feel it';

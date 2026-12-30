@@ -6,8 +6,9 @@ the code disagree, the code is right, and this text is corrected. The checks are
 
 ## 0. What the game is
 
-- **The finale of the world is the point of the game.** The player lives through the showdown of the AI future, from
-  2027 to 2055 at the latest, and the world ends in one of nine finales (19.1). Nothing is won and nothing is lost: the
+- **The end of the world is the point of the game.** The player lives through the showdown of the AI future from
+  2027. The world passes through stages and ends only when everyone stops together (THE LAST DAY OF AIs) or humanity
+  is destroyed (19.1). Nothing is won and nothing is lost: the
   game has no victory conditions and passes no verdict on the player.
 - **The game is open.** Every role has a tradition, its objective: what the computer works for when it plays that role.
   The player is not bound to it, and may declare any cause, whatever the role (20).
@@ -34,8 +35,8 @@ the code disagree, the code is right, and this text is corrected. The checks are
 
 ## 2. Time and entities
 
-- One turn is one season, four to a year. The game runs from 2027 to 2055: 112 seasons, unless the world ends earlier in
-  ruin or under machines (19.1). A rate given "a year" in this document is applied a quarter at a time, each season.
+- One turn is one season, four to a year. The game runs from 2027 with no last year, until the world settles in the
+  treaty or in the end of humanity (19.1). A rate given "a year" in this document is applied a quarter at a time, each season.
 - **States** (30 countries: 4 great powers, 24 lesser states, 2 havens): ruled by one political ideology — democracy,
   authoritarian, totalitarian, anarcho-liberal.
 - **Corporations** (22 large technology firms): footprint = market share × GDP of each country they operate in.
@@ -270,7 +271,7 @@ These measure the simulation with bots; they say nothing to the player.
    actions, export-control spam, research wiped by leaks, legitimacy creeping to 100, runaway corporate shares, uprisings
    installing the wrong ideology, wars that never ended, and computer players banning peaceful movements.
 3. **Event catalog** — `node tools/validate-events.mjs` checks every event against the schema.
-4. **Histories** — `node tools/historytest.mjs --seeds 20` runs 20 worlds without a player to 2055 (19.8).
+4. **Histories** — `node tools/historytest.mjs --seeds 20` runs 20 worlds without a player until they settle, or to 2150 (`--last-year`) (19.8).
 5. **Focus trees** — `node tools/validate-focuses.mjs` checks every tree and plays it with a simple bot (17).
 
 ## 12. Objectives, doctrines, feedback, future history
@@ -652,9 +653,9 @@ followers, the AI Safety Treaty, the Threshold, machine state, Guardian, Soverei
 The plan and its reasons are in `design/REVISION_PLAN.md`. This section is what the engine does now. Where it differs
 from an earlier section, this one holds.
 
-### 19.1 Nothing is won; the world ends in a finale (`engine/history.js`)
+### 19.1 Nothing is won; the world passes through stages and ends in one of two settlements (`engine/history.js`)
 
-- The game runs from 2027 to 2055 at the latest (112 seasons). It can end earlier in ruin or under machines.
+- There is no last year (`world.maxTurns` is 0; the test tools set one). The world runs until it settles.
 - **Three ages.** I THE LONG BOOM: little conflict, much building, and the machines still answer to people.
   II THE UPHEAVAL: work disappears, war returns, and somebody builds a system that improves itself. III THE RECKONING:
   somewhere a state no longer answers to people. The Upheaval begins with the first of its three events; the Reckoning
@@ -668,22 +669,43 @@ from an earlier section, this one holds.
   the great powers fight; who holds the threshold; how much states hand to their machines; what people do about the
   machine states. Each has a leaning while open and a branch once decided, and each branch has a sentence in the past
   tense for the ending ("The great economies raced for the machine that improves itself, and none of them slowed down.").
-- **Nine finales** (`finaleIdOf`), read in this order from the measures of the world:
+- **Seven stages** (`stageIdNowOf`), read in this order from the measures of the world. The world enters a stage once
+  it has stood in it for 8 seasons in a row (`updateStage`, news "THE WORLD BECOMES …: it is a stage, not an end"); the
+  stages passed are kept with their years (`stagesOf`).
 
-| Finale | The world stands in it when |
+| Stage | The world stands in it when |
 |---|---|
-| THE RUIN | the eighth nuclear strike, or the world's people under 75% of 2027, or the world economy under 55% of its peak. It ends the world at once. |
-| THE LAST DAY · THE GARDEN · THE SILENCE | machine states hold at least 45% of the world economy. It goes to the kind that holds most: Sovereigns (THE LAST DAY), Guardians (THE GARDEN), Recluses (THE SILENCE); a tie goes to the Sovereigns, then to the Guardians. |
-| THE ACCORD | treaties bind at least half of the world's frontier capability, the mean AI policy of the human states (weighted by GDP) is −0.15 or lower, and machines hold less than 20% of the world economy |
-| THE COMPANY WORLD | governments held by corporations carry 15% of the world economy. A human state counts by the strongest corporate influence on it: from 30 (half the capture level) in proportion, influence ÷ 60, and in full from 60; an anarcho-liberal state counts in full. |
-| THE GLASS WORLD | at least 60% of the people of the human states live under governments they cannot remove (authoritarian or totalitarian), and surveillance there is 55 or more (weighted by people) |
-| THE FREE WORLD | at least 60% of the world's people live under governments they can remove (democracy or anarcho-liberal), and machines hold less than 20% |
+| THE SOVEREIGN MACHINES · THE GARDEN · THE SILENCE | machine states hold at least 45% of the world economy. It goes to the kind that holds most: Sovereigns, Guardians, Recluses. |
+| THE COMPANY WORLD | governments held by corporations carry 15% of the world economy (counted in proportion to corporate influence) |
+| THE GLASS WORLD | at least 60% of the people of the human states live under governments they cannot remove, and surveillance there is 55 or more |
+| THE FREE WORLD | at least 60% of the world's people live under governments they can remove, and machines hold less than 20% |
 | THE DIVIDED WORLD | none of the above |
 
-- **How the world ends.** In ruin (above), at once. Under machines: THE LAST YEARS (14.3), five years at two thirds of
-  the world economy. Otherwise when 2055 arrives ("What the world has become, it now is"). `concludeWorld` records the
-  finale, the branch of each fork and the measures. Each finale has its own picture, colour, music cue and three closing
-  paragraphs on work, power and people (`FINALES[id].closing`, at most 110 words).
+- **Two settlements end the world** (`SETTLEMENT_IDS`):
+  - THE LAST DAY OF AIs (`accord`): every great power governed by people keeps the treaty, no state answers to its
+    machines, and members hold 90% of the world's AI (`settlementStandingOf`). News "THE LAST YEARS" when it begins,
+    "THE TREATY BREAKS" if it fails; after 3 years in a row the world ends.
+  - THE END OF HUMANITY (`ruin`): the eighth nuclear strike, or the world's people under 25% of 2027. It ends the world at once.
+- **Machines are many minds.** Each machine state has an integrity (0–100, +6 a year). A war between two machines costs
+  the loser 45 and the winner 15; a civil war 16 a year. At 0 it collapses and people take the country back. A member of
+  the treaty cannot fall to its machines.
+- **Fear** (`world.globals.fear`, 0–100, ×0.88 a year): +10 for each takeover (+18 a Sovereign), +3 a machine war, +6 a
+  collapse, +5 a machine civil war, +15 a nuclear strike. It loosens the treaty's conditions (AI adoption limit +75% ×
+  fear, democratic support −25% × fear, surveillance limit +40 × fear), pulls every government's AI policy down, makes
+  states outside destroy their banned systems and sign at once (switching off the AI beyond the limit, at half that share
+  of their economy), and at full fear even totalitarian states sign.
+- **The world's law** (`isWorldLaw`): while every great power governed by people is a member, a state needs only to give
+  up its banned systems, its AI push and the AI beyond the adoption limit to sign (`signInFright`: the AI switched off
+  costs half that share of its economy); states outside dismantle (50% a year) and sign (60% a year); a laboratory whose
+  home state is a member must sign by its law; members rarely leave; machine states lose 22 integrity a year and break
+  within a few years. The last great power outside faces the same terms once fear is 40 or more (`isWorldLawFor`).
+- **A member cannot fall** to its machines (its AI is held below the threshold). A people that takes its country back
+  destroys the banned systems at home and, in a frightened world, signs (`settleAfterLiberation`).
+- **The bomb.** Only a totalitarian state or a Sovereign machine strikes first. A Sovereign at war with people, below
+  morale 50, strikes with a 10% chance a year; others only below morale 25. Exchanges follow (answer in kind).
+- **How the end is told.** `concludeWorld` records the settlement, the stages passed with their years, the branch of
+  each fork and the measures. The ending shows the settlement and its argument (`FINALES[id].argument`: why the world
+  ended here), the stages, the forks, and the player's part.
 - **The tradition is a motive.** The objective of a role drives the computer when it plays the role and is shown to
   the player as the tradition of the role (12.1, 20). It does not end the game and is not scored.
 - **The role ends only when it is destroyed:** the government falls (YOUR GOVERNMENT FELL), the state passes to its
@@ -808,24 +830,28 @@ the pointer does not bring down the menu bar of macOS.
   can start a game and choose a role. The QR codes are on the title screen only.
 - **The save list** shows the declared cause.
 
-### 19.8 Targets (`tools/historytest.mjs`, 20 worlds without a player)
+### 19.8 Targets (`tools/historytest.mjs`, worlds without a player, to 2150 at the latest)
 
-Last run: the committed tree after W4-G, 20 seeds. All 12 checks pass.
+Last run: 2026-12-29, 10 seeds, `--workers 2`. All 15 checks pass. Nine worlds ended in THE LAST DAY OF AIs
+(2055–2091), one was still in the glass world in 2150, none ended in the end of humanity.
 
 | Check | Needs | Last run |
 |---|---|---|
-| Threshold in 2036–2044 | 16 of 20 | 19 |
-| First machine state within 6 years of the Threshold | 14 of 20 | 18 |
-| Ends in a named finale by 2055 | 20 of 20 | 20 |
-| A strait war breaks out | 12 of 20 | 15 |
-| At most two world wars | 20 of 20 | 20 |
-| No war without a reason | 20 of 20 | 20 |
-| World economy under 12-fold | 20 of 20 | 20 (mean 3.1-fold at the end) |
-| No errors | 20 of 20 | 20 |
-| No finale in more than 40% of worlds | the most common in 8 or fewer | the most common in 7 |
-| At least 4 different finales | 4 | 7 |
-| World wars per history, mean | 1.2 or fewer | 0.80 |
-| World growth in the first five years | 4–9% a year | 4.6% |
+| Threshold in 2036–2044 | 8 of 10 | 9 |
+| First machine state within 6 years of the Threshold | 7 of 10 | 7 |
+| Settles (the treaty or the end of humanity) by 2150 | 6 of 10 | 9 |
+| Does not settle before 2050 | 10 of 10 | 10 |
+| Passes through at least two stages | 7 of 10 | 10 |
+| Has a civil war | 8 of 10 | 10 |
+| A strait war breaks out | 6 of 10 | 9 |
+| At most two world wars by 2055 | 10 of 10 | 10 |
+| No war without a reason | 10 of 10 | 10 |
+| World economy in 2055 under 12-fold | 10 of 10 | 10 (mean 3.6-fold) |
+| No errors (a crashed world counts) | 10 of 10 | 10 |
+| At least 4 different stages across the worlds | 4 | 5 |
+| World wars by 2055, mean | 1.2 or fewer | 0.70 |
+| World wars per thirty years of history | 1.5 or fewer | 0.62 |
+| World growth in the first five years | 4–9% a year | 4.1% |
 
 - **Finales:** THE DIVIDED WORLD 7, THE GARDEN 5, THE SILENCE 4, THE ACCORD 1, THE LAST DAY 1, THE FREE WORLD 1,
   THE GLASS WORLD 1.

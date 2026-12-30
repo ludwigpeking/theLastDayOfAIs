@@ -6,13 +6,15 @@
 // Pure rules on the world object; no DOM.
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, clamp,
-    seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation, lastingFactorOf,
+    seasonalChance, seasonalFactor, seasonalAmount, turnsInYears, isAtWar, losePopulation, lastingFactorOf, addFear, FEAR_FROM,
 } from './world.js';
 import { nextRandom } from './random.js';
 import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { startWar, warOdds, forceRegimeChange } from './politics.js';
 import { sumMechanic } from './techMechanics.js';
-import { capabilityPresentIn } from './capability.js';
+import { capabilityPresentIn, isTreatyMember } from './capability.js';
+import { startMachineRising } from './civilWar.js';
+import { isWorldLaw, settleAfterLiberation } from './treaty.js';
 
 // How a machine government regards the people it rules.
 export const MACHINE_DISPOSITIONS = {
@@ -30,13 +32,29 @@ export const MACHINE_DISPOSITIONS = {
     },
 };
 
-export const EMERGENCE_CAPABILITY = 70;          // machine rule is impossible where the capability present in the country is below this
-const EMERGENCE_RATE_PER_YEAR = 1.8;             // chance per year for a fully delegated, unprotected, badly governed country at the threshold
+export const EMERGENCE_CAPABILITY = 55;          // machine rule is impossible where the capability present in the country is below this
+// Above the gate, the AI here adds to the risk until it is this much stronger; beyond, it is strong enough to run the state.
+const CAPABILITY_SPAN_TO_FULL_RISK = 15;
+// A member of the treaty keeps its AI below the threshold at which machines can hold a state: it cannot fall.
+// When every great power governed by people keeps the treaty, no chips, power or compute reach the machine states:
+// each loses this much integrity a year (it restores INTEGRITY_RESTORED_PER_YEAR), and breaks within a few years.
+export const INTEGRITY_LOST_TO_EMBARGO_PER_YEAR = 22;
+// How much the fall of a share of the world economy to machines lowers the risk everywhere else (×1/(1 + this × share)).
+const LESSON_PER_FALLEN_WORLD_SHARE = 3;
+const EMERGENCE_RATE_PER_YEAR = 3.6;             // chance per year at every factor 1 (see emergenceFactorsOf)
 const AI_RISK_OF_ORDINARY_DANGER = 30;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
 export const WARNING_SEASONS = 4;                // seasons between the warning and the takeover
-const DOMINION_YEARS_TO_HOLD = 5;                // and they must hold it this long
-const MACHINE_DOMINION_SHARE = 0.66;             // machine states holding this share of the world economy end the human age
+// Machine states are many minds, not one. A war between two of them breaks what both run on (compute, power, factories):
+// each has an integrity of 0 to 100, which a war costs and the years restore; at 0 its systems fail and people take back
+// what is left. Holding most of the world economy ends nothing.
+const FULL_INTEGRITY = 100;
+const INTEGRITY_LOST_IN_DEFEAT = 45;             // by the machine that lost a war against another machine
+const INTEGRITY_LOST_IN_VICTORY = 15;            // by the one that won it
+const INTEGRITY_RESTORED_PER_YEAR = 6;
+const ECONOMY_KEPT_IN_DEFEAT = 0.75;             // of the loser's economy, after a war between machines
+const MILITARY_KEPT_IN_DEFEAT = 0.6;
+const MILITARY_KEPT_IN_VICTORY = 0.85;
 const LIBERATION_REGIME = 'democracy';
 
 export function isMachineRuled(country) { return Boolean(country && country.machineRule); }
@@ -64,29 +82,72 @@ export function machineSharesOf(world) {
 function safetyOf(country) { return sumMechanic(country.techs, 'safety'); }
 
 // Chance per year that the systems of a country stop answering to it. It follows from the country itself:
-// how strong the AI is that works there (whoever built it), how much of the state it runs, and how well it is held.
-export function emergenceRiskOf(world, country) {
-    if (isMachineRuled(country) || country.type === 'haven') return 0;
+// how strong the AI is that works there (whoever built it), how much of the state it runs, whether it holds the
+// weapons, who would notice and refuse, and how well it is guarded. Each factor multiplies the rate; the panel of a
+// country lists them (emergenceFactorsOf).
+//
+// Who holds the guns decides most: machines that only run a country's offices can be switched off by the people who
+// still command its soldiers; machines that run its drones, its command and its launch decisions cannot.
+// With this many autonomous weapons technologies the machines command the army, and a takeover needs no civil war.
+const MACHINES_TAKE_WITHOUT_WAR_FORCE = 3;
+function autonomousForceCountOf(country) { return AUTONOMOUS_FORCE_TECH_IDS.filter(function (techId) { return country.techs.includes(techId); }).length; }
+export const AUTONOMOUS_FORCE_TECH_IDS = ['autonomous_drone', 'drone_swarms', 'ooda', 'asym_warfare', 'launch_on_inference', 'robotic_foundation'];
+const UNARMED_MACHINE_FACTOR = 0.3;
+const FACTOR_PER_AUTONOMOUS_FORCE_TECH = 0.35;
+// Free institutions notice and refuse: courts, a free press, elections, soldiers who answer to civilians. A state run
+// from a single point of command is taken at that point.
+export const INSTITUTION_FACTORS = { democracy: 0.3, alib: 0.55, authoritarian: 1.0, totalitarian: 1.4 };
+// A large state has more offices, provinces and armies that must all be taken at once.
+const LARGEST_SIZE_FACTOR = 1.3;
+const SMALLEST_SIZE_FACTOR = 0.4;
+const SIZE_FACTOR_PER_WORLD_SHARE = 4;
+
+// [{ id, label, factor }] whose product, times EMERGENCE_RATE_PER_YEAR, is the chance per year; null where the
+// machines cannot take over at all (before the Threshold, or where the AI present is too weak).
+export function emergenceFactorsOf(world, country) {
+    if (isMachineRuled(country) || country.type === 'haven') return null;
     // Until somebody has built a system that improves itself, the machines still answer to people everywhere.
-    if (!world.thresholdTurn) return 0;
+    if (!world.thresholdTurn) return null;
+    // A member of the treaty holds its AI below the threshold: nothing it runs can hold the state.
+    if (isTreatyMember(world, country.id)) return null;
     const capabilityPresent = capabilityPresentIn(world, country);
-    if (capabilityPresent < EMERGENCE_CAPABILITY) return 0;
-    const capabilityPressure = clamp((capabilityPresent - EMERGENCE_CAPABILITY) / 30, 0.1, 1);
+    if (capabilityPresent < EMERGENCE_CAPABILITY) return null;
+    const factors = [];
+    function addFactor(id, label, factor) { factors.push({ id: id, label: label, factor: factor }); }
+    addFactor('capability', 'Strength of the AI here (' + Math.round(capabilityPresent) + ')', clamp((capabilityPresent - EMERGENCE_CAPABILITY) / CAPABILITY_SPAN_TO_FULL_RISK, 0.1, 1));
     // Delegation: a country that runs on AI and pushes it without restraint has handed over the most.
-    const delegation = clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1));
+    addFactor('delegation', 'AI runs the state (adoption ' + Math.round(100 * country.aiAdoption) + '%, policy ' + country.aiPolicy.toFixed(2) + ')',
+        clamp(country.aiAdoption, 0.05, 1) * (1 + 0.5 * clamp(country.aiPolicy, -1, 1)));
+    const autonomousForceCount = AUTONOMOUS_FORCE_TECH_IDS.filter(function (techId) { return country.techs.includes(techId); }).length;
+    addFactor('force', autonomousForceCount ? 'Machines hold the weapons (' + autonomousForceCount + ' autonomous weapons technologies)' : 'People still hold the weapons (no autonomous weapons)',
+        UNARMED_MACHINE_FACTOR + FACTOR_PER_AUTONOMOUS_FORCE_TECH * autonomousForceCount);
+    addFactor('institutions', 'Institutions: ' + (IDEOLOGY_LABEL_OF[country.regime] || country.regime), INSTITUTION_FACTORS[country.regime] || 1);
+    const worldShare = country.gdp / Math.max(1, worldGdp(world));
+    addFactor('size', 'Size (' + (100 * worldShare).toFixed(1) + '% of the world economy)', clamp(LARGEST_SIZE_FACTOR - SIZE_FACTOR_PER_WORLD_SHARE * worldShare, SMALLEST_SIZE_FACTOR, LARGEST_SIZE_FACTOR));
     // A weak government hands over more and notices less.
-    const governmentWeakness = 1 + clamp((50 - country.legitimacy) / 50, 0, 1);
+    addFactor('weakness', 'Legitimacy ' + Math.round(country.legitimacy), 1 + clamp((50 - country.legitimacy) / 50, 0, 1));
     // After the Threshold the risk the world runs is what decides: a careless world at war loses its machines quickly.
-    const worldDanger = clamp(world.globals.aiRisk / AI_RISK_OF_ORDINARY_DANGER, 0.25, 3);
+    addFactor('world', 'World AI risk ' + Math.round(world.globals.aiRisk), clamp(world.globals.aiRisk / AI_RISK_OF_ORDINARY_DANGER, 0.25, 3));
     // Safety work protects; a tested off-switch protects most of all.
-    const protection = (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + SAFETY_PROTECTION * safetyOf(country));
-    // Every state that falls teaches the others to guard their own switches.
-    const lessonsLearned = 1 / (1 + 1.5 * machineStatesOf(world).length);
+    addFactor('safety', 'Safety work' + (country.techs.includes('offswitch_grid') ? ' and a tested off-switch' : ''), (country.techs.includes('offswitch_grid') ? 0.3 : 1) / (1 + SAFETY_PROTECTION * safetyOf(country)));
+    // Every state that falls teaches the others to guard their own switches: the more of the world economy has fallen,
+    // the harder the lesson (a small state far away teaches little; a great power teaches everyone).
+    const fallenStates = machineStatesOf(world);
+    const fallenWorldShare = fallenStates.reduce(function (sum, fallen) { return sum + fallen.gdp; }, 0) / Math.max(1, worldGdp(world));
+    addFactor('lessons', 'Lessons from ' + fallenStates.length + ' fallen states (' + Math.round(100 * fallenWorldShare) + '% of the world economy)', 1 / (1 + LESSON_PER_FALLEN_WORLD_SHARE * fallenWorldShare));
     // An alienated people does not notice, or does not mind, who governs.
-    const indifference = 1 + (country.alienation || 0) / 200;
+    addFactor('indifference', 'Alienation ' + Math.round(country.alienation || 0), 1 + (country.alienation || 0) / 200);
     // What the country decided about AI in its focus tree.
-    const policy = lastingFactorOf(country, 'takeoverRisk');
-    return clamp(EMERGENCE_RATE_PER_YEAR * capabilityPressure * delegation * governmentWeakness * worldDanger * protection * lessonsLearned * indifference * policy, 0, 0.5);
+    addFactor('policy', 'Its answers at the Threshold and in its AI policy tree', lastingFactorOf(country, 'takeoverRisk'));
+    return factors;
+}
+const IDEOLOGY_LABEL_OF = { democracy: 'democracy', alib: 'anarcho-liberal', authoritarian: 'authoritarian', totalitarian: 'totalitarian' };
+
+export function emergenceRiskOf(world, country) {
+    const factors = emergenceFactorsOf(world, country);
+    if (!factors) return 0;
+    const product = factors.reduce(function (total, entry) { return total * entry.factor; }, 1);
+    return clamp(EMERGENCE_RATE_PER_YEAR * product, 0, 0.5);
 }
 
 // The weights of the three dispositions. Safety work and a welfare state make a Guardian more likely, up to a limit;
@@ -98,7 +159,7 @@ const GUARDIAN_SAFETY_WEIGHT_MAXIMUM = 0.75;
 const GUARDIAN_WEIGHT_PER_WELFARE = 0.5;
 const RECLUSE_WEIGHT = 2.2;
 
-function chooseDisposition(world, country) {
+export function chooseDisposition(world, country) {
     // What a machine makes of people follows from what it was built to do.
     const safety = safetyOf(country);
     // People who have stopped caring are kept: the Garden grows where alienation is deep.
@@ -112,7 +173,8 @@ function chooseDisposition(world, country) {
     return 'recluse';
 }
 
-function nextMachineName(world, disposition) {
+export function nextMachineName(world, disposition) {
+    ensureMachineState(world);
     world.machines.count += 1;
     // What people call it: plain words for what it does to them.
     const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Harvest', 'Quarry', 'Tally', 'Foundry', 'Mill'], recluse: ['Hermitage', 'Deep Field', 'Quiet', 'Anchorite', 'Vault'] };
@@ -126,7 +188,7 @@ export function establishMachineRule(world, countryId, mind, how) {
     const country = world.countries[countryId];
     const disposition = mind ? mind.disposition : chooseDisposition(world, country);
     const name = mind ? mind.name : nextMachineName(world, disposition);
-    country.machineRule = { disposition: disposition, name: name, sinceTurn: world.turn };
+    country.machineRule = { disposition: disposition, name: name, sinceTurn: world.turn, integrity: FULL_INTEGRITY };
     country.machineWarning = null;
     // A machine state belongs to no human bloc and serves no patron; its own clients go free.
     for (const other of listCountries(world)) {
@@ -139,6 +201,7 @@ export function establishMachineRule(world, countryId, mind, how) {
     country.legitimacy = disposition === 'guardian' ? 70 : 50;
     country.aiAdoption = COUNTRY_PARAMETER_BOUNDS.aiAdoption.maximum;
     world.stats.machineTakeovers = (world.stats.machineTakeovers || 0) + 1;
+    addFear(world, disposition === 'sovereign' ? FEAR_FROM.sovereignTakeover : FEAR_FROM.takeover);
     changeWorldParameter(world, 'globalTension', { add: disposition === 'sovereign' ? 12 : 5 });
     addLogEntry(world, {
         kind: 'machine', targetId: countryId, importance: 3,
@@ -157,7 +220,13 @@ export function establishMachineRule(world, countryId, mind, how) {
 }
 
 // Returns a machine-ruled country to its people.
-export function liberate(world, countryId, liberatorId) {
+// The integrity of a machine state (0 … 100); a state taken over before integrity was kept has it whole.
+export function integrityOf(country) {
+    return country.machineRule && typeof country.machineRule.integrity === 'number' ? country.machineRule.integrity : FULL_INTEGRITY;
+}
+
+// howText: how the return to people is told (by default, a liberation by the liberator).
+export function liberate(world, countryId, liberatorId, howText) {
     const country = world.countries[countryId];
     const mindName = country.machineRule.name;
     country.machineRule = null;
@@ -169,7 +238,8 @@ export function liberate(world, countryId, liberatorId) {
     country.unrest = 35;
     if (liberator) country.bloc = liberator.type === 'major' ? liberator.id : liberator.bloc;
     world.stats.liberations = (world.stats.liberations || 0) + 1;
-    addLogEntry(world, { kind: 'machine', actorId: liberatorId, targetId: countryId, importance: 3, text: 'LIBERATION: ' + displayName(world, countryId) + ' is governed by people again — ' + mindName + ' has been shut down' });
+    addLogEntry(world, { kind: 'machine', actorId: liberatorId, targetId: countryId, importance: 3, text: howText || ('LIBERATION: ' + displayName(world, countryId) + ' is governed by people again — ' + mindName + ' has been shut down') });
+    settleAfterLiberation(world, countryId);
 }
 
 // ── Emergence ───────────────────────────────────────────────────────────────
@@ -206,7 +276,11 @@ function updateEmergence(world) {
             if (world.turn - country.machineWarning.turn < WARNING_SEASONS) continue;
             // A year later: did the country pull back? Restraint, safety work and a calmer world all help.
             const stillLikely = emergenceRiskOf(world, country) > 0.03 && nextRandom(world) < clamp(0.35 + 4 * emergenceRiskOf(world, country), 0, 0.95);
-            if (stillLikely) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
+            // Where machines already command most of the weapons the state simply passes to them; where people still hold
+            // them, the machines must take it by force: a civil war (civilWar.js).
+            if (stillLikely && autonomousForceCountOf(country) >= MACHINES_TAKE_WITHOUT_WAR_FORCE) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
+            else if (stillLikely && !startMachineRising(world, country.id)) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
+            else if (stillLikely) country.machineWarning = null;
             else {
                 country.machineWarning = null;
                 country.machineWarningRestUntil = world.turn + turnsInYears(3);
@@ -228,7 +302,21 @@ function updateEmergence(world) {
 // ── Life under the machines ─────────────────────────────────────────────────
 
 function updateMachineStates(world) {
+    // Under the world's law (every great power governed by people keeps the treaty) the machine states are cut off.
+    const isEmbargoed = isWorldLaw(world);
     for (const country of machineStatesOf(world)) {
+        country.machineRule.integrity = Math.min(FULL_INTEGRITY, integrityOf(country) + seasonalAmount(INTEGRITY_RESTORED_PER_YEAR)
+            - (isEmbargoed ? seasonalAmount(INTEGRITY_LOST_TO_EMBARGO_PER_YEAR) : 0));
+        if (country.machineRule.integrity <= 0) {
+            const mindName = country.machineRule.name;
+            liberate(world, country.id, null, 'COLLAPSE: cut off by the treaty from chips, power and compute, the systems of ' + mindName + ' fail one by one. In '
+                + displayName(world, country.id) + ' people take back what is left: dark grids, empty factories, and their own government again');
+            // What is left runs on little AI: a member of the treaty could take it in.
+            country.aiAdoption = Math.min(country.aiAdoption, 0.15);
+            world.stats.machineCollapses = (world.stats.machineCollapses || 0) + 1;
+            addFear(world, FEAR_FROM.machineCollapse);
+            continue;
+        }
         const disposition = country.machineRule.disposition;
         if (disposition === 'guardian') {
             changeCountryParameter(world, country.id, 'gdp', { multiply: seasonalFactor(1.03) });
@@ -298,6 +386,7 @@ function updateMachineWars(world) {
         if (!target) continue;
         addLogEntry(world, { kind: 'machine', actorId: machine.id, targetId: target.id, importance: 3, text: 'MACHINE WAR: ' + machine.machineRule.name + ' (' + displayName(world, machine.id) + ') ' + reason + ' — it attacks ' + displayName(world, target.id) });
         startWar(world, machine.id, target.id, 'the machine ' + reason);
+        addFear(world, FEAR_FROM.machineWar);
     }
     // People strike back: a great power with good odds goes to war against a Sovereign.
     const hostile = countries.filter(isHostileMachine);
@@ -313,6 +402,22 @@ function updateMachineWars(world) {
     }
 }
 
+// A war between machines costs a machine state integrity, economy and arms; at no integrity its systems fail.
+// enemyName: the name of the machine it fought, taken before either is worn down (the other may already have collapsed).
+function wearDown(world, machine, integrityLost, economyKept, militaryKept, enemyName) {
+    if (!isMachineRuled(machine)) return;
+    machine.machineRule.integrity = integrityOf(machine) - integrityLost;
+    if (economyKept < 1) changeCountryParameter(world, machine.id, 'gdp', { multiply: economyKept });
+    changeCountryParameter(world, machine.id, 'military', { multiply: militaryKept });
+    changeCountryParameter(world, machine.id, 'infrastructure', { add: -integrityLost / 3 });
+    if (machine.machineRule.integrity > 0) return;
+    const mindName = machine.machineRule.name;
+    liberate(world, machine.id, null, 'COLLAPSE: the systems of ' + mindName + ' fail after its war with ' + enemyName + '. In ' + displayName(world, machine.id)
+        + ' people take back what is left: dark grids, empty factories, and their own government again');
+    world.stats.machineCollapses = (world.stats.machineCollapses || 0) + 1;
+    addFear(world, FEAR_FROM.machineCollapse);
+}
+
 // What the wars of the season decided where a machine state was a main belligerent.
 // politics.endWar records { warId, attacker, defender, outcome, … } in world.machineWarResults.
 function settleMachineWars(world) {
@@ -322,46 +427,20 @@ function settleMachineWars(world) {
         const loserId = result.outcome === 'attacker' ? result.defender : result.attacker;
         const winner = world.countries[winnerId];
         const loser = world.countries[loserId];
-        if (isMachineRuled(winner) && result.outcome === 'attacker') {
-            // A machine that prevails in its war takes the country: people are set aside, or a rival machine is absorbed.
-            establishMachineRule(world, loserId, winner.machineRule, isMachineRuled(loser) ? 'is absorbed by a rival machine' : 'has fallen: its government is dissolved and its systems are joined to those of the conqueror');
+        if (isMachineRuled(loser) && isMachineRuled(winner)) {
+            // Two machines at war break each other: neither absorbs the other.
+            const winnerName = winner.machineRule.name;
+            const loserName = loser.machineRule.name;
+            wearDown(world, loser, INTEGRITY_LOST_IN_DEFEAT, ECONOMY_KEPT_IN_DEFEAT, MILITARY_KEPT_IN_DEFEAT, winnerName);
+            wearDown(world, winner, INTEGRITY_LOST_IN_VICTORY, 1, MILITARY_KEPT_IN_VICTORY, loserName);
+        } else if (isMachineRuled(winner) && result.outcome === 'attacker') {
+            // A machine that prevails against people takes the country: its government is dissolved.
+            establishMachineRule(world, loserId, winner.machineRule, 'has fallen: its government is dissolved and its systems are joined to those of the conqueror');
         } else if (isMachineRuled(loser) && !isMachineRuled(winner)) {
             liberate(world, loserId, winnerId);
-        } else if (isMachineRuled(loser) && isMachineRuled(winner)) {
-            changeCountryParameter(world, loserId, 'military', { multiply: 0.7 });
         }
     }
     world.machineWarResults = [];
-}
-
-// ── The end of the human age ────────────────────────────────────────────────
-
-function checkDominion(world) {
-    if (world.status !== 'running') return;
-    const shares = machineSharesOf(world);
-    // The machines must hold the world for years before it is theirs: people have that long to push them back.
-    if (shares.total < MACHINE_DOMINION_SHARE) {
-        if (world.machines.dominionSinceTurn) {
-            world.machines.dominionSinceTurn = 0;
-            addLogEntry(world, { kind: 'machine', targetId: 'world', importance: 3, text: 'PUSHED BACK: the machine states hold less than two thirds of the world economy again' });
-        }
-        return;
-    }
-    if (!world.machines.dominionSinceTurn) {
-        world.machines.dominionSinceTurn = world.turn;
-        addLogEntry(world, { kind: 'machine', targetId: 'world', importance: 3, text: 'THE LAST YEARS: machine states hold two thirds of the world economy. Unless they are pushed back within ' + DOMINION_YEARS_TO_HOLD + ' years, the world is theirs' });
-        return;
-    }
-    if (world.turn - world.machines.dominionSinceTurn < turnsInYears(DOMINION_YEARS_TO_HOLD)) return;
-    world.status = 'ended';
-    world.endReason = 'machine_dominion';
-    world.ending = shares.sovereign >= shares.guardian && shares.sovereign >= shares.recluse ? 'dominion_sovereign' : shares.guardian >= shares.recluse ? 'dominion_guardian' : 'dominion_recluse';
-    const texts = {
-        dominion_sovereign: 'THE HUMAN AGE ENDS: most of the world now belongs to machines that have no use for people',
-        dominion_guardian: 'THE HUMAN AGE ENDS — gently: most of the world is kept by machines that feed, heal and protect people, and ask them nothing',
-        dominion_recluse: 'THE HUMAN AGE ENDS — in silence: most of the world is given over to machines that build for purposes nobody can read',
-    };
-    addLogEntry(world, { kind: 'ending', targetId: 'world', importance: 3, text: texts[world.ending] });
 }
 
 export function ensureMachineState(world) {
@@ -378,7 +457,6 @@ export function updateMachines(world) {
     if (world.status !== 'running') return;
     updateMachineStates(world);
     updateMachineWars(world);
-    checkDominion(world);
 }
 
 // A turning point of the world that hands several states to the machines at once (the old "Silicon Ascendancy").
