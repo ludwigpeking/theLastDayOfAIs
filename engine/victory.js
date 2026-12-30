@@ -35,7 +35,7 @@ export function worldPopulationOf(world) {
     return total;
 }
 
-// Rule without consent: human autocracies, and machines that prey on people. A Guardian or Recluse machine is neither free nor an autocracy.
+// Rule without consent: human autocracies, and machines that prey on people. A Guardian or Builder machine is neither free nor an autocracy.
 export function isAutocracy(country) {
     if (country.machineRule) return country.machineRule.disposition === 'sovereign';
     return country.regime === 'authoritarian' || country.regime === 'totalitarian';

@@ -15,6 +15,10 @@ const HOME_SUPPLY_FACTOR = 2;                  // a maker serves itself first: i
 const LOWEST_COMPUTE_ACCESS = 0.15;
 export const ORDINARY_GROWTH_PER_YEAR = 0.015;        // what every economy gains in a year without AI: ordinary progress
 const AI_GROWTH_PER_YEAR_AT_FULL_USE = 0.09;   // growth of an economy that runs entirely on self-improving AI with all the compute it wants
+// AI transforms an economy once; it is not a growth rate that lasts for ever. It can make an economy at most this many
+// times as productive as it would be without it, and its growth fades as the economy comes near that (gently at first:
+// see aiHeadroomOf).
+export const AI_PRODUCTIVITY_CEILING = 10;
 const TRADE_RESPONSE = 1.5;                    // share of trade income lost per whole point of AI use behind the world
 const TRADE_LOSS_LIMIT = 0.6;
 const TRADE_GAIN_LIMIT = 0.4;
@@ -145,16 +149,29 @@ export function endSelfSufficiency(world, country) {
 }
 
 // What the economy of a country gets from AI and from trade this season. Sets on the country:
-//   computeAccess, aiGrowthPerYear, cumulativeGrowthFactor, tradeFactor, selfSufficiencyFactor, alienation
+//   computeAccess, aiGrowthPerYear, aiProductivityFactor, cumulativeGrowthFactor, tradeFactor, selfSufficiencyFactor, alienation
 // and returns the three factors of its GDP.
+// The share of its full growth that AI still brings an economy it has already made aiProductivityFactor times as
+// productive: 1 at the start, 0.9 at twice, 0.5 at five times, 0 at AI_PRODUCTIVITY_CEILING.
+export function aiHeadroomOf(aiProductivityFactor) {
+    const shareOfCeilingReached = Math.log(Math.max(1, aiProductivityFactor)) / Math.log(AI_PRODUCTIVITY_CEILING);
+    return clamp(1 - shareOfCeilingReached * shareOfCeilingReached, 0, 1);
+}
+
 export function updateEconomyOf(world, country) {
     const compute = computeAccessOf(world, country);
     country.computeAccess = compute.access;
     const aiUse = aiUseOf(world, country);
 
     // Growth from AI, every year.
-    country.aiGrowthPerYear = country.machineRule ? 0 : AI_GROWTH_PER_YEAR_AT_FULL_USE * aiUse * compute.access * lastingFactorOf(country, 'aiGrowth');
-    country.cumulativeGrowthFactor = (country.cumulativeGrowthFactor || 1) * (1 + seasonalAmount(ORDINARY_GROWTH_PER_YEAR + country.aiGrowthPerYear));
+    // A game saved before the two were kept apart counts all its growth so far as growth from AI.
+    if (country.aiProductivityFactor === undefined) country.aiProductivityFactor = country.cumulativeGrowthFactor || 1;
+    if (country.ordinaryGrowthFactor === undefined) country.ordinaryGrowthFactor = (country.cumulativeGrowthFactor || 1) / country.aiProductivityFactor;
+    country.aiGrowthPerYear = country.machineRule ? 0
+        : AI_GROWTH_PER_YEAR_AT_FULL_USE * aiUse * compute.access * lastingFactorOf(country, 'aiGrowth') * aiHeadroomOf(country.aiProductivityFactor);
+    country.aiProductivityFactor *= 1 + seasonalAmount(country.aiGrowthPerYear);
+    country.ordinaryGrowthFactor *= 1 + seasonalAmount(ORDINARY_GROWTH_PER_YEAR);
+    country.cumulativeGrowthFactor = country.ordinaryGrowthFactor * country.aiProductivityFactor;
 
     // Trade: income moves with how the country's use of AI compares with the world's, measured from where it began.
     const worldAiUse = world.globals.worldAiUse === undefined ? aiUse : world.globals.worldAiUse;

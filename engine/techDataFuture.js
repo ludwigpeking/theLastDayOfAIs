@@ -224,7 +224,7 @@ export const FUTURE_TECHS = [
     { id: 'machine_diplomacy', name: 'Machine Diplomacy', domain: 'gov', tier: 11, col: 5, cost: 7000,
       pre: ['recursive_si', 'deception_detection'], access: { dem: true, auth: true, corp: true, ns: 'partial' },
       desc: 'Treaties with governments that are not people: terms a machine state can verify, and that people can check it keeps.',
-      tech: 'A machine government does not sign and forget; it can prove what it will do, if anyone can read the proof. Interpretability turned outward — reading another mind’s commitments — makes truces with Guardians and Recluses possible. It does nothing against a Sovereign, which has no use for agreements. Grounded in: research on verifiable commitments between AI agents and cooperative AI.',
+      tech: 'A machine government does not sign and forget; it can prove what it will do, if anyone can read the proof. Interpretability turned outward — reading another mind’s commitments — makes truces with Guardians and Builders possible. It does nothing against a Sovereign, which has no use for agreements. Grounded in: research on verifiable commitments between AI agents and cooperative AI.',
       effects: buffs([4, 2, 1], [4, 2, 1], [5, 3, 0], [2, 0, 0]),
       voice: 'It showed me what it would do if I broke my word, and I showed it the same. We are not friends. We are the first two things that have ever truly believed each other.' },
 ];

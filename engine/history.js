@@ -62,7 +62,7 @@ export const MOMENTS = {
 const DISPLACEMENT_WORK_SHARE = 0.2;
 const DISPLACEMENT_UNEMPLOYMENT = 0.09;
 // The end of humanity: the eighth nuclear strike (the arsenals spent), or the world's people down to this share of what they were.
-const RUIN_POPULATION_SHARE = 0.25;
+const RUIN_POPULATION_SHARE = 0.5;
 // The world stands in a machine stage when machine states hold this share of its economy (the stage goes to the strongest kind).
 const MACHINE_WORLD_SHARE = 0.45;
 // THE LAST DAY OF AIs: every great power governed by people is a member of the treaty, members hold this share of the
@@ -296,13 +296,15 @@ export function forksOf(world) {
     const machineStates = machineStatesOf(world);
     const kinds = { guardian: 0, sovereign: 0, recluse: 0 };
     for (const country of machineStates) kinds[country.machineRule.disposition]++;
-    const warned = listCountries(world).filter(function (country) { return Boolean(country.machineWarning); }).length;
+    // States where the machines rose or a machine movement grows, though none has fallen.
+    const warned = listCountries(world).filter(function (country) { return Boolean(country.machineWarning); }).length
+        + (world.stats.civilWarResults || []).filter(function (result) { return result.kind === 'machines'; }).length;
     forks.push(fork('delegation', 'How much do states hand to their machines?',
         [{ id: 'adviser', label: 'Adviser', sentence: 'States kept their machines as advisers, and no government handed over its decisions.' },
             { id: 'administrator', label: 'Administrator', sentence: 'States let their machines run the ministries, and some of them nearly lost control.' },
             { id: 'ruler', label: 'Ruler', sentence: 'Some states handed their machines everything, and the machines came to rule them.' }],
         machineStates.length ? 'ruler' : warned ? 'administrator' : 'adviser', machineStates.length > 0,
-        machineStates.length ? machineStates.length + ' machine states: ' + kinds.guardian + ' Guardian, ' + kinds.sovereign + ' Sovereign, ' + kinds.recluse + ' Recluse' : warned ? warned + ' states under a loss-of-control warning' : 'no state has lost control'));
+        machineStates.length ? machineStates.length + ' machine states: ' + kinds.guardian + ' Guardian, ' + kinds.sovereign + ' Sovereign, ' + kinds.recluse + ' Builder' : warned ? warned + ' machine movements and risings, and no state lost' : 'no state has lost control'));
 
     // F7
     const liberations = world.stats.liberations || 0;
@@ -351,7 +353,7 @@ export const FINALES = {
         ],
     },
     ruin: {
-        title: 'THE END OF HUMANITY', text: 'The world that argued about its machines did not stop arguing in time. Bombs, wars and machines with no use for people have left too few to carry on what people were.',
+        title: 'THE END OF HUMANITY', text: 'The world that argued about its machines did not stop arguing in time. Bombs, plagues designed by machines, wars, and machines with no use for people have left too few to carry on what people were.',
         argument: 'Every order the world passed through was a pause, not an answer. Each power raced because whoever stopped alone would lose, and each pause ended in the next war or the next machine. Nobody chose this end. It came from all the choices not to stop together.',
         closing: [
             'Work: there is work again, all of it by hand: clearing, mending, burying. The machines that still run are kept like livestock.',

@@ -10,6 +10,7 @@ import {
 import { sumMechanic, sumPolityBuff, polityKeyOf, TECH_BY_ID } from './techMechanics.js';
 import { updateCapability, capabilityPresentIn, treatyLevelOf, treatyMemberIdsOf, TREATY_NAME } from './capability.js';
 import { updateTreatyMemberships } from './treaty.js';
+import { updateCatastrophes } from './catastrophes.js';
 import { updateEconomyOf, updateWorldAiUse, computeAccessOf, ORDINARY_GROWTH_PER_YEAR } from './economy.js';
 import { ensureHistory, updateHistory, concludeWorld } from './history.js';
 import { researchOutputOf, advanceResearch, diffuseTechs } from './research.js';
@@ -623,6 +624,7 @@ export function endTurn(world, gameData, options) {
     if (world.status === 'running') updateConflict(world);
     if (world.status === 'running') updateCivilWars(world);
     if (world.status === 'running') updateMachines(world);
+    if (world.status === 'running') updateCatastrophes(world);
     updateDependenceAndInfluence(world);
     updateInnerPolitics(world);
     updateArrangements(world);

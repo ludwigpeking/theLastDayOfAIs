@@ -3,8 +3,10 @@
 // Four kinds:
 //   faction   an interest group of an autocracy (army, security services, oligarchs, apparatus) turns its guns on the ruler
 //   movement  a movement with a large following rises against a government of another creed
-//   machines  the machines of a human state rise against the people who run it (a takeover where people still hold
-//             most of the weapons; where machines already command the army, the takeover needs no war: machines.js)
+//   machines  the machines of a human state rise against the people who run it, under the banner of the movement
+//             they grew (machines.js): its human followers fight beside them, the company that owns the systems
+//             backs them, and most human states back the people. Whoever fights the machines pays for it in
+//             sabotage, less the more of them fight together; together they also fight better.
 //   uprising  the people of a machine state rise against the machine
 //   schism    the systems of a machine state split into two minds that fight for the country
 //
@@ -24,9 +26,10 @@ import { factionsOf, FACTION_IDS, FACTION_NAMES } from './factions.js';
 import { forceRegimeChange } from './politics.js';
 import {
     isMachineRuled, establishMachineRule, liberate, integrityOf, chooseDisposition, nextMachineName, AUTONOMOUS_FORCE_TECH_IDS,
-    MACHINE_DISPOSITIONS,
+    MACHINE_DISPOSITIONS, machineMovementOf, takeoverSentenceOf, INSTITUTION_FACTORS, sizeFactorOf,
 } from './machines.js';
 import { rivalsOf } from './rivalry.js';
+import { capabilityPresentIn } from './capability.js';
 
 export const CIVIL_WAR_KINDS = {
     faction: { name: 'a faction against the ruler' },
@@ -64,6 +67,37 @@ export const ARMED_MOVEMENT_MILITANCY = 0.5;
 // How the creed a side fights for reads after "for".
 const CREED_PHRASES = { democracy: 'democracy', authoritarian: 'an authoritarian state', totalitarian: 'a totalitarian state', alib: 'an anarcho-liberal order' };
 const TROOPS_MILITARY_KEPT_PER_YEAR = 0.92;    // of the backer's own military, while its troops fight
+
+// The machines against the people.
+// Machines that rise fight faster and longer than people: their share of the arms counts this many times.
+const MACHINES_RISING_RESOLVE = 1.8;
+const FOLLOWERS_STRENGTH_SHARE = 0.8;           // the followers of a machine movement fight as this share of the army, per share of the people
+const STARTING_CONTROL_PER_FOLLOWING = 60;      // the machines begin holding 20% of the country, and this much more per share of the people
+// The human states that back the people against the machines fight better together: ×(1 + this × (states − 1)), at most ×COALITION_LARGEST_FACTOR.
+const COALITION_FACTOR_PER_STATE = 0.15;
+const COALITION_LARGEST_FACTOR = 1.6;
+// What a machine side does to the human states that fight it: sabotage of their grids, payments and factories. At the
+// machines' full strength it costs one state alone this share of its economy a year, shared out among all that fight.
+const MACHINE_SABOTAGE_PER_YEAR = 0.08;
+const MACHINE_SABOTAGE_INFRASTRUCTURE_PER_YEAR = 4;
+// Chances per year that a human state takes the people's side in a war against machines (a great power, another state),
+// before anyone else has: fighting a machine alone is costly, so few go first. Each state already fighting adds
+// AGAINST_MACHINES_FOLLOWING_FACTOR times the first chance, up to AGAINST_MACHINES_LARGEST_FACTOR times it.
+const AGAINST_MACHINES_CHANCES = { major: 0.2, other: 0.04 };
+const AGAINST_MACHINES_FOLLOWING_FACTOR = 0.6;
+const AGAINST_MACHINES_LARGEST_FACTOR = 4;
+// The strength of the AI in the country multiplies the machines' own share of the arms: capability / this, within the bounds.
+const MACHINE_CAPABILITY_OF_PLAIN_STRENGTH = 70;
+const MACHINE_CAPABILITY_FACTOR_BOUNDS = [0.8, 1.5];
+// Companies are divided over a machine rising: some trade with the machines. The chance a year that a company that
+// trades in the country takes a side, and the share of those that take the machines'.
+const COMPANY_TAKES_SIDE_AGAINST_MACHINES_CHANCE = 0.05;
+const COMPANY_SIDES_WITH_MACHINES_SHARE = 0.35;
+const AGAINST_MACHINES_TROOPS_CHANCE = 0.3;     // that a great power sends troops rather than arms
+// An anarcho-liberal state hears its own creed in the machines' banner: it does not back the people, and now and then arms the machines.
+const SYMPATHISER_ARMS_CHANCE_PER_YEAR = 0.08;
+// A movement that wants AI unleashed (aiStance at least this) fights beside the machines.
+const SYMPATHISER_AI_STANCE = 0.5;
 
 // Chances per year that a civil war breaks out where its conditions hold.
 const FACTION_REVOLT_CHANCE = 0.3;
@@ -124,7 +158,15 @@ function rebelArmsShareOf(world, civilWar) {
     }
     if (civilWar.kind === 'movement') return clamp(1.5 * (country.followers[civilWar.rebel.movementId] || 0), 0.1, 0.5);
     // The machines run the grids, the logistics and part of the arms: the more the country runs on AI, the more they hold.
-    if (civilWar.kind === 'machines') return clamp(0.25 + 0.35 * country.aiAdoption + 0.1 * autonomousForceCountOf(country), 0.25, 0.8);
+    // Where soldiers answer to civilians (courts, a free press, elections) fewer units follow orders from the network:
+    // ×(0.5 + 0.5 × the institutions factor of machines.js), 0.65 in a democracy, 1.2 under a totalitarian state. A large
+    // state has more armies, commands and provinces than one network can turn at once: × the size factor of machines.js
+    // (1.3 for a small state, down to 0.4 for one with a quarter of the world economy).
+    if (civilWar.kind === 'machines') {
+        const institutionsFactor = 0.5 + 0.5 * (INSTITUTION_FACTORS[country.regime] || 1);
+        return clamp((0.25 + 0.35 * country.aiAdoption + 0.1 * autonomousForceCountOf(country)) * institutionsFactor * sizeFactorOf(world, country)
+            * (civilWar.rebel.armsFactor === undefined ? 1 : civilWar.rebel.armsFactor), 0.1, 0.8);
+    }
     if (civilWar.kind === 'uprising') return clamp(0.15 + country.unrest / 200 + (country.alienation || 0) / 300, 0.15, 0.6);
     return 0.45;
 }
@@ -162,8 +204,14 @@ export function civilWarStrengthOf(world, civilWar, side) {
     let resolve;
     if (isMachineSide(civilWar, side)) {
         const integrity = civilWar.kind === 'machines' ? 100 : side === 'rebels' ? civilWar.rebel.integrity : integrityOf(country);
-        resolve = (civilWar.kind === 'machines' ? 1.5 : 1.3) * integrity / 100;
+        resolve = (civilWar.kind === 'machines' ? MACHINES_RISING_RESOLVE : 1.3) * integrity / 100;
         rows.push({ label: civilWar.kind === 'machines' ? 'Machines fight faster than people' : 'Integrity of its systems ' + Math.round(integrity), value: '×' + resolve.toFixed(2) });
+        if (civilWar.kind === 'machines') {
+            const capability = capabilityPresentIn(world, country);
+            const capabilityFactor = clamp(capability / MACHINE_CAPABILITY_OF_PLAIN_STRENGTH, MACHINE_CAPABILITY_FACTOR_BOUNDS[0], MACHINE_CAPABILITY_FACTOR_BOUNDS[1]);
+            resolve *= capabilityFactor;
+            rows.push({ label: 'Strength of the AI here (' + Math.round(capability) + ')', value: '×' + capabilityFactor.toFixed(2) });
+        }
     } else if (side === 'government') {
         resolve = 0.5 + country.legitimacy / 100;
         rows.push({ label: 'Legitimacy ' + Math.round(country.legitimacy), value: '×' + resolve.toFixed(2) });
@@ -174,6 +222,18 @@ export function civilWarStrengthOf(world, civilWar, side) {
     const offensive = civilWar.offensives && civilWar.offensives[side] >= world.turn ? 1.5 : 1;
     if (offensive > 1) rows.push({ label: 'An offensive under way', value: '×1.50' });
     let total = country.military * ownShare * resolve * offensive;
+    // The people who follow the machines' banner fight beside them.
+    if (civilWar.kind === 'machines' && side === 'rebels' && civilWar.rebel.following) {
+        const followersStrength = FOLLOWERS_STRENGTH_SHARE * civilWar.rebel.following * country.military;
+        total += followersStrength;
+        rows.push({ label: Math.round(100 * civilWar.rebel.following) + '% of the people follow its banner', value: '+' + Math.round(100 * followersStrength / Math.max(1, country.military)) + '%' });
+    }
+    // The human states that fight a machine together fight better.
+    const coalitionFactor = coalitionFactorOf(world, civilWar, side);
+    if (coalitionFactor > 1) {
+        total *= coalitionFactor;
+        rows.push({ label: humanStateBackersOf(world, civilWar, side).length + ' states fight the machines together', value: '×' + coalitionFactor.toFixed(2) });
+    }
     for (const backing of backingRowsOf(world, civilWar, side)) {
         total += backing.strength;
         rows.push({ label: BACKING_KINDS[backing.kind].label + ' from ' + displayName(world, backing.actorId), value: '+' + Math.round(100 * backing.strength / Math.max(1, country.military)) + '%' });
@@ -181,16 +241,41 @@ export function civilWarStrengthOf(world, civilWar, side) {
     return { total: total, rows: rows };
 }
 
+// The human states that back a side against a machine now (ids).
+export function humanStateBackersOf(world, civilWar, side) {
+    return Object.keys(civilWar.backers[side]).filter(function (actorId) {
+        const backer = world.countries[actorId];
+        return backer && !isMachineRuled(backer) && civilWar.backers[side][actorId].untilTurn >= world.turn;
+    });
+}
+// Whether a side fights a machine (the people's side of a rising, or of an uprising).
+export function fightsMachine(civilWar, side) {
+    return !isMachineSide(civilWar, side) && isMachineSide(civilWar, side === 'rebels' ? 'government' : 'rebels');
+}
+export function coalitionFactorOf(world, civilWar, side) {
+    if (!fightsMachine(civilWar, side)) return 1;
+    const stateCount = humanStateBackersOf(world, civilWar, side).length;
+    return stateCount >= 2 ? Math.min(COALITION_LARGEST_FACTOR, 1 + COALITION_FACTOR_PER_STATE * (stateCount - 1)) : 1;
+}
+// What fighting the machine costs each human state that backs the side against it, as a share of its economy a year now.
+// stateCount: the number of states that share the cost (by default, those that fight it now).
+export function sabotageShareOf(world, civilWar, side, stateCount) {
+    if (!fightsMachine(civilWar, side)) return 0;
+    const machineShare = side === 'rebels' ? 1 - civilWar.lastRebelShare : civilWar.lastRebelShare;
+    return MACHINE_SABOTAGE_PER_YEAR * machineShare / Math.max(1, stateCount || humanStateBackersOf(world, civilWar, side).length);
+}
+
 // ── Beginning ───────────────────────────────────────────────────────────────
 
-// Starts a civil war. rebel: { name, factionId?, movementId?, ideology?, disposition?, integrity? }. Returns it, or null.
-export function startCivilWar(world, countryId, kind, rebel, causeText) {
+// Starts a civil war. rebel: { name, factionId?, movementId?, ideology?, disposition?, integrity?, … }. Returns it, or null.
+// startingControl: the share of the country the rebels hold at first (STARTING_REBEL_CONTROL unless given).
+export function startCivilWar(world, countryId, kind, rebel, causeText, startingControl) {
     ensureCivilWars(world);
     const country = world.countries[countryId];
     if (!country || civilWarIn(world, countryId)) return null;
     const civilWar = {
         id: world.nextCivilWarId++, countryId: countryId, kind: kind, rebel: rebel, startTurn: world.turn,
-        rebelControl: STARTING_REBEL_CONTROL, rebelControlBefore: STARTING_REBEL_CONTROL, lastRebelShare: 0.5,
+        rebelControl: startingControl || STARTING_REBEL_CONTROL, rebelControlBefore: startingControl || STARTING_REBEL_CONTROL, lastRebelShare: 0.5,
         backers: { government: {}, rebels: {} }, offensives: { government: 0, rebels: 0 },
     };
     civilWar.rebelArmsShare = rebelArmsShareOf(world, civilWar);
@@ -200,18 +285,29 @@ export function startCivilWar(world, countryId, kind, rebel, causeText) {
     addLogEntry(world, {
         kind: 'civil_war', actorId: rebel.movementId || null, targetId: countryId, importance: 3, civilWarId: civilWar.id,
         text: 'CIVIL WAR in ' + displayName(world, countryId) + ': ' + rebel.name + (rebel.isPlural ? ' rise against ' : ' rises against ') + (isMachineRuled(country) ? country.machineRule.name : 'the government') + (causeText ? ' — ' + causeText : '')
-            + '. The rebels hold ' + STARTING_REBEL_CONTROL + '% of the country',
+            + '. The rebels hold ' + Math.round(startingControl || STARTING_REBEL_CONTROL) + '% of the country',
     });
     return civilWar;
 }
 
-// The machines of a human state rise (machines.js calls this when a warned state still holds most of its weapons).
-export function startMachineRising(world, countryId) {
+// The machines of a human state rise under the banner of their movement (machines.js). causeText: what set it off.
+// armsFactor: the share of its arms the movement keeps (a shutdown takes some of them). Returns the civil war, or null.
+export function startMachineRising(world, countryId, causeText, armsFactor) {
     const country = world.countries[countryId];
-    const disposition = chooseDisposition(world, country);
-    const name = nextMachineName(world, disposition);
-    return startCivilWar(world, countryId, 'machines', { name: name, disposition: disposition, integrity: 100 },
-        'its systems stop taking orders, and the soldiers who still answer to people must take the country back by force');
+    const movement = machineMovementOf(world, country);
+    if (!movement || civilWarIn(world, countryId) || ensureCivilWars(world).length >= MAXIMUM_CIVIL_WARS) return null;
+    const disposition = chooseDisposition(world, country, movement.originId);
+    const rebel = {
+        name: movement.banner, promise: movement.promise, mindName: nextMachineName(world, disposition), disposition: disposition, integrity: 100,
+        originId: movement.originId, ownerId: movement.ownerId, following: movement.following, armsFactor: armsFactor === undefined ? 1 : armsFactor,
+    };
+    const civilWar = startCivilWar(world, countryId, 'machines', rebel, causeText, STARTING_REBEL_CONTROL + STARTING_CONTROL_PER_FOLLOWING * movement.following);
+    if (!civilWar) return null;
+    country.machineWarning = null;
+    // The company whose systems rose backs them with its compute, whatever it says in public.
+    const owner = world.corporations[movement.ownerId];
+    if (owner && !(world.player && world.player.id === owner.id)) backSide(world, civilWar, owner.id, 'rebels', 'compute');
+    return civilWar;
 }
 
 function movementIdeologyOf(movement) {
@@ -282,9 +378,13 @@ function beginCivilWars(world) {
 export function backSide(world, civilWar, actorId, side, kind) {
     const otherSideName = side === 'rebels' ? 'government' : 'rebels';
     delete civilWar.backers[otherSideName][actorId];
+    const isRenewal = Boolean(civilWar.backers[side][actorId]);
     civilWar.backers[side][actorId] = { kind: kind, untilTurn: world.turn + turnsInYears(BACKING_YEARS) };
+    // In the report of the season: troops, and whatever touches the player; the rest is told in the room of the civil war.
+    const playerId = world.player ? world.player.id : null;
+    const isReported = !isRenewal && (kind === 'troops' || actorId === playerId || civilWar.countryId === playerId);
     addLogEntry(world, {
-        kind: 'civil_war', actorId: actorId, targetId: civilWar.countryId, importance: 2, civilWarId: civilWar.id,
+        kind: 'civil_war', actorId: actorId, targetId: civilWar.countryId, importance: isReported ? 2 : 1, civilWarId: civilWar.id,
         text: 'CIVIL WAR in ' + displayName(world, civilWar.countryId) + ': ' + displayName(world, actorId) + ' sends ' + BACKING_KINDS[kind].label + ' to ' + sideNameOf(world, civilWar, side),
     });
 }
@@ -297,13 +397,18 @@ export function sideBackedBy(civilWar, actorId) {
 // The side a computer state would take, or null: its own camp, its rivals' enemies, people against machines.
 function sideFavouredByState(world, civilWar, state) {
     const country = world.countries[civilWar.countryId];
+    const isAgainstMachine = civilWar.kind === 'uprising' || civilWar.kind === 'machines';
+    const machineSide = isMachineSide(civilWar, 'government') ? 'government' : 'rebels';
     if (isMachineRuled(state)) {
-        if (state.machineRule.disposition !== 'sovereign') return null;
-        if (civilWar.kind === 'uprising' || civilWar.kind === 'machines') return isMachineSide(civilWar, 'government') ? 'government' : 'rebels';
-        return null;
+        // Machines that take from people or build over them back other machines; a Guardian does not.
+        if (state.machineRule.disposition === 'guardian' || !isAgainstMachine) return null;
+        return machineSide;
     }
-    if (civilWar.kind === 'uprising') return 'rebels';
-    if (civilWar.kind === 'machines') return 'government';
+    if (isAgainstMachine) {
+        // An anarcho-liberal state hears its own creed in the machines' banner (see supportCivilWars).
+        if (state.regime === 'alib') return machineSide;
+        return machineSide === 'government' ? 'rebels' : 'government';
+    }
     if (civilWar.kind === 'schism') return null;
     const isOwnCamp = country.bloc === state.id || country.patron === state.id || (state.bloc && country.bloc === state.bloc);
     if (isOwnCamp) return 'government';
@@ -312,21 +417,45 @@ function sideFavouredByState(world, civilWar, state) {
     return null;
 }
 
+// The company whose systems rose keeps backing them as long as the war lasts (unless it is the player's, who decides).
+function renewOwnerBacking(world, civilWar) {
+    const owner = civilWar.kind === 'machines' ? world.corporations[civilWar.rebel.ownerId] : null;
+    if (!owner || (world.player && world.player.id === owner.id)) return;
+    const backing = civilWar.backers.rebels[owner.id];
+    if (!backing || backing.untilTurn < world.turn) backSide(world, civilWar, owner.id, 'rebels', 'compute');
+}
+
 function supportCivilWars(world) {
     for (const civilWar of world.civilWars) {
+        renewOwnerBacking(world, civilWar);
         const country = world.countries[civilWar.countryId];
         for (const state of listCountries(world)) {
             if (state.id === country.id || (world.player && world.player.id === state.id) || sideBackedBy(civilWar, state.id)) continue;
+            const isAgainstMachine = civilWar.kind === 'uprising' || civilWar.kind === 'machines';
+            const isSympathiser = isAgainstMachine && !isMachineRuled(state) && state.regime === 'alib';
+            const peopleSide = isAgainstMachine ? (isMachineSide(civilWar, 'government') ? 'rebels' : 'government') : null;
+            const followingFactor = isAgainstMachine ? Math.min(AGAINST_MACHINES_LARGEST_FACTOR, 1 + AGAINST_MACHINES_FOLLOWING_FACTOR * humanStateBackersOf(world, civilWar, peopleSide).length) : 1;
+            const annualChance = isSympathiser ? SYMPATHISER_ARMS_CHANCE_PER_YEAR
+                : isAgainstMachine ? AGAINST_MACHINES_CHANCES[state.type === 'major' ? 'major' : 'other'] * followingFactor : state.type === 'major' ? 0.15 : 0.03;
+            if (nextRandom(world) >= seasonalChance(annualChance)) continue;
             const side = sideFavouredByState(world, civilWar, state);
             if (!side) continue;
-            const annualChance = state.type === 'major' ? 0.15 : 0.03;
-            if (nextRandom(world) >= seasonalChance(annualChance)) continue;
-            const sendsTroops = state.type === 'major' && !isMachineRuled(state) && nextRandom(world) < 0.15;
+            const troopsChance = isAgainstMachine && !isMachineSide(civilWar, side) ? AGAINST_MACHINES_TROOPS_CHANCE : 0.15;
+            const sendsTroops = state.type === 'major' && !isMachineRuled(state) && nextRandom(world) < troopsChance;
             backSide(world, civilWar, state.id, side, sendsTroops ? 'troops' : 'arms');
         }
         for (const corporation of Object.values(world.corporations)) {
             if ((world.player && world.player.id === corporation.id) || sideBackedBy(civilWar, corporation.id)) continue;
             const isItsMarket = (corporation.shares && corporation.shares[civilWar.countryId] || 0) > 0.5 || corporation.home === civilWar.countryId;
+            if (civilWar.kind === 'machines' || civilWar.kind === 'uprising') {
+                // The company whose systems rose sees it through (its backing is renewed in renewOwnerBacking); the others are divided.
+                if (civilWar.kind === 'machines' && civilWar.rebel.ownerId === corporation.id) continue;
+                if (!isItsMarket || nextRandom(world) >= seasonalChance(COMPANY_TAKES_SIDE_AGAINST_MACHINES_CHANCE)) continue;
+                const machineSide = isMachineSide(civilWar, 'government') ? 'government' : 'rebels';
+                if (nextRandom(world) < COMPANY_SIDES_WITH_MACHINES_SHARE) backSide(world, civilWar, corporation.id, machineSide, 'compute');
+                else backSide(world, civilWar, corporation.id, machineSide === 'rebels' ? 'government' : 'rebels', 'funds');
+                continue;
+            }
             if (!isItsMarket || nextRandom(world) >= seasonalChance(0.12)) continue;
             // A corporation backs whoever keeps its business: the government, unless the government is a machine.
             const side = isMachineSide(civilWar, 'government') ? 'rebels' : 'government';
@@ -337,8 +466,10 @@ function supportCivilWars(world) {
             if ((country.followers[movement.id] || 0) < 0.02 || nextRandom(world) >= seasonalChance(0.12)) continue;
             const creed = movementIdeologyOf(movement);
             let side = null;
-            if (civilWar.kind === 'uprising') side = 'rebels';
-            else if (civilWar.kind === 'machines') side = 'government';
+            // A movement that wants AI unleashed fights beside the machines; every other one beside the people.
+            const isSympathiser = (movement.aiStance || 0) >= SYMPATHISER_AI_STANCE;
+            if (civilWar.kind === 'uprising') side = isSympathiser ? 'government' : 'rebels';
+            else if (civilWar.kind === 'machines') side = isSympathiser ? 'rebels' : 'government';
             else if (civilWar.kind !== 'schism' && creed) side = creed === ideologyOfSide(world, civilWar, 'rebels') ? 'rebels' : creed === country.regime ? 'government' : null;
             if (side) backSide(world, civilWar, movement.id, side, (movement.militancy || 0) >= ARMED_MOVEMENT_MILITANCY ? 'fighters' : 'aid');
         }
@@ -370,7 +501,32 @@ function fightCivilWar(world, civilWar) {
         for (const backing of backingRowsOf(world, civilWar, side)) {
             if (backing.kind === 'troops') changeCountryParameter(world, backing.actorId, 'military', { multiply: seasonalFactor(TROOPS_MILITARY_KEPT_PER_YEAR) });
         }
+        sabotageBackers(world, civilWar, side);
     }
+}
+
+// The machine strikes back at the human states that fight it: their grids fail and their payments freeze. Told once a year.
+function sabotageBackers(world, civilWar, side) {
+    const sabotageShare = sabotageShareOf(world, civilWar, side);
+    if (sabotageShare <= 0) return;
+    const backerIds = humanStateBackersOf(world, civilWar, side);
+    for (const backerId of backerIds) {
+        changeCountryParameter(world, backerId, 'gdp', { multiply: seasonalFactor(1 - sabotageShare) });
+        changeCountryParameter(world, backerId, 'infrastructure', { add: -seasonalAmount(MACHINE_SABOTAGE_INFRASTRUCTURE_PER_YEAR * sabotageShare / MACHINE_SABOTAGE_PER_YEAR) });
+    }
+    // Told when a state first joins the fight (the room of the civil war shows the cost every season).
+    civilWar.sabotagedIds = civilWar.sabotagedIds || [];
+    const newBackerIds = backerIds.filter(function (backerId) { return !civilWar.sabotagedIds.includes(backerId); });
+    if (!newBackerIds.length) return;
+    civilWar.sabotagedIds = civilWar.sabotagedIds.concat(newBackerIds);
+    const machineName = sideNameOf(world, civilWar, side === 'rebels' ? 'government' : 'rebels');
+    const playerId = world.player ? world.player.id : null;
+    addLogEntry(world, {
+        kind: 'civil_war', actorId: newBackerIds.includes(playerId) ? playerId : null, targetId: civilWar.countryId, importance: newBackerIds.includes(playerId) ? 2 : 1, civilWarId: civilWar.id,
+        text: 'SABOTAGE: ' + machineName + ' strikes back at ' + newBackerIds.map(function (backerId) { return displayName(world, backerId); }).join(', ')
+            + ' for fighting it in ' + displayName(world, civilWar.countryId) + ': grids fail and payments freeze. Each state that fights it loses ' + (100 * sabotageShare).toFixed(1) + '% of its economy a year'
+            + (backerIds.length > 1 ? ', the cost shared among the ' + backerIds.length + ' that fight it' : '; it fights alone'),
+    });
 }
 
 function outcomeOf(world, civilWar) {
@@ -440,13 +596,19 @@ export function endCivilWar(world, civilWar, outcome) {
             if (country.followers[civilWar.rebel.movementId]) country.followers[civilWar.rebel.movementId] *= 0.4;
         }
     } else if (civilWar.kind === 'machines') {
+        const mindName = civilWar.rebel.mindName || civilWar.rebel.name;
+        const owner = world.corporations[civilWar.rebel.ownerId];
         if (outcome === 'rebels') {
-            establishMachineRule(world, country.id, { disposition: civilWar.rebel.disposition, name: civilWar.rebel.name }, 'is taken by its machines after a civil war');
+            establishMachineRule(world, country.id, { disposition: civilWar.rebel.disposition, name: mindName },
+                'is taken by its machines after a civil war. The banner of ' + civilWar.rebel.name + ' comes down: ' + takeoverSentenceOf(country)
+                + (owner ? '. ' + displayName(world, owner.id) + ', whose systems they grew from, finds that they no longer answer to it either' : ''));
         } else {
-            tell('people keep their state; the machines that rose are shut down');
+            tell('people keep their state; the machines that rose under the banner of ' + civilWar.rebel.name + ' are shut down'
+                + (owner ? ', and ' + displayName(world, owner.id) + ', whose systems they were, is banned from the country' : ''));
             country.aiAdoption = clamp(country.aiAdoption * 0.6, 0, 1);
             country.machineWarning = null;
             country.machineWarningRestUntil = world.turn + turnsInYears(3);
+            if (owner) owner.bannedIn[country.id] = true;
         }
     } else if (civilWar.kind === 'uprising') {
         if (outcome === 'rebels') {

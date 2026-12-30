@@ -32,13 +32,14 @@ function runWorld(gameData, seed) {
     const startingGdpByCountry = {};
     for (const country of listCountries(world)) startingGdpByCountry[country.id] = country.gdp;
     const facts = {
-        seed: seed, thresholdYear: null, firstMachineYear: null, breachYear: null, displacementYear: null,
+        seed: seed, thresholdYear: null, firstMachineYear: null, firstRisingYear: null, breachYear: null, displacementYear: null,
         worldGdpAfterFiveYears: null, worldGdpIn2055: null, problems: [],
     };
     while (world.status === 'running') {
         endTurn(world, gameData);
         if (!facts.thresholdYear && world.thresholdTurn) facts.thresholdYear = world.year;
         if (!facts.firstMachineYear && world.machines && world.machines.firstTurn) facts.firstMachineYear = world.year;
+        if (!facts.firstRisingYear && (world.civilWars || []).some(function (civilWar) { return civilWar.kind === 'machines'; })) facts.firstRisingYear = world.year;
         if (!facts.breachYear && world.breachTurn) facts.breachYear = world.year;
         if (!facts.displacementYear) {
             // The displacement has begun when a tenth of the people of the large economies are out of work.
@@ -72,7 +73,14 @@ function runWorld(gameData, seed) {
     facts.stagesText = world.finale && world.finale.stages ? world.finale.stages.map(function (stage) { return stage.id + ' ' + stage.year; }).join(' → ') : '';
     facts.civilWarCount = (world.stats.civilWarResults || []).length;
     facts.machineTakeovers = world.stats.machineTakeovers || 0;
+    const risingResults = (world.stats.civilWarResults || []).filter(function (result) { return result.kind === 'machines'; });
+    facts.risingCount = risingResults.length;
+    facts.risingsWonByMachines = risingResults.filter(function (result) { return result.outcome === 'rebels'; }).length;
+    facts.greatPowersTakenText = risingResults.filter(function (result) { return result.outcome === 'rebels' && world.countries[result.countryId] && world.countries[result.countryId].type === 'major'; })
+        .map(function (result) { return result.countryId + ' ' + yearOfTurn(result.turn); }).join(', ');
     facts.machineCollapses = world.stats.machineCollapses || 0;
+    facts.catastrophes = world.stats.catastrophes || 0;
+    facts.peopleShare = listCountries(world).reduce(function (sum, country) { return sum + country.population; }, 0) / world.history.startPopulation;
     facts.boomGrowthPerYear = facts.worldGdpAfterFiveYears ? Math.pow(facts.worldGdpAfterFiveYears / startingWorldGdp, 1 / 5) - 1 : null;
     const usa = world.countries.USA;
     const china = world.countries.CHN;
@@ -133,7 +141,7 @@ if (!isMainThread) {
             + ' ' + (facts.boomGrowthPerYear === null ? '—' : (100 * facts.boomGrowthPerYear).toFixed(1)).padStart(8) + ' ' + show(facts.usaGdpMultiple && facts.usaGdpMultiple.toFixed(1)).padStart(5)
             + ' ' + show(facts.chinaGdpMultiple && facts.chinaGdpMultiple.toFixed(1)).padStart(5) + '  ' + facts.endYear + '  ' + (facts.endReason === 'time' ? 'still running, in ' + facts.finale : facts.finale)
             + (facts.problems.length ? '   !! ' + facts.problems.join('; ') : ''));
-        if (isVerbose) console.log('        stages: ' + facts.stagesText + ' · machine takeovers ' + facts.machineTakeovers + ', collapses ' + facts.machineCollapses);
+        if (isVerbose) console.log('        stages: ' + facts.stagesText + ' · machine risings ' + facts.risingCount + ' (machines won ' + facts.risingsWonByMachines + '), takeovers ' + facts.machineTakeovers + ', collapses ' + facts.machineCollapses + (facts.greatPowersTakenText ? ' (great powers: ' + facts.greatPowersTakenText + ')' : '') + ' · AI catastrophes ' + facts.catastrophes + ', people ' + Math.round(100 * facts.peopleShare) + '%');
         if (isVerbose && facts.endMeasures) console.log('        at the end: free people ' + Math.round(100 * facts.endMeasures.free) + '%, machine economy ' + Math.round(100 * facts.endMeasures.machine) + '%, people under autocracy ' + Math.round(100 * facts.endMeasures.autocracy) + '%, treaty ' + Math.round(100 * facts.endMeasures.treaty) + '%');
         if (isVerbose && facts.forks) console.log('        forks: ' + Object.keys(facts.forks).map(function (forkId) { return forkId + '=' + facts.forks[forkId]; }).join('  '));
     }
@@ -159,7 +167,10 @@ if (!isMainThread) {
     const share = function (count) { return count + ' of ' + worldCount; };
     const checks = [
         ['threshold in 2036–2044', countWhere(function (facts) { return facts.thresholdYear >= 2036 && facts.thresholdYear <= 2044; }), 0.8 * worldCount],
-        ['first machine state within 6 years of the threshold', countWhere(function (facts) { return facts.thresholdYear && facts.firstMachineYear && facts.firstMachineYear - facts.thresholdYear <= 6; }), 0.7 * worldCount],
+        // A machine movement grows for years before it rises (machines.js), so the first rising comes some years after the Threshold.
+        ['first machine rising within 10 years of the threshold', countWhere(function (facts) { return facts.thresholdYear && facts.firstRisingYear && facts.firstRisingYear - facts.thresholdYear <= 10; }), 0.7 * worldCount],
+        ['the machines win at least one rising', countWhere(function (facts) { return facts.risingsWonByMachines > 0; }), 0.6 * worldCount],
+        ['an AI catastrophe strikes', countWhere(function (facts) { return facts.catastrophes > 0; }), 0.7 * worldCount],
         ['settles (the treaty or the end of humanity) by ' + LAST_YEAR, countWhere(function (facts) { return facts.endReason === 'accord' || facts.endReason === 'ruin'; }), 0.6 * worldCount],
         ['does not settle before 2050', countWhere(function (facts) { return facts.endReason === 'time' || facts.endYear >= 2050; }), worldCount],
         ['passes through at least two stages', countWhere(function (facts) { return new Set(facts.stageIds).size >= 2; }), 0.7 * worldCount],
@@ -172,6 +183,8 @@ if (!isMainThread) {
     ];
     console.log('');
     for (const check of checks) console.log((check[1] >= check[2] ? 'PASS  ' : 'FAIL  ') + check[0] + ': ' + share(check[1]) + ' (needs ' + Math.ceil(check[2]) + ')');
+    const ruinedWorldCount = countWhere(function (facts) { return facts.endReason === 'ruin'; });
+    console.log((ruinedWorldCount >= 1 && ruinedWorldCount <= 0.4 * worldCount ? 'PASS  ' : 'FAIL  ') + 'humanity ends in some worlds, at most 40%: ' + share(ruinedWorldCount));
     console.log((Object.keys(stageCounts).length >= 4 ? 'PASS  ' : 'FAIL  ') + 'at least 4 different stages across the worlds: ' + Object.keys(stageCounts).length);
     console.log((meanWorldWars <= 1.2 ? 'PASS  ' : 'FAIL  ') + 'world wars by 2055, mean at most 1.2: ' + meanWorldWars.toFixed(2));
     console.log((worldWarsPerThirtyYears <= 1.5 ? 'PASS  ' : 'FAIL  ') + 'world wars per thirty years of history, at most 1.5: ' + worldWarsPerThirtyYears.toFixed(2));

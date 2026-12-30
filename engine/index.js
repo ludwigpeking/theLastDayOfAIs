@@ -78,7 +78,7 @@ export {
 export { rivalsOf, isRivalOfPlayer, alliesInCauseOf, rivalReasonOf } from './rivalry.js';
 export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf, warOutlookOf } from './conflict.js';
-export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, WARNING_SEASONS, integrityOf } from './machines.js';
+export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, integrityOf } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';
 export { computeAccessOf, worldChipSupplyOf, aiUseOf, tradeDependenceOf, isSelfSufficient, alienationCausesOf, CHIP_MAKERS } from './economy.js';
 export {
@@ -89,7 +89,7 @@ export {
 export { targetSizeCostFactorOf } from './actions.js';
 export {
     CIVIL_WAR_KINDS, BACKING_KINDS, BACKING_YEARS, REBEL_VICTORY_CONTROL, REBEL_DEFEAT_CONTROL, ensureCivilWars, civilWarById, civilWarIn, sideNameOf, isMachineSide,
-    civilWarStrengthOf, backingRowsOf, sideBackedBy, termsChanceOf,
+    civilWarStrengthOf, backingRowsOf, sideBackedBy, termsChanceOf, humanStateBackersOf, sabotageShareOf, fightsMachine,
 } from './civilWar.js';
 export {
     CAUSES, CAUSE_BY_ID, causeOfPlayer, chooseCause, causeStandingOf, captureCauseBaseline, ensureCauseBaseline, causeReportOf, servingOptionsOf,

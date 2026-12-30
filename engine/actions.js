@@ -22,7 +22,8 @@ import { releaseWeights, capabilityPresentIn, capabilityOf, isTreatyMember, TREA
 import { treatySigningBlockerOf, treatyWithdrawalBlockerOf, joinTreaty, withdrawFromTreaty, dismantleBannedSystems } from './treaty.js';
 import {
     ensureCivilWars, civilWarById, backSide, sideBackedBy, sideNameOf, isMachineSide, launchGovernmentOffensive, offerTerms, termsChanceOf,
-    canMovementRise, raiseMovementRebellion, BACKING_KINDS, BACKING_YEARS, ARMED_MOVEMENT_MILITANCY,
+    canMovementRise, raiseMovementRebellion, BACKING_KINDS, BACKING_YEARS, ARMED_MOVEMENT_MILITANCY, civilWarIn,
+    fightsMachine, humanStateBackersOf, sabotageShareOf,
 } from './civilWar.js';
 // The technologies the AI Safety Treaty bans, by name, for the texts of the actions.
 const TREATY_BANNED_TECH_NAMES_TEXT = TREATY_BANNED_TECH_IDS.map(function (techId) { return TECH_BY_ID[techId] ? TECH_BY_ID[techId].name : techId; }).join(', ');
@@ -38,7 +39,7 @@ import {
 import { isAutocracy, checkVictory, evaluateObjective, CLIENT_DEPENDENCE, CAPTURE_INFLUENCE, MARS_PROGRAM_STAGES, followerShareOfWorld } from './victory.js';
 import { captureState, diffStates } from './feedback.js';
 import { isNuclearState, nuclearStrike, answerNuclearStrike, FLASHPOINTS, quarrelBetween, mayUseNuclearWeaponsIn } from './conflict.js';
-import { isMachineRuled, liberate } from './machines.js';
+import { isMachineRuled, liberate, provokeMachineRising, PROVOKED_FOLLOWING } from './machines.js';
 import {
     OPERATIONS, THEATRES, startOperation, runningOperationOf, fightingSideOf, heldShareOf, allyCandidatesOf, callAllies, ALLY_CALL_REST_SEASONS,
     peaceTermsOf, makePeace, refusePeace, rallyNation, RALLY_MORALE_GAIN,
@@ -49,6 +50,8 @@ import {
 } from './factions.js';
 
 const OPEN_REGIME_FACTOR = { alib: 1.5, democracy: 1.0, authoritarian: 0.6, totalitarian: 0.3 };
+// The share of its arms a machine movement keeps when it rises against a government that pulled the plug.
+const PLUG_PULLED_ARMS_FACTOR = 0.6;
 export const MAXIMUM_MARKET_SHARE = 25;
 
 function mediaPowerOf(actor) { return sumMechanic(actor.techs, 'mediaPower'); }
@@ -359,20 +362,20 @@ const STATE_ACTIONS = [
         changes: function (world, actor) { return [param(actor.id, 'aiPolicy', 0.25)]; },
     },
     {
-        id: 'restore_control', label: 'Restore Human Control', category: 'policy', targets: 'self',
-        description: 'Emergency shutdown and audit of the systems that are countermanding their operators. Costly, but it can stop the state passing to machine rule.',
-        requirementText: function () { return 'Only after a LOSS OF CONTROL WARNING in your country.'; },
+        id: 'restore_control', label: 'Pull the Plug', category: 'policy', targets: 'self',
+        // A getter: the machine module's numbers are read when the text is shown, not while the modules load.
+        get description() {
+            return 'Switch off and audit the systems behind the machine movement, and seize its servers. A young movement falls apart; one followed by '
+                + Math.round(100 * PROVOKED_FOLLOWING) + '% of the people or more rises at once, but without the ' + Math.round(100 * (1 - PLUG_PULLED_ARMS_FACTOR)) + '% of its arms the shutdown took.';
+        },
+        requirementText: function () { return 'Only while a machine movement grows in your country.'; },
         cost: function () { return 45; },
-        isAvailable: function (world, actor) { return Boolean(actor.machineWarning); },
-        successChance: function (world, actor) { return clamp(0.55 + 0.05 * actor.techs.filter(function (techId) { return sumMechanic([techId], 'safety') > 0; }).length, 0.55, 0.95); },
+        isAvailable: function (world, actor) { return Boolean(actor.machineWarning) && !civilWarIn(world, actor.id); },
         changes: function (world, actor) { return [param(actor.id, 'gdp', -0.03), param(actor.id, 'aiPolicy', -0.3), param(actor.id, 'aiAdoption', -0.05)]; },
         onSuccess: function (world, actor) {
-            actor.machineWarning = null;
-            actor.machineWarningRestUntil = world.turn + turnsInYears(3);
-            addLogEntry(world, { kind: 'machine', targetId: actor.id, importance: 2, text: 'CONTROL RESTORED: ' + displayName(world, actor.id) + ' has brought its systems back under human command' });
-            return 'the systems answer again';
+            const outcome = provokeMachineRising(world, actor.id, 'the government pulls the plug on the systems behind it', PLUG_PULLED_ARMS_FACTOR);
+            return outcome === 'rising' ? 'the machines rise at once, with less of the army than they would have had' : 'the movement falls apart';
         },
-        onFailure: function () { return 'the shutdown was countermanded'; },
     },
     {
         id: 'sabotage_machine', label: 'Sabotage a Machine State', category: 'covert', targets: 'foreign_country',
@@ -2127,6 +2130,12 @@ function backingAction(side, kind, label, description, cost, extraCondition) {
             if (!civilWar) return [];
             const changes = [note(sideNameOf(world, civilWar, side) + ' in ' + civilWarPlaceText(world, civilWar) + ': ' + backingShareText(world, actor, civilWar, kind))];
             if (kind === 'troops') changes.push(note('Your army: −8% a year while it fights'));
+            // A state that fights a machine is sabotaged by it; the cost is shared among the states that fight it.
+            if (world.countries[actor.id] && fightsMachine(civilWar, side)) {
+                const stateIds = humanStateBackersOf(world, civilWar, side);
+                const stateCount = stateIds.includes(actor.id) ? stateIds.length : stateIds.length + 1;
+                changes.push(note('Your economy: −' + (100 * sabotageShareOf(world, civilWar, side, stateCount)).toFixed(1) + '% a year in sabotage while you fight the machine, shared with ' + (stateCount - 1) + (stateCount - 1 === 1 ? ' other state' : ' other states')));
+            }
             return changes;
         },
         applyExpectedChanges: false,

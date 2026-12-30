@@ -397,43 +397,41 @@ The vision is in `design/ESSENCE.md`. This section is how it is implemented.
 ### 14.3 Machine states (`engine/machines.js`)
 
 - **Not before the Threshold.** Until somebody has built a system that improves itself (19.10), no state can lose its
-  government to its machines. After it, a state can, where the **capability present in it is 70 or more** (19.2), and
-  never a haven.
-- **The yearly chance** of a loss of control is, at most 50%:
-  `1.8 × capability pressure × delegation × government weakness × world danger × protection × lessons learned × indifference × the lasting takeover factor`, where
-  - capability pressure = `(capability present − 70) / 30`, between 0.1 and 1;
-  - delegation = AI adoption (0.05–1) × `(1 + 0.5 × AI policy)`;
-  - government weakness = `1 + (50 − legitimacy)/50`, between 1 and 2;
-  - world danger = `world AI risk / 30`, between 0.25 and 3: at risk 30 the chance is neither raised nor lowered, and
-    even a world at low risk keeps a quarter of it;
-  - protection = ×0.3 with The Off-Switch Grid, and ÷ `(1 + 0.05 × safety)` for the country's safety work;
-  - lessons learned = `1 / (1 + 1.5 × the number of machine states)`;
-  - indifference = `1 + alienation/200`;
-  - the lasting takeover factor that focuses and the Threshold decision leave (17.1, 19.10).
-- **Warning first.** A LOSS OF CONTROL WARNING comes 4 seasons (`WARNING_SEASONS`) before the takeover. At the end of
-  them the state passes to machine rule if its yearly chance is still above 3%, with the chance `0.35 + 4 × the yearly
-  chance` (at most 95%). Otherwise CONTROL RESTORED is told and the country rests from warnings for three years.
-- **Restore Human Control** (45 PP, states, only while a warning stands): 55% chance, +5% for each safety technology,
-  at most 95%. It costs 3% of GDP, 0.3 of AI policy and 0.05 of AI adoption; on success the warning ends and the country
-  rests for three years. The player's own warning stops the game on a page of its own (19.14).
-- **Dispositions.** A new machine government is a Guardian, a Sovereign or a Recluse, drawn by weight:
+  government to its machines. After it, a state can, where the **capability present in it is 55 or more** (19.2), and
+  never a haven or a member of the treaty.
+- **The yearly chance** that a machine movement begins (`emergenceRiskOf`), at most 50%: `1.8 ×` the product of
+  - the strength of the AI here: `(capability present − 55) / 15`, between 0.1 and 1;
+  - delegation: AI adoption (0.05–1) × `(1 + 0.5 × AI policy)`;
+  - force: `0.3 + 0.35 ×` the autonomous weapons technologies the state has (machines hold the weapons);
+  - institutions: democracy 0.3, anarcho-liberal 0.55, authoritarian 1, totalitarian 1.4;
+  - size: `1.3 − 4 × share of the world economy`, between 0.4 and 1.3 (a large state has more to take at once);
+  - government weakness `1 + (50 − legitimacy)/50`, between 1 and 2;
+  - world danger `world AI risk / 30`, between 0.25 and 3;
+  - protection: ×0.3 with The Off-Switch Grid, and ÷ `(1 + 0.05 × safety)`;
+  - lessons learned `1 / (1 + 3 × the share of the world economy already under machines)`;
+  - indifference `1 + alienation/200`; and the lasting takeover factor of focuses and the Threshold decision.
+- **Machines do not seize a state in a night; they rise in a civil war** (19.15). The chance above starts a **machine
+  movement**: a banner over the owner's systems that promises people a green, leaderless or moneyless world, and is
+  followed by some of them. Its following grows, it rises when it is strong enough, and the war decides.
+- **Dispositions.** A new machine government is a Guardian, a Sovereign or a Builder, drawn by weight:
   Guardian `0.8 + min(0.75, 0.03 × safety) + 0.5 × welfare + alienation/200`; Sovereign `1 + surveillance/50`, +1 if
-  totalitarian, +1 at war; Recluse 2.2. People call it by a plain name for what it does to them (Shepherd, Hearth,
-  Mercy …; Harvest, Quarry, Tally …; Hermitage, Deep Field, Quiet …). The takeover is told in a sentence that follows
+  totalitarian, +1 at war; Builder 1. What the movement grew from adds 3 to its kind (army → Sovereign, a company's
+  market and production systems → Builder, the administration of the state → Guardian). People call it by a plain name
+  for what it does to them (Shepherd, Hearth, Mercy …; Harvest, Quarry, Tally …; Loom, Hive, Works …). The takeover is told in a sentence that follows
   the regime it replaced.
 - **Life under the machines** (a year): a Guardian grows the economy 3% and its army 2%, raises welfare and calms unrest,
   and starts at legitimacy 70; a Sovereign grows the economy 3% and its army 8%, loses 3% of its people and cuts
-  welfare; a Recluse grows the economy and the army 4%, loses 1% of its people and closes its internet (to 0.02 at
+  welfare; a Builder grows the economy and the army 4%, loses 1% of its people and closes its internet (to 0.02 at
   least). Machine rule sets AI adoption to 0.98, takes the state out of every bloc and frees its clients, and raises
   tension by 12 (a Sovereign) or 5.
-- **Wars.** A Sovereign attacks whoever it can beat (45% a year), a Guardian attacks Sovereigns (35%), a Recluse only
+- **Wars.** A Sovereign attacks whoever it can beat (45% a year), a Guardian attacks Sovereigns (35%), a Builder only
   other machines (12%). A machine that wins a war it started takes the country under its own name. A human state that
   defeats a machine state liberates it under its own kind of government (democracy when the liberator is anarcho-liberal,
   a machine or a movement). Computer-played great powers go to war against Sovereigns on their own (30% a year when the odds
   favour them).
-- **The Last Years.** Machine states holding two thirds (66%) of the world economy open THE LAST YEARS. If they still
-  hold it after five years, the world ends in their finale; if they are pushed back below it, PUSHED BACK is told and
-  the five years start again the next time.
+- **No machine ending.** Machine states holding much of the world economy put the world in a machine stage (19.1), not
+  at an end: they are many minds, and their wars, their collapse under the treaty's embargo, and people taking their
+  countries back can undo them.
 - **The player's own state** passing to machine rule ends the role (SET ASIDE). The player may then see how the world
   ends (19.1). A corporation's or a movement's home under machine rule is a question, not an end (15).
 
@@ -646,7 +644,7 @@ and the page WHAT THE NUMBERS MEAN in the ledger. The ledger ranks by any column
 
 Defined: world AI risk, world tension, leading AI, AI capability present, compute, trade dependence, alienation,
 tradition, legitimacy, unrest, AI policy, surveillance, AI adoption, unemployment, GDP, power points, footprint,
-followers, the AI Safety Treaty, the Threshold, machine state, Guardian, Sovereign, Recluse, cause.
+followers, the AI Safety Treaty, the Threshold, machine state, Guardian, Sovereign, Builder, cause.
 
 ## 19. The future-history revision
 
@@ -675,7 +673,7 @@ from an earlier section, this one holds.
 
 | Stage | The world stands in it when |
 |---|---|
-| THE SOVEREIGN MACHINES · THE GARDEN · THE SILENCE | machine states hold at least 45% of the world economy. It goes to the kind that holds most: Sovereigns, Guardians, Recluses. |
+| THE SOVEREIGN MACHINES · THE GARDEN · THE SILENCE | machine states hold at least 45% of the world economy. It goes to the kind that holds most: Sovereigns, Guardians, Builders. |
 | THE COMPANY WORLD | governments held by corporations carry 15% of the world economy (counted in proportion to corporate influence) |
 | THE GLASS WORLD | at least 60% of the people of the human states live under governments they cannot remove, and surveillance there is 55 or more |
 | THE FREE WORLD | at least 60% of the world's people live under governments they can remove, and machines hold less than 20% |
@@ -685,12 +683,13 @@ from an earlier section, this one holds.
   - THE LAST DAY OF AIs (`accord`): every great power governed by people keeps the treaty, no state answers to its
     machines, and members hold 90% of the world's AI (`settlementStandingOf`). News "THE LAST YEARS" when it begins,
     "THE TREATY BREAKS" if it fails; after 3 years in a row the world ends.
-  - THE END OF HUMANITY (`ruin`): the eighth nuclear strike, or the world's people under 25% of 2027. It ends the world at once.
+  - THE END OF HUMANITY (`ruin`): the eighth nuclear strike, or the world's people under half of 2027 (most of the dead
+    are the work of AI catastrophes, 19.16). It ends the world at once.
 - **Machines are many minds.** Each machine state has an integrity (0–100, +6 a year). A war between two machines costs
   the loser 45 and the winner 15; a civil war 16 a year. At 0 it collapses and people take the country back. A member of
   the treaty cannot fall to its machines.
 - **Fear** (`world.globals.fear`, 0–100, ×0.88 a year): +10 for each takeover (+18 a Sovereign), +3 a machine war, +6 a
-  collapse, +5 a machine civil war, +15 a nuclear strike. It loosens the treaty's conditions (AI adoption limit +75% ×
+  collapse, +5 a machine civil war, +15 a nuclear strike, +15 to +25 an AI catastrophe. It loosens the treaty's conditions (AI adoption limit +75% ×
   fear, democratic support −25% × fear, surveillance limit +40 × fear), pulls every government's AI policy down, makes
   states outside destroy their banned systems and sign at once (switching off the AI beyond the limit, at half that share
   of their economy), and at full fear even totalitarian states sign.
@@ -751,6 +750,10 @@ from an earlier section, this one holds.
 
 - **AI use** of a country = adoption × capability present / 100. It adds to **growth** every year (up to 9% a year at
   full use, on 1.5% ordinary growth), so the effect is persistent and compounds.
+- **AI growth has a ceiling.** The country keeps the factor AI has multiplied its economy by (`aiProductivityFactor`)
+  apart from ordinary growth. AI growth is multiplied by the headroom `1 − (ln factor / ln 10)²`: it slows as the factor
+  nears tenfold and stops there (the work AI can take over is finite). Without it a world kept from settling grew
+  14,000-fold by 2150; with it, about 170-fold.
 - **The cap is compute.** Chips are made in few places (Taiwan 55%, South Korea 17%, United States 12%, China 8%,
   Japan 5%, Europe 3%). War, blockade or embargo on a maker cuts the supply of everyone it serves; adoption and growth
   from AI are scaled by compute access.
@@ -832,30 +835,36 @@ the pointer does not bring down the menu bar of macOS.
 
 ### 19.8 Targets (`tools/historytest.mjs`, worlds without a player, to 2150 at the latest)
 
-Last run: 2026-12-29, 10 seeds, `--workers 2`. All 15 checks pass. Nine worlds ended in THE LAST DAY OF AIs
-(2055–2091), one was still in the glass world in 2150, none ended in the end of humanity.
+Last run: 2026-12-30, seeds 1–20 and 21–40 (two runs of 20, `--workers 2`). All 18 checks pass in both. 36 worlds
+ended in THE LAST DAY OF AIs (2051–2097), 4 in THE END OF HUMANITY (2056–2065). Every world had AI catastrophes;
+most worlds that settled kept more than 75% of their people. The machines took the United States in 2 worlds of 40
+and China in 20 (a large totalitarian state is taken at its single point of command). With a rate of 4% per holder
+instead of 3.5%, 6 worlds of 20 ended in ruin, two before 2050: the balance is sensitive.
 
 | Check | Needs | Last run |
 |---|---|---|
-| Threshold in 2036–2044 | 8 of 10 | 9 |
-| First machine state within 6 years of the Threshold | 7 of 10 | 7 |
-| Settles (the treaty or the end of humanity) by 2150 | 6 of 10 | 9 |
-| Does not settle before 2050 | 10 of 10 | 10 |
-| Passes through at least two stages | 7 of 10 | 10 |
-| Has a civil war | 8 of 10 | 10 |
-| A strait war breaks out | 6 of 10 | 9 |
-| At most two world wars by 2055 | 10 of 10 | 10 |
-| No war without a reason | 10 of 10 | 10 |
-| World economy in 2055 under 12-fold | 10 of 10 | 10 (mean 3.6-fold) |
-| No errors (a crashed world counts) | 10 of 10 | 10 |
-| At least 4 different stages across the worlds | 4 | 5 |
-| World wars by 2055, mean | 1.2 or fewer | 0.70 |
-| World wars per thirty years of history | 1.5 or fewer | 0.62 |
-| World growth in the first five years | 4–9% a year | 4.1% |
+| Threshold in 2036–2044 | 80% | 16, 19 of 20 |
+| First machine rising within 10 years of the Threshold (a movement grows for years first) | 70% | 18, 19 of 20 |
+| The machines win at least one rising | 60% | 19, 18 of 20 |
+| An AI catastrophe strikes | 70% | 20, 20 of 20 |
+| Humanity ends in some worlds, at most 40% | 1 or more, at most 40% | 1, 3 of 20 |
+| Settles (the treaty or the end of humanity) by 2150 | 60% | 20, 20 of 20 |
+| Does not settle before 2050 | all | 20, 20 of 20 |
+| Passes through at least two stages | 70% | 19, 17 of 20 |
+| Has a civil war | 80% | 20, 20 of 20 |
+| A strait war breaks out | 60% | 14, 13 of 20 |
+| At most two world wars by 2055 | all | 20, 20 of 20 |
+| No war without a reason | all | 20, 20 of 20 |
+| World economy in 2055 under 12-fold | all | 20, 20 of 20 (mean 3.7- and 3.6-fold) |
+| No errors (a crashed world counts) | all | 20, 20 of 20 |
+| At least 4 different stages across the worlds | 4 | 4, 4 |
+| World wars by 2055, mean | 1.2 or fewer | 0.40, 0.25 |
+| World wars per thirty years of history | 1.5 or fewer | 0.60, 0.35 |
+| World growth in the first five years | 4–9% a year | 4.2%, 4.4% |
 
 - **Finales:** THE DIVIDED WORLD 7, THE GARDEN 5, THE SILENCE 4, THE ACCORD 1, THE LAST DAY 1, THE FREE WORLD 1,
   THE GLASS WORLD 1.
-- **War endings:** unconditional capitulation 65, reparations 51, ceasefire 6.
+- **War endings** (seeds 21–40): unconditional capitulation 90, reparations 47, ceasefire 3.
 - **Games with an idle player** (no actions, focuses chosen automatically; measured after W4-E), year of the Threshold: USA seed 5 2040,
   USA seed 11 2040, China seed 23 2044, OpenAI seed 5 2036, Google seed 11 2040, Catholic Church seed 23 2037. Both
   USA games lost their government to their machines (seasons 80 and 62).
@@ -982,7 +991,7 @@ What each kind of actor can do once the first machine state exists (`engine/acti
 | State | War of Liberation (70 PP) | war on a machine state; winning it returns the country to its people under your kind of government |
 | State | Restore Human Control (45 PP) | only under a warning at home (14.3) |
 | Corporation | Cut Off a Machine State (40 PP) | its research −15% for a year, −3% more for each point of your market share there; its economy −0.5%, −0.3% more per point; your market there ends; tension +2 |
-| Movement | Organise Inside (40 PP; 1% of the people your followers) | unrest and legitimacy move against the machine, its army −4% × strength; builds organised resistance (0.12 × strength × size factor, keeping 93% a season); each success may become a rising that frees the country: 0.4 × resistance × 0.5 under a Guardian, 1 under a Sovereign, 0.75 under a Recluse, at most 30% |
+| Movement | Organise Inside (40 PP; 1% of the people your followers) | unrest and legitimacy move against the machine, its army −4% × strength; builds organised resistance (0.12 × strength × size factor, keeping 93% a season); each success may become a rising that frees the country: 0.4 × resistance × 0.5 under a Guardian, 1 under a Sovereign, 0.75 under a Builder, at most 30% |
 
 - Strength of organising = `0.5 + 10 × the movement's followers there`, between 0.5 and 2. A movement sees the chance
   of a rising after each success (`liberationChanceOf`, `organisedResistanceOf`).
@@ -990,7 +999,7 @@ What each kind of actor can do once the first machine state exists (`engine/acti
   AI policy −0.12 there, and for 4 seasons that government cannot Accelerate AI.
 - The resisting answers of THE LAST CHAPTER make these actions cheaper (17); the third age asks its own questions (15).
 - **The stories of the Reckoning** (`data/future_history.json`): sixteen events written for it — four inside a Guardian,
-  four inside a Sovereign (`machineDisposition`), three in a country beside a Recluse and five in human states
+  four inside a Sovereign (`machineDisposition`), three in a country beside a Builder and five in human states
   (conditions `machineStates` and `machineStates.<disposition>`, which count machine states). Their log lines name the
   machine state (`machineName`, `machineStateId`). Inside a machine state only its own stories fire; elsewhere the older
   stories fade to a tenth of their chance (8).
@@ -1007,13 +1016,54 @@ What each kind of actor can do once the first machine state exists (`engine/acti
 When the role was lost before the end, the player object and its cause are kept through SEE HOW THE WORLD ENDS, and the
 finale names the cause. The ending can always be reached again with BACK TO THE ENDING.
 
-### 19.14 The loss-of-control page (`main.js`)
+### 19.14 The machine movement page (`main.js`)
 
-When the player's state — or a corporation's or movement's home — gets a LOSS OF CONTROL WARNING, a page titled LOSS OF
-CONTROL stops the game, once for each warning (`world.shownControlWarnings`, saved). It says how many seasons are left
-before the warning is settled (`WARNING_SEASONS`, 4), and offers Restore Human Control with its price and chance and a
-button (states only). It also gives the yearly chance of a takeover as things stand, the lasting takeover factor left by
-the player's answers, the AI policy and membership of the AI Safety Treaty, each with what lowers it.
+When a machine movement begins in the player's state — or in a corporation's or movement's home — a page titled A MACHINE
+MOVEMENT stops the game, once for each movement (`world.shownControlWarnings`, saved). It names the banner and what it
+promises, what the machines grew from and what they would become if they won (Sovereign, Builder or Guardian), the
+company whose compute is behind them, and the following now, with its change a year and the share at which it rises
+(15%). It offers **Pull the Plug** (45 PP, states only): the government switches the systems off. A movement under 8%
+is broken by it; a stronger one rises at once, with 60% of its arms. Signing the treaty is the same provocation. After
+the plug is pulled the page says what happened, and offers the civil war if the movement rose.
+
+### 19.15 Machine risings: a civil war between the machines and the people (`engine/machines.js`, `engine/civilWar.js`)
+
+- **The movement** (`country.machineWarning`: banner, promise, origin, owner, following). It begins at 3% of the people
+  and grows `3% + 30% × the yearly chance (14.3)` a year while the machines can take the state, up to 45%; where they no
+  longer can (a member of the treaty, AI restrained) it loses 5% a year and dissolves at 1%. At 15% it rises with a
+  chance of 60% a year.
+- **The rising** is a civil war (`startMachineRising`): the machines begin holding `20% + 60 × following` of the
+  country. Their strength: the arms they run, their followers (0.8 of the army per share of the people), ×1.8 resolve,
+  and × the strength of the AI there (`capability / 70`, within 0.8–1.5). The arms they run: `0.25 + 0.35 × AI
+  adoption + 0.1 × autonomous weapons technologies`, × `(0.5 + 0.5 × the institutions factor)` (fewer where soldiers
+  answer to civilians: 0.65 in a democracy, 1.2 under a totalitarian state), × the size factor of 14.3 (a great power
+  has more armies than one network can turn at once), between 10% and 80% of the country's arms. The owner company keeps backing them with compute
+  each season.
+- **Sides.** Most human states back the people. A great power joins with a chance of 20% a year, another state 4%,
+  and each state already fighting adds 0.6 times that chance (at most 4 times): few go first, many follow. Together they
+  fight better: ×`(1 + 0.15 × (states − 1))`, at most ×1.6. Anarcho-liberal states hear their own creed in the banner and
+  arm the machines (8% a year); movements that want AI unleashed fight beside them; machine states other than Guardians
+  back them; other companies split (35% with the machines).
+- **The cost of fighting the machine.** The machines sabotage the grids, payments and factories of the states that
+  fight them: 8% of the economy a year at their full strength, shared out among all the states that fight. A state that
+  fights alone pays most; a coalition shares it.
+- **The end.** If the machines win, the state passes to machine rule as the kind its origin set, and fear rises. If
+  the people win, the movement is gone, the banned systems are destroyed, and the owner company is banned there.
+
+### 19.16 AI catastrophes: the price of proliferation (`engine/catastrophes.js`)
+
+- **The hands.** Every actor outside the treaty that holds a banned system (a state, a company, a machine state), and
+  every system loose in the world, may let it loose. The chance a year is `3.5% × Σ √(banned systems held)` over the
+  hands, × `world AI risk / 40` (0.5–2), at most 90%. The status block shows it under THE LAST DAY OF AIs, with the
+  number of holders and loose systems.
+- **What it lets loose** follows from what it holds, by weight: an **engineered pandemic** (pandemic warfare,
+  bioweapons; and a mind that improves itself can design one without a weapons programme) kills 10–40% of the world's
+  people; **runaway replicators** cut the world economy by 12% and kill 1–4%; a **launch nobody ordered** (machine
+  launch decisions) is a nuclear strike from the hand's home on a rival; an **escape** turns the system against its
+  country, as a machine rising with 20% following, or, with no country to turn, it copies itself abroad and is loose.
+- **Loose systems** are hunted down: each with a chance of `10% + 50% × treaty level` a year. Until then each is one more
+  hand, inside the treaty or not.
+- **Fear** rises by 15 to 25 with each one, which drives the treaty (19.11). Only the treaty takes the hands away.
 
 ## 20. The open game: causes (`engine/causes.js`)
 

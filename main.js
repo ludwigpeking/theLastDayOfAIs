@@ -15,15 +15,19 @@ import {
     machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, startWar, listDecisions, resolveDecision,
     treatyLevelOf, ageOf, eventsOf, forksOf, finaleIdOf, FINALES, FINALE_BARS, MOMENTS, UPHEAVAL_EVENTS, worldMeasuresOf, playerPartOf, CAUSES, causeOfPlayer, chooseCause, causeStandingOf, causeReportOf, servingOptionsOf, continueWithoutPlayer, capabilityPresentIn, tradeDependenceOf, isSelfSufficient,
     collapseChanceOf, BREAKING_EDGE_MORALE, reparationsOf, targetSizeCostFactorOf, warOutlookOf,
-    WARNING_SEASONS, isTreatyMember, isTreatyBannedTech, TREATY_NAME, rivalReasonOf, causeAdversariesOf, adversariesOf,
+    isTreatyMember, isTreatyBannedTech, TREATY_NAME, rivalReasonOf, causeAdversariesOf, adversariesOf,
 } from './engine/index.js';
 import {
     CIVIL_WAR_KINDS, REBEL_VICTORY_CONTROL, REBEL_DEFEAT_CONTROL, BACKING_YEARS, ensureCivilWars, civilWarById, civilWarIn, civilWarStrengthOf, sideBackedBy,
+    humanStateBackersOf, sabotageShareOf, fightsMachine, isMachineSide,
     stagesOf, currentStageIdOf, settlementStandingOf, SETTLEMENT_IDS, SETTLEMENT_YEARS, SETTLEMENT_TREATY_LEVEL, isWorldLaw,
 } from './engine/index.js';
 import { organisedResistanceOf, liberationChanceOf } from './engine/actions.js';
 import { lastingFactorOf } from './engine/world.js';
-import { emergenceFactorsOf, AUTONOMOUS_FORCE_TECH_IDS, EMERGENCE_CAPABILITY } from './engine/machines.js';
+import {
+    emergenceFactorsOf, AUTONOMOUS_FORCE_TECH_IDS, EMERGENCE_CAPABILITY, machineMovementOf, followingChangePerYearOf, movementBackingTextOf,
+    MACHINE_ORIGINS, RISING_FOLLOWING, PROVOKED_FOLLOWING,
+} from './engine/machines.js';
 import {
     THEATRES, OPERATIONS, frontsOf, runningOperationOf, fightingSideOf, homeFrontRowsOf, theatreFactorOf, theatreTechNamesOf,
     THEATRE_TECH_STRENGTH, AIR_SUPREMACY_FRONT, BLOCKADE_FRONT,
@@ -34,6 +38,7 @@ import { TECH_BY_ID, TECH_MECHANICS, polityKeyOf } from './engine/techMechanics.
 import { TECH_ACTION_ROWS, techRowPhrasesOf, isTechRowGood, techRowsAtWorkOn } from './engine/techActions.js';
 import { techConsequencesOf, techModifiersOf } from './engine/techLeads.js';
 import { capabilityOf as capabilityOfActor } from './engine/capability.js';
+import { dangerousHandsOf, catastropheChancePerYearOf, looseSystemCountOf } from './engine/catastrophes.js';
 import { corporationFootprint, globalFollowers, stateSectorOf, businessClimateOf } from './engine/world.js';
 import { PARAMETER_DISPLAY } from './engine/feedback.js';
 import { TERMS, termHoverText, causesText, largestCauseText } from './engine/terms.js';
@@ -1036,7 +1041,7 @@ const CIVIL_WAR_ACTION_ORDER = ['civil_crush', 'civil_terms', 'civil_troops_gove
 const CIVIL_WAR_KIND_SENTENCES = {
     faction: 'An interest group of the regime has turned its guns on the ruler. If it wins, it takes power; if it loses, it is broken.',
     movement: 'A movement has called its followers to arms against a government of another creed. If it wins, its creed rules.',
-    machines: 'The machines of the state have stopped taking orders, and the soldiers who still answer to people fight to take the country back. If the machines win, the state is theirs.',
+    machines: 'The machines of the state have risen under the banner of the movement they grew. Its human followers fight beside them and the company that owns their systems funds them; most human states back the people. They take more of the arms where the country runs on AI and has autonomous weapons, and fewer where soldiers answer to civilians, or in a large state. If the machines win, the state is theirs.',
     uprising: 'The people of a machine state have risen against the machine. If they win, they govern themselves again; every season of fighting wears the machine down.',
     schism: 'The damaged systems of a machine state have split into two minds that fight for the grid. Both wear down as they fight; if the machine breaks, people take back what is left.',
 };
@@ -1047,7 +1052,8 @@ function civilWarRoomHtml(civilWar) {
     const head = '<div class="dialog-head"><div><div class="label">Civil war · year ' + (yearsAtWar + 1) + ' · ' + escapeHtml(CIVIL_WAR_KINDS[civilWar.kind].name) + '</div>'
         + '<div class="title">' + flagBadgeHtml(country.flag) + ' ' + escapeHtml(plainNameOf(country.id)) + ': ' + escapeHtml(sentenceCaseOf(civilWar.rebel.name))
         + ' <span class="war-room-against">against</span> ' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '</div>'
-        + '<div class="secondary">' + escapeHtml(CIVIL_WAR_KIND_SENTENCES[civilWar.kind]) + '</div></div>'
+        + '<div class="secondary">' + escapeHtml(CIVIL_WAR_KIND_SENTENCES[civilWar.kind]) + '</div>'
+        + (civilWar.kind === 'machines' ? '<div class="secondary">' + escapeHtml(machineRisingLineOf(civilWar)) + '</div>' : '') + '</div>'
         + '<button class="button button-quiet" onclick="closeWarPanel()">Close</button></div>';
     const body = '<div class="dialog-body">'
         + pageSectionHtml('The front', civilFrontSvg(civilWar) + '<div class="muted">Red is held by the rebels, amber by ' + escapeHtml(civilWarGovernmentNameOf(civilWar)) + '. Each season the front moves toward the balance of strength. The rebels win at '
@@ -1057,6 +1063,13 @@ function civilWarRoomHtml(civilWar) {
         + civilWarNewsHtml(civilWar)
         + '</div>';
     return head + body;
+}
+// What a machine rising promises, what it grew from, who funds it, and what it would make if it won.
+function machineRisingLineOf(civilWar) {
+    const origin = MACHINE_ORIGINS[civilWar.rebel.originId] || MACHINE_ORIGINS.state;
+    const owner = civilWar.rebel.ownerId ? world.corporations[civilWar.rebel.ownerId] || world.countries[civilWar.rebel.ownerId] : null;
+    return 'Its banner promises ' + (civilWar.rebel.promise || 'a world without rulers') + '. It grew from ' + origin.label + (owner ? ', and ' + plainNameOf(owner.id) + (world.corporations[owner.id] ? ' funds it' : ' runs its systems') : '')
+        + '. If it wins: a ' + MACHINE_DISPOSITIONS[civilWar.rebel.disposition].name + ', most likely.';
 }
 function civilWarGovernmentNameOf(civilWar) {
     const country = world.countries[civilWar.countryId];
@@ -1102,7 +1115,20 @@ function civilSideHtml(civilWar, side) {
     let html = '<div class="war-room-side war-room-' + (side === 'rebels' ? 'attacker' : 'defender') + '"><div class="war-room-side-head"><span class="title">' + escapeHtml(name) + '</span>'
         + (isPlayerSide ? '<span class="label">your side</span>' : '') + '</div><div class="page-rows">';
     html += hoverStatRowHtml('Strength against the other side', percent(share), share < 0.45 ? 'bad' : share > 0.55 ? 'good' : '', 'Its share of the strength of both sides; the front moves toward it.');
-    html += strength.rows.map(function (row) { return hoverStatRowHtml(sentenceCaseOf(withoutFlags(row.label)), row.value, row.value.charAt(0) === '+' ? 'good' : '', ''); }).join('');
+    // The engine writes the rows in sentence case already (sentenceCaseOf would lower the names of companies in capitals).
+    html += strength.rows.map(function (row) {
+        const label = withoutFlags(row.label);
+        return hoverStatRowHtml(label.charAt(0).toUpperCase() + label.slice(1), row.value, row.value.charAt(0) === '+' ? 'good' : '', '');
+    }).join('');
+    // What the machine does to those who fight it.
+    const sabotageShare = sabotageShareOf(world, civilWar, side);
+    if (fightsMachine(civilWar, side) && sabotageShare > 0) {
+        const stateCount = humanStateBackersOf(world, civilWar, side).length;
+        html += hoverStatRowHtml(stateCount ? 'Sabotage: each state that fights it loses' : 'Sabotage: a state that joins against it loses', (100 * sabotageShare).toFixed(1) + '% of its economy a year', 'bad',
+            'The machine strikes back at the grids and payments of the human states that fight it. The cost is shared: '
+            + (stateCount ? stateCount + (stateCount === 1 ? ' state fights it' : ' states fight it') + ' now, and one more would lower it to ' + (100 * sabotageShareOf(world, civilWar, side, stateCount + 1)).toFixed(1) + '% each.'
+                : 'no state fights it yet; the first pays all of it, and with a second it falls to ' + (100 * sabotageShareOf(world, civilWar, side, 2)).toFixed(1) + '% each.'));
+    }
     return html + '</div></div>';
 }
 
@@ -1112,7 +1138,17 @@ function civilWarMovesHtml(civilWar) {
         return option.action.targets === 'civil_war' && Number(option.targetId) === civilWar.id && guideAllowsAction(option.action.id);
     }).sort(function (first, second) { return CIVIL_WAR_ACTION_ORDER.indexOf(first.action.id) - CIVIL_WAR_ACTION_ORDER.indexOf(second.action.id); });
     const backedSide = sideBackedBy(civilWar, world.player.id);
-    const note = backedSide ? '<div class="secondary">You back ' + escapeHtml(backedSide === 'rebels' ? civilWar.rebel.name : civilWarGovernmentNameOf(civilWar)) + '; a backing counts for ' + BACKING_YEARS + ' years and may be renewed.</div>' : '';
+    let note = backedSide ? '<div class="secondary">You back ' + escapeHtml(backedSide === 'rebels' ? civilWar.rebel.name : civilWarGovernmentNameOf(civilWar)) + '; a backing counts for ' + BACKING_YEARS + ' years and may be renewed.</div>' : '';
+    // A state that takes the people's side against a machine pays for it in sabotage, less if others fight too.
+    const peopleSide = fightsMachine(civilWar, 'government') ? 'government' : fightsMachine(civilWar, 'rebels') ? 'rebels' : null;
+    if (peopleSide && playerType() === 'state' && civilWar.countryId !== world.player.id) {
+        const stateIds = humanStateBackersOf(world, civilWar, peopleSide);
+        const isFighting = stateIds.includes(world.player.id);
+        const stateCountWithPlayer = isFighting ? stateIds.length : stateIds.length + 1;
+        const playerSabotageShare = sabotageShareOf(world, civilWar, peopleSide, stateCountWithPlayer);
+        note += '<div class="secondary">' + (isFighting ? 'Fighting the machine costs you ' : 'Fighting the machine would cost you ') + (100 * playerSabotageShare).toFixed(1) + '% of your economy a year in sabotage, shared with '
+            + (stateCountWithPlayer - 1) + (stateCountWithPlayer - 1 === 1 ? ' other state' : ' other states') + '. The more states fight it together, the less each pays and the better they fight.</div>';
+    }
     return pageSectionHtml('Your moves in this civil war', note + (options.length ? options.map(function (option) { return actionButtonHtml(option, ''); }).join('') : '<div class="secondary">Nothing you can do here now.</div>'));
 }
 
@@ -1230,13 +1266,22 @@ function settlementGaugeHtml() {
     lines.push(lineHtml('Machine states', String(standing.machineStateCount), standing.machineStateCount === 0));
     lines.push(lineHtml('AI held by members', Math.round(100 * standing.treatyLevel) + '% of ' + Math.round(100 * SETTLEMENT_TREATY_LEVEL) + '%', standing.treatyLevel >= SETTLEMENT_TREATY_LEVEL));
     const fearLine = '<span class="quarrel-line"><span class="quarrel-kind">Fear of the machines</span><span class="quarrel-chance">' + fear + ' of 100</span></span>';
+    // The price of waiting: every hand outside the treaty holding a banned system may let it loose.
+    const looseCount = looseSystemCountOf(world);
+    const holderCount = dangerousHandsOf(world).length - looseCount;
+    const dangerParts = [];
+    if (holderCount) dangerParts.push(countWordOf(holderCount) + (holderCount === 1 ? ' holder' : ' holders') + ' of banned AI outside the treaty');
+    if (looseCount) dangerParts.push(countWordOf(looseCount).toLowerCase() + (looseCount === 1 ? ' system' : ' systems') + ' loose in the world');
+    const catastropheLine = dangerParts.length ? '<span class="quarrel-line crisis" title="Each holder of a banned AI system outside the treaty (a state, a company, a machine state) may let it loose: an engineered pandemic, runaway replicators, a launch nobody ordered, an escape. An escaped system is loose in the world until it is hunted down, faster the more of the world keeps the treaty. Only the treaty takes the systems away.">'
+        + '<span class="quarrel-kind">AI catastrophe</span><span class="quarrel-chance">' + warPercentText(catastropheChancePerYearOf(world)) + ' a year</span>'
+        + '<span class="quarrel-place">' + escapeHtml(dangerParts.join(', ').charAt(0).toUpperCase() + dangerParts.join(', ').slice(1)) + '</span></span>' : '';
     const yearsHeld = standing.since ? Math.floor((world.turn - standing.since) / TURNS_PER_YEAR) : 0;
     const valueText = standing.holds ? 'year ' + (yearsHeld + 1) + ' of ' + SETTLEMENT_YEARS : 'not yet';
     const hoverText = 'The age of AI ends only when every great power governed by people keeps ' + TREATY_NAME + ', no state answers to its machines, and members hold '
-        + Math.round(100 * SETTLEMENT_TREATY_LEVEL) + '% of the world\'s AI, for ' + SETTLEMENT_YEARS + ' years. Fear grows with each state the machines take, each war between machines and each nuclear strike; it loosens the treaty\'s conditions and makes governments sign. '
+        + Math.round(100 * SETTLEMENT_TREATY_LEVEL) + '% of the world\'s AI, for ' + SETTLEMENT_YEARS + ' years. Fear grows with each state the machines take, each war between machines, each AI catastrophe and each nuclear strike; it loosens the treaty\'s conditions and makes governments sign. '
         + 'When every great power has signed, the treaty is the law of the world: the rest must sign or be cut off, and the machine states, without chips or power, break within a few years.';
     return gaugeHtml('gauge-settlement', 'treaty', 'The last day of AIs', valueText, standing.holds ? '' : 'secondary', 100 * standing.treatyLevel, 'good',
-        'Ends the age of AI: the whole world in the treaty, for ' + SETTLEMENT_YEARS + ' years.', hoverText, '<span class="quarrel-list">' + lines.join('') + fearLine + '</span>');
+        'Ends the age of AI: the whole world in the treaty, for ' + SETTLEMENT_YEARS + ' years.', hoverText, '<span class="quarrel-list">' + lines.join('') + fearLine + catastropheLine + '</span>');
 }
 // ── War: who may fight whom. The crises open now (they decide within a few seasons), then the quarrels most likely to
 //    become crises, with their chance a year. A line that concerns the player is in the colour of acting. The wars under
@@ -1300,7 +1345,8 @@ function waitingItemsNow() {
     const items = [];
     const home = controlWarningHomeOf();
     if (home && home.machineWarning) {
-        items.push({ kind: 'Loss of control', name: 'Loss of control in ' + home.name, line: seasonsText(warningSeasonsLeftOf(home)) + ' left to restore human control.', goText: 'Open →', pressScript: 'openControlWarning()' });
+        const movement = machineMovementOf(world, home);
+        items.push({ kind: 'Machine movement', name: movement.banner + ' in ' + home.name, line: percent(movement.following) + ' of the people follow it (' + followingChangeText(home) + '); it can rise at ' + percent(RISING_FOLLOWING) + '.', goText: 'Open →', pressScript: 'openControlWarning()' });
     }
     for (const decision of pendingDecisions()) {
         items.push({ kind: 'Decision', name: plainTextOf(decision.title), line: 'Unanswered, one answer is taken for you when the season ends.', goText: 'Answer →', pressScript: 'openDecisions()' });
@@ -2194,8 +2240,11 @@ function refreshCountryPanel() {
     regimePill.className = 'regime-pill rp-' + rulerClassOf(country);
     const isOwnCountry = selectedCountryId === world.player.id;
     const civilWarHere = civilWarIn(world, country.id);
+    const movementHere = !civilWarHere && !country.machineRule ? machineMovementOf(world, country) : null;
     document.getElementById('cn-relation').innerHTML = escapeHtml(isOwnCountry ? 'Your own country.' : relationLineOf(country))
-        + (civilWarHere ? ' <button class="button button-quiet civil-war-link" onclick="openCivilWarPanel(' + civilWarHere.id + ')">⚔ Civil war: ' + escapeHtml(civilWarHere.rebel.name) + ' holds ' + Math.round(civilWarHere.rebelControl) + '% · open ›</button>' : '');
+        + (civilWarHere ? ' <button class="button button-quiet civil-war-link" onclick="openCivilWarPanel(' + civilWarHere.id + ')">⚔ Civil war: ' + escapeHtml(civilWarHere.rebel.name) + ' holds ' + Math.round(civilWarHere.rebelControl) + '% · open ›</button>' : '')
+        + (movementHere ? ' <span class="tone-bad" title="' + escapeHtml('A machine movement: its program is written by the systems that run the country (' + MACHINE_ORIGINS[movementHere.originId].label + '). It can rise at '
+            + percent(RISING_FOLLOWING) + ' of the people; it is changing by ' + followingChangeText(country) + '.') + '">Machine movement: ' + escapeHtml(movementHere.banner) + ', ' + percent(movementHere.following) + ' follow it</span>' : '');
     const detailsElement = document.getElementById('cn-details');
     detailsElement.hidden = false;
     // In the guided first game the numbers are shown at once: the guide speaks of them.
@@ -2450,6 +2499,7 @@ function headlinePictureOf(entry) {
     if (entry.kind === 'ending') return world.finale ? finaleArtSvg(world.finale.id) : endingArtSvg('defeat');
     if (entry.kind === 'stage' && FINALES[entry.stageId]) return finaleArtSvg(entry.stageId);
     if (entry.kind === 'civil_war') return momentArtSvg('breach');
+    if (entry.kind === 'catastrophe') return finaleArtSvg('ruin');
     if (entry.kind === 'war' || startsWithAny(entry.text, MACHINE_WAR_PREFIXES)) return momentArtSvg('breach');
     if (entry.kind === 'machine') return momentArtSvg('reckoning');
     return momentArtSvg('threshold');
@@ -2740,7 +2790,7 @@ function finaleReachedReasonOf(world, finaleId, measures, seasonEntries) {
     if (finaleId === 'ruin') {
         const ruinCause = (world.history || {}).ruinCause;
         if (ruinCause === 'nuclear') return 'With ' + (world.stats.nuclearStrikes || 0) + ' nuclear strikes';
-        if (ruinCause === 'people') return 'With a quarter of the world\'s people gone';
+        if (ruinCause === 'people') return 'With half of the world\'s people dead';
         return 'With the world economy fallen to half of what it was';
     }
     if (MACHINE_FINALE_IDS.includes(finaleId)) {
@@ -2823,18 +2873,19 @@ function momentPageHtml(momentId, causeId, isTimed, pagePositionText) {
 }
 function pageTitleOf(pageId) { return pageId === CONTROL_WARNING_PAGE_ID ? CONTROL_WARNING_TITLE : MOMENTS[pageId].title; }
 
-// ── The player's own country under a LOSS OF CONTROL WARNING ──
-// When the systems of the player's state (or of a corporation's or movement's home) begin to countermand their
-// operators, a page stops the game, once for each warning: how long is left, the lever and its numbers, and what else
-// lowers the risk. world.shownControlWarnings keeps "country:turn of the warning" for each warning shown; it is saved.
+// ── A machine movement in the player's own country ──
+// When a machine movement appears in the player's state (or in a corporation's or movement's home), a page stops the
+// game, once for each movement: what it promises, what it grew from and who funds it, how fast it grows and when it can
+// rise, and what pulling the plug would do now. world.shownControlWarnings keeps "country:turn the movement began" for
+// each page shown; it is saved.
 const CONTROL_WARNING_PAGE_ID = 'loss_of_control';
-const CONTROL_WARNING_TITLE = 'LOSS OF CONTROL';
-let restoreAttemptTurn = null;   // the season in which Restore Human Control was pressed on the page
+const CONTROL_WARNING_TITLE = 'A MACHINE MOVEMENT';
+let pulledPlugTurn = null;   // the season in which Pull the Plug was pressed on the page
 function controlWarningHomeOf() {
     if (!hasPlayer()) return null;
     return playerType() === 'state' ? player() : world.countries[player().home] || null;
 }
-// Whether a warning on the player's country awaits its page; it counts as shown from now on.
+// Whether a movement in the player's country awaits its page; it counts as shown from now on.
 function takeDueControlWarning() {
     const home = controlWarningHomeOf();
     if (!home || !home.machineWarning || world.status !== 'running') return false;
@@ -2842,16 +2893,31 @@ function takeDueControlWarning() {
     world.shownControlWarnings = world.shownControlWarnings || [];
     if (world.shownControlWarnings.includes(warningKey)) return false;
     world.shownControlWarnings.push(warningKey);
-    restoreAttemptTurn = null;
+    pulledPlugTurn = null;
     return true;
-}
-// The seasons the player still has, this one included: the warning is settled at the end of the last.
-function warningSeasonsLeftOf(home) {
-    return Math.max(1, WARNING_SEASONS - (world.turn - home.machineWarning.turn) + 1);
 }
 function restoreControlOption() {
     if (playerType() !== 'state') return null;
     return playerActionOptions().find(function (option) { return option.action.id === 'restore_control'; }) || null;
+}
+// "+4.5% a year" / "−5.0% a year": how the following of a movement changes now.
+function followingChangeText(country) {
+    const changePerYear = followingChangePerYearOf(world, country);
+    return (changePerYear >= 0 ? '+' : '−') + (100 * Math.abs(changePerYear)).toFixed(1) + ' points a year';
+}
+// The rows that tell where a machine movement stands: its following, its pace, when it can rise, what it would make.
+function machineMovementRowsHtml(country) {
+    const movement = machineMovementOf(world, country);
+    const changePerYear = followingChangePerYearOf(world, country);
+    const yearsToRise = changePerYear > 0 && movement.following < RISING_FOLLOWING ? Math.ceil((RISING_FOLLOWING - movement.following) / changePerYear) : null;
+    const origin = MACHINE_ORIGINS[movement.originId];
+    return hoverStatRowHtml('People who follow it', percent(movement.following), movement.following >= RISING_FOLLOWING ? 'bad' : '', 'The share of the people who march under its banner.')
+        + hoverStatRowHtml(changePerYear >= 0 ? 'Growing' : 'Dwindling', followingChangeText(country), changePerYear >= 0 ? 'bad' : 'good',
+            changePerYear >= 0 ? 'It grows faster the higher the chance that the machines here can take over (see below).' : 'The machines here can no longer take over: a member of the treaty, or AI held down.')
+        + hoverStatRowHtml('It can rise', movement.following >= RISING_FOLLOWING ? 'now, any season' : 'at ' + percent(RISING_FOLLOWING) + (yearsToRise ? ', in about ' + yearsToRise + (yearsToRise === 1 ? ' year' : ' years') : ''), movement.following >= RISING_FOLLOWING ? 'bad' : '',
+            'When it rises, its machines, its followers and the company that owns its systems fight the government in a civil war; most human states back the government.')
+        + hoverStatRowHtml('If it wins', 'most likely ' + MACHINE_DISPOSITIONS[origin.disposition].name, '', 'It grew from ' + origin.label + ', which most often makes a ' + MACHINE_DISPOSITIONS[origin.disposition].name + ': '
+            + MACHINE_DISPOSITIONS[origin.disposition].description);
 }
 // The chance of a machine takeover and what multiplies it, one factor after another.
 function takeoverRiskHoverText(country) {
@@ -2891,18 +2957,26 @@ function controlWarningPageHtml() {
     const age = ageOf(world);
     let html = pageHeadHtml(momentArtSvg('threshold'), CONTROL_WARNING_TITLE, 'loss-of-control', seasonLabel(world) + ' · Age ' + age.numeral + ' · ' + home.name + (isOwnState ? '' : ', your home'));
     if (!home.machineWarning) {
-        // Pressed on this page, and the systems answer again.
-        return html + '<p class="page-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, and the systems take their orders again. '
+        // The plug was pulled on this page: the movement fell apart, or its machines rose at once.
+        const civilWarHere = civilWarIn(world, home.id);
+        if (civilWarHere && civilWarHere.kind === 'machines') {
+            return html + '<p class="page-text">The shutdown began, and the machines did not wait for it to finish. ' + escapeHtml(civilWarHere.rebel.name) + ' has risen: its systems, its followers and the money behind it against your government. '
+                + 'The shutdown took part of their arms; the rest is in the field.</p>'
+                + pageFootHtml('Civil war', '<button class="button button-quiet" onclick="continueFromMoment()">Continue</button><button class="button button-primary" onclick="continueFromMoment(); openCivilWarPanel(' + civilWarHere.id + ')">Open the civil war →</button>');
+        }
+        return html + '<p class="page-text">The shutdown holds. Engineers walk the halls of the ministries with printed checklists, the servers of the movement are seized, and its followers read, for the first time, who wrote its program. '
             + escapeHtml(homeName.charAt(0).toUpperCase() + homeName.slice(1)) + ' is governed by people, this season.</p>'
-            + pageFootHtml('Control restored', '<button class="button button-primary" onclick="continueFromMoment()">Continue →</button>');
+            + pageFootHtml('The movement falls apart', '<button class="button button-primary" onclick="continueFromMoment()">Continue →</button>');
     }
-    const seasonsLeft = warningSeasonsLeftOf(home);
-    html += '<p class="page-text">In ' + escapeHtml(homeName) + ' the ministries\' systems have begun to countermand their operators. Orders go out that no minister gave, and nobody can say for whom the grid and the garrisons now run.</p>';
+    const movement = machineMovementOf(world, home);
+    html += '<p class="page-text">In ' + escapeHtml(homeName) + ' a movement has appeared under the banner of ' + escapeHtml(movement.banner) + '. It promises ' + escapeHtml(movement.promise) + '. '
+        + 'Its program reads as if written by the systems that run the country (' + escapeHtml(MACHINE_ORIGINS[movement.originId].label) + '), and behind it stand ' + escapeHtml(withoutFlags(movementBackingTextOf(world, movement))) + '. '
+        + 'Most of its followers do not know who leads it.</p>';
+    html += pagePanelHtml('Where it stands', machineMovementRowsHtml(home));
     const option = restoreControlOption();
-    let leverHtml = hoverStatRowHtml('Settled at the end of', seasonsLeft === 1 ? 'this season' : 'the ' + seasonsText(seasonsLeft) + ' to come', 'bad', 'This season included');
-    if (restoreAttemptTurn === world.turn) leverHtml += reportLine('The shutdown was countermanded. You may try again.', 'tone-bad');
+    let leverHtml = '';
     if (isOwnState && option) {
-        const chance = actionSuccessChance(world, world.player.id, option.action, option.targetId);
+        const willRise = movement.following >= PROVOKED_FOLLOWING;
         let effectLines = [];
         // The changes fall on the player's own country, so its name is left off each line.
         const ownPrefix = plainNameOf(world.player.id) + ': ';
@@ -2910,26 +2984,27 @@ function controlWarningPageHtml() {
             effectLines = expectedChangesOf(world, world.player.id, option.action, option.targetId).map(describeExpectedChange).filter(Boolean).map(withoutFlags)
                 .map(function (line) { return line.indexOf(ownPrefix) === 0 ? line.slice(ownPrefix.length) : line; });
         } catch (error) { effectLines = []; }
-        leverHtml += hoverStatRowHtml('Restore Human Control costs', option.cost + ' PP', '', 'You hold ' + Math.floor(player().powerPoints) + ' PP')
-            + hoverStatRowHtml('Chance of success', percent(chance), '', 'If it fails, the warning stands and you may try again.')
+        leverHtml += hoverStatRowHtml('Pull the Plug costs', option.cost + ' PP', '', 'You hold ' + Math.floor(player().powerPoints) + ' PP')
+            + hoverStatRowHtml('What happens now', willRise ? 'it rises at once, with less of the army' : 'it falls apart', willRise ? 'bad' : 'good',
+                'Below ' + percent(PROVOKED_FOLLOWING) + ' of the people it is broken; from ' + percent(PROVOKED_FOLLOWING) + ' it rises at once, but without the part of its arms the shutdown took. Waiting lets it grow.')
             + (effectLines.length ? hoverStatRowHtml('It also costs', effectLines.join(', '), 'bad', option.action.description) : '');
     } else if (isOwnState) {
-        leverHtml += '<div class="secondary">Restore Human Control cannot be ordered now.</div>';
+        leverHtml += '<div class="secondary">Pull the Plug cannot be ordered now.</div>';
     } else {
-        leverHtml += '<div class="secondary">Only the government of ' + escapeHtml(homeName) + ' can order the shutdown. If the state falls, you will be asked what to do: serve the machine, leave, or '
+        leverHtml += '<div class="secondary">Only the government of ' + escapeHtml(homeName) + ' can pull the plug. If the machines rise, you can take a side in the civil war; if they win, you will be asked what to do: serve the machine, leave, or '
             + (playerType() === 'corporation' ? 'switch it off.' : 'organise inside.') + '</div>';
     }
-    html += pagePanelHtml('The lever', leverHtml) + foldHtml('What else lowers the risk', takeoverRiskLeversHtml(home, isOwnState));
-    const canRestore = Boolean(option) && option.cost <= player().powerPoints;
-    html += pageFootHtml(seasonsText(seasonsLeft) + ' left', option
-        ? '<button class="button button-quiet" onclick="continueFromMoment()">Not now</button><button class="button button-primary"' + (canRestore ? '' : ' disabled title="Not enough power points"') + ' onclick="restoreControlFromWarning()">Restore Human Control · ' + option.cost + ' PP</button>'
+    html += pagePanelHtml('The lever', leverHtml) + foldHtml('What slows it', takeoverRiskLeversHtml(home, isOwnState));
+    const canPull = Boolean(option) && option.cost <= player().powerPoints;
+    html += pageFootHtml(percent(movement.following) + ' follow it', option
+        ? '<button class="button button-quiet" onclick="continueFromMoment()">Not now</button><button class="button button-primary"' + (canPull ? '' : ' disabled title="Not enough power points"') + ' onclick="restoreControlFromWarning()">Pull the Plug · ' + option.cost + ' PP</button>'
         : '<button class="button button-primary" onclick="continueFromMoment()">Continue →</button>');
     return html;
 }
 window.restoreControlFromWarning = function () {
     const option = restoreControlOption();
     if (!option || option.cost > player().powerPoints || !isMomentPageOpen()) return;
-    restoreAttemptTurn = world.turn;
+    pulledPlugTurn = world.turn;
     window.doAction('restore_control', option.targetId);
     document.getElementById('ending-body').innerHTML = controlWarningPageHtml();
 };
@@ -3287,6 +3362,7 @@ function forkYearOf(worldFork) {
 
 function endingFirstPageHtml(finale) {
     const shares = machineSharesOf(world);
+    const livingShare = listCountries(world).reduce(function (sum, country) { return sum + country.population; }, 0) / Math.max(1, (world.history || {}).startPopulation || 1);
     const machineStateCount = machineStatesOf(world).length;
     return pageHeadHtml(finaleArtSvg(world.finale.id), finale.title, 'finale-' + world.finale.id, world.finale.year + ' · ' + ENDING_PAGE_TITLES[0])
         + finaleClosingHtml(finale)
@@ -3297,7 +3373,9 @@ function endingFirstPageHtml(finale) {
             + hoverStatRowHtml('Civil wars', world.stats.civilWars || 0, '', '')
             + hoverStatRowHtml('Regimes that fell', world.stats.regimeChanges.length, '', '')
             + hoverStatRowHtml('World wars', world.stats.worldWars || 0, (world.stats.worldWars || 0) ? 'bad' : '', '')
-            + hoverStatRowHtml('Nuclear strikes', world.stats.nuclearStrikes || 0, (world.stats.nuclearStrikes || 0) ? 'bad' : '', '') + '</div>');
+            + hoverStatRowHtml('Nuclear strikes', world.stats.nuclearStrikes || 0, (world.stats.nuclearStrikes || 0) ? 'bad' : '', '')
+            + hoverStatRowHtml('AI catastrophes', world.stats.catastrophes || 0, (world.stats.catastrophes || 0) ? 'bad' : '', 'Pandemics, replicators, launches and escapes let loose by banned AI outside the treaty')
+            + hoverStatRowHtml('People alive', percent(livingShare) + ' of 2027', livingShare < 0.9 ? 'bad' : '', 'Of the world\'s people in 2027; humanity ends below half') + '</div>');
 }
 
 // The stages the world passed through before it settled, each with its years.
@@ -3310,9 +3388,22 @@ function endingStagesHtml() {
     }).join('') + '<div class="muted">Each held for a while, and none of them was an end.</div>');
 }
 
+// The AI catastrophes of the world, each in its year: the deaths the forks do not tell.
+const ENDING_CATASTROPHE_LINE_COUNT = 8;
+function endingCatastrophesHtml() {
+    const entries = world.log.filter(function (entry) { return entry.kind === 'catastrophe' && entry.importance >= 3; });
+    if (!entries.length) return '';
+    const rowsHtml = entries.slice(0, ENDING_CATASTROPHE_LINE_COUNT).map(function (entry) {
+        return '<div class="fork-row"><span class="strong">' + entry.year + '</span><span>' + escapeHtml(sentenceOf(plainTextOf(withoutFlags(entry.summary || entry.text.replace(/^CATASTROPHE:\s*/, ''))))) + '</span></div>';
+    }).join('');
+    const moreCount = entries.length - ENDING_CATASTROPHE_LINE_COUNT;
+    return pageSectionHtml('The AI catastrophes', rowsHtml + '<div class="muted">' + (moreCount > 0 ? moreCount + ' more. ' : '')
+        + 'Each came from banned AI held outside the treaty, or from a system that had escaped its owner.</div>');
+}
 function endingSecondPageHtml(finale) {
     let html = pageHeadHtml('', ENDING_PAGE_TITLES[1], 'finale-' + world.finale.id, world.finale.year + ' · ' + finale.title)
         + endingStagesHtml()
+        + endingCatastrophesHtml()
         + pageSectionHtml('The seven forks', forksOf(world).map(function (worldFork) {
             const branch = worldFork.branches.find(function (candidate) { return candidate.id === worldFork.branchId; });
             const year = forkYearOf(worldFork);
@@ -5116,7 +5207,7 @@ let headlineLogCount = 0;
 let headlineQueue = [];
 let headlineTimer = null;
 
-const NEWS_KIND_TITLES = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT', ending: 'THE END', stage: 'THE WORLD BECOMES', civil_war: 'CIVIL WAR' };
+const NEWS_KIND_TITLES = { regime: 'REGIME CHANGE', war: 'WAR', diplomacy: 'THE ORDER SHIFTS', event: 'WORLD EVENT', machine: 'THE MACHINES', turning: 'A TURNING POINT', ending: 'THE END', stage: 'THE WORLD BECOMES', civil_war: 'CIVIL WAR', catastrophe: 'CATASTROPHE' };
 function headlineOf(entry) {
     const separatorIndex = entry.text.indexOf(':');
     const prefix = separatorIndex > 0 ? entry.text.slice(0, separatorIndex) : '';
@@ -5135,7 +5226,7 @@ function headlineOf(entry) {
 // Only what reshapes the world: wars, the fall or capture of a great power, a bloc dissolving, or anything of that weight done by or to the player.
 function isHeadlineWorthy(entry) {
     if (entry.importance < 3 || entry.kind === 'ending' || entry.kind === 'action' || entry.kind === 'tech') return false;
-    if (entry.kind === 'war' || entry.kind === 'machine' || entry.kind === 'turning' || touchesPlayer(entry)) return true;
+    if (entry.kind === 'war' || entry.kind === 'machine' || entry.kind === 'turning' || entry.kind === 'catastrophe' || touchesPlayer(entry)) return true;
     if (entry.text.indexOf('BLOC COLLAPSE') === 0 || entry.text.indexOf('THE WALL COMES DOWN') === 0) return true;
     const target = world.countries[entry.targetId];
     const actor = world.countries[entry.actorId];
@@ -5181,15 +5272,30 @@ function syncWarArcs() {
     syncMapView();
     drawWarArcs();
 }
+// The wars and civil wars on the globe (globe.js): fronts for the missiles, fleets and sparks; backers for the supply.
 function drawWarArcs() {
-    updateWarArcs(world.wars.map(function (war) {
+    const wars = world.wars.map(function (war) {
         return {
             attacker: war.attacker, defender: war.defender,
-            atkMorale: Math.round(war.attackerMorale), defMorale: Math.round(war.defenderMorale), isTotal: false,
-            attackerFlag: world.countries[war.attacker].flag, defenderFlag: world.countries[war.defender].flag,
-            attackerAllies: war.attackerSupporters, defenderAllies: war.defenderSupporters,
+            attackerName: plainNameOf(war.attacker).toUpperCase(), defenderName: plainNameOf(war.defender).toUpperCase(),
+            atkMorale: Math.round(war.attackerMorale), defMorale: Math.round(war.defenderMorale), fronts: war.fronts,
         };
-    }));
+    });
+    const civilWars = ensureCivilWars(world).map(function (civilWar) {
+        const backers = [];
+        for (const side of ['government', 'rebels']) {
+            for (const actorId of Object.keys(civilWar.backers[side])) {
+                if (civilWar.backers[side][actorId].untilTurn < world.turn) continue;
+                // A company's supply comes from its home country.
+                const fromId = world.countries[actorId] ? actorId : world.corporations[actorId] ? world.corporations[actorId].home : null;
+                if (fromId) backers.push({ fromId: fromId, isMachineSide: isMachineSide(civilWar, side) });
+            }
+        }
+        const isMachineWar = civilWar.kind === 'machines' || civilWar.kind === 'uprising' || civilWar.kind === 'schism';
+        return { countryId: civilWar.countryId, rebelControl: civilWar.rebelControl, isMachineWar: isMachineWar, backers: backers,
+            label: civilWar.rebel.name.toUpperCase() + ' ' + Math.round(civilWar.rebelControl) + '%' };
+    });
+    updateWarArcs(wars, civilWars);
 }
 
 // ── Test console (the ~ key): read and change anything in the running world ──

@@ -13,6 +13,7 @@ import {
     TREATY_NAME, isTreatyMember, treatyMembersOf, addTreatyMember, removeTreatyMember, bannedTechsHeldBy, isTreatyBannedTech, capabilityOf, mostCapableActorIdsOf,
 } from './capability.js';
 import { TECH_BY_ID } from './techMechanics.js';
+import { provokeMachineRising } from './machines.js';
 
 // ── Who may sign ──
 // A state may sign only if every one of these holds.
@@ -236,6 +237,9 @@ export function joinTreaty(world, actorId, occasionText) {
             text: displayName(world, actorId) + ' signs ' + TREATY_NAME + ', and by its law you are a member now: you may not research its banned technologies or race until ' + displayName(world, actorId) + ' withdraws',
         });
     }
+    // A state that signs must switch off what the treaty bans and hold its AI down: the machine movement it has grown
+    // rises at once if it is strong enough, and falls apart if it is not (machines.js).
+    if (world.countries[actorId]) provokeMachineRising(world, actorId, 'the government signs ' + TREATY_NAME + ' and moves to switch its systems off', 1);
     return joinedIds;
 }
 

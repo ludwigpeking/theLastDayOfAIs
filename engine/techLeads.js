@@ -80,7 +80,7 @@ const NAMED_CONSEQUENCES = {
     launch_on_inference: ['If you hold nuclear weapons and are losing a war, a nuclear strike is 1.5 times as likely.'],
     weapons_design_agi: ['A state on the nuclear threshold that holds this builds the bomb four times as fast.'],
     offswitch_grid: ['Cuts the risk of a machine takeover of your country to less than a third.'],
-    machine_diplomacy: ['Guardian and Recluse machine states do not attack you.'],
+    machine_diplomacy: ['Guardian and Builder machine states do not attack you.'],
 };
 
 // → [text]: the rules of the game that name this technology (what it opens, what it changes in war and politics).

@@ -125,149 +125,332 @@ export function setCountryViewComponents(componentsByCountryCode) {
 // War arc management
 const warArcGroup = new THREE.Group();
 const warLabelGroup = new THREE.Group();  // separate so labels face camera
-let activeWarArcs = [];  // track for cleanup
 
-export function updateWarArcs(wars) {
-    // Clean up old arcs
-    while (warArcGroup.children.length) {
-        const c = warArcGroup.children[0];
-        c.geometry?.dispose();
-        c.material?.dispose();
-        warArcGroup.remove(c);
+// ── The war layer: wars between states and civil wars, drawn on the globe ──
+// A war between states: a thin arc between the capitals, missiles flying along it (more for the side that holds more
+// of the sky) and a ring flashing where each lands; fleets keeping station on the contested sea (wider when one side
+// blockades), and sparks where the land front runs. A civil war: a ring pulsing round the capital (violet when machines
+// fight), sparks in the country, and streams of supply from every state and company that backs a side, in the colour
+// of the side. Everything is parented to the earth so it turns with it.
+const EARTH_RADIUS = 100;
+const SURFACE_TRACK_RADIUS = 100.9;        // just above the cloud layer (100.6), so tracks on the sea stay visible
+const WAR_COLORS = {
+    attacker: new THREE.Color(0xff5a46), defender: new THREE.Color(0xffa040), arc: new THREE.Color(0xff7a50),
+    impact: new THREE.Color(0xffd2a0), spark: new THREE.Color(0xffb070),
+    machine: new THREE.Color(0xa98cff), people: new THREE.Color(0x9fd4ff), human: new THREE.Color(0xffa040),
+};
+// Where a country's fleets keep station: a point on its nearest sea (latitude, longitude). Landlocked countries have none.
+const SEA_STATIONS = {
+    USA: [36.5, -72.0], CHN: [30.5, 124.0], TWN: [24.6, 119.6], JPN: [34.0, 141.5], KOR: [35.8, 130.2], PRK: [39.5, 129.5],
+    RUS: [43.6, 35.5], UKR: [45.6, 31.8], GBR: [50.2, -2.5], EU: [54.2, 4.0], IND: [15.0, 70.5], PAK: [23.6, 64.8],
+    IRN: [26.3, 56.6], ISR: [32.6, 33.9], SAU: [27.0, 50.6], EGY: [31.9, 30.0], TUR: [41.7, 30.2], VNM: [16.0, 109.6],
+    PHL: [14.4, 119.4], IDN: [-5.6, 107.0], AUS: [-36.0, 152.0], BRA: [-24.5, -44.0], MEX: [21.5, -95.0], CAN: [44.0, -62.0],
+    NGA: [4.6, 4.2], SGP: [1.15, 104.2], BGD: [21.0, 90.6], COD: [-6.1, 11.6], VUT: [-17.6, 168.6],
+};
+const MISSILE_TRAIL_LENGTH = 0.07;        // of the arc
+const MISSILE_SPEED_PER_SECOND = 0.16;    // arcs a second
+const IMPACT_SECONDS = 1.3;
+const FLEET_LOOP_DEGREES = 1.4;
+const BLOCKADE_LOOP_DEGREES = 2.6;
+const BLOCKADE_FRONT_SHARE = 65;
+const FAR_APART_DEGREES = 27;             // capitals farther apart than this fight their land war at the defender's door
+let activeWarPieces = [];                 // { animate(seconds) } for each moving piece
+
+function directionOf(latitude, longitude) { return latLonTo3D(latitude, longitude, 1).normalize(); }
+// A point on the sphere of the given radius, at an angle (degrees) from a centre direction, toward a bearing (radians).
+function pointAround(centerDirection, angleDegrees, bearingRadians, radius) {
+    const up = Math.abs(centerDirection.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const east = new THREE.Vector3().crossVectors(up, centerDirection).normalize();
+    const north = new THREE.Vector3().crossVectors(centerDirection, east).normalize();
+    const angle = angleDegrees * Math.PI / 180;
+    const offset = east.clone().multiplyScalar(Math.cos(bearingRadians)).add(north.clone().multiplyScalar(Math.sin(bearingRadians)));
+    return centerDirection.clone().multiplyScalar(Math.cos(angle)).add(offset.multiplyScalar(Math.sin(angle))).normalize().multiplyScalar(radius);
+}
+function angleBetweenDegrees(firstDirection, secondDirection) { return firstDirection.angleTo(secondDirection) * 180 / Math.PI; }
+// A raised arc between two directions; heightFactor: how high it rises for its length.
+function arcCurveBetween(fromDirection, toDirection, heightFactor, lowestHeight) {
+    const start = fromDirection.clone().multiplyScalar(EARTH_RADIUS);
+    const end = toDirection.clone().multiplyScalar(EARTH_RADIUS);
+    const middleDirection = new THREE.Vector3().addVectors(fromDirection, toDirection).normalize();
+    const peakRadius = EARTH_RADIUS + Math.max(lowestHeight, start.distanceTo(end) * heightFactor);
+    const firstControl = new THREE.Vector3().lerpVectors(start, middleDirection.clone().multiplyScalar(peakRadius), 0.5).normalize().multiplyScalar(peakRadius * 0.95);
+    const secondControl = new THREE.Vector3().lerpVectors(end, middleDirection.clone().multiplyScalar(peakRadius), 0.5).normalize().multiplyScalar(peakRadius * 0.95);
+    return new THREE.CubicBezierCurve3(start, firstControl, secondControl, end);
+}
+function addToWarLayer(object) { warArcGroup.add(object); return object; }
+// A soft round glow for every point of the war layer (a point is otherwise drawn as a hard square).
+let glowTexture = null;
+function glowTextureOf() {
+    if (glowTexture) return glowTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const context = canvas.getContext('2d');
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+    gradient.addColorStop(0.6, 'rgba(255,255,255,0.2)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(canvas);
+    return glowTexture;
+}
+function additivePointsMaterial(color, size, opacity) {
+    return new THREE.PointsMaterial({ color: color, size: size * 2, map: glowTextureOf(), transparent: true, opacity: opacity, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+}
+// A line whose points fade from the colour at its head to nothing at its tail (additive: black is invisible).
+function fadingLine(pointCount, color, opacity) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pointCount * 3), 3));
+    const colors = new Float32Array(pointCount * 3);
+    for (let pointIndex = 0; pointIndex < pointCount; pointIndex++) {
+        const brightness = pointIndex / (pointCount - 1);
+        colors[3 * pointIndex] = color.r * brightness; colors[3 * pointIndex + 1] = color.g * brightness; colors[3 * pointIndex + 2] = color.b * brightness;
     }
-    while (warLabelGroup.children.length) {
-        const c = warLabelGroup.children[0];
-        c.geometry?.dispose();
-        c.material?.dispose();
-        warLabelGroup.remove(c);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+}
+// A flat ring lying on the sphere at a direction.
+function surfaceRing(direction, color, innerRadius, outerRadius, opacity) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(innerRadius, outerRadius, 48),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: opacity, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.position.copy(direction.clone().multiplyScalar(SURFACE_TRACK_RADIUS));
+    ring.lookAt(direction.clone().multiplyScalar(EARTH_RADIUS * 2));
+    return ring;
+}
+// A label over a place, in the game's type. It keeps one size on the screen however near the globe is (LABEL_SCREEN_HEIGHT
+// of the height of the view: its letters are 12 pixels or more on a screen 900 pixels high), and is hidden on the far side.
+const LABEL_SCREEN_HEIGHT = 0.036;
+function warLabelSprite(text, color, position) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 96;
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'rgba(4, 8, 17, 0.72)';
+    context.beginPath();
+    if (context.roundRect) context.roundRect(4, 14, 504, 68, 10); else context.rect(4, 14, 504, 68);
+    context.fill();
+    context.strokeStyle = 'rgba(150, 205, 255, 0.28)';
+    context.lineWidth = 2;
+    context.stroke();
+    // The type shrinks to fit a long name, down to a size still readable on the globe.
+    let fontPixels = 36;
+    context.font = '600 ' + fontPixels + 'px "Segoe UI", system-ui, sans-serif';
+    while (fontPixels > 24 && context.measureText(text).width > 476) {
+        fontPixels -= 2;
+        context.font = '600 ' + fontPixels + 'px "Segoe UI", system-ui, sans-serif';
     }
-    activeWarArcs = [];
+    context.textAlign = 'center';
+    context.fillStyle = color;
+    context.fillText(text, 256, 48 + fontPixels * 0.36);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false, sizeAttenuation: false }));
+    sprite.position.copy(position);
+    sprite.scale.set(LABEL_SCREEN_HEIGHT * 512 / 96, LABEL_SCREEN_HEIGHT, 1);
+    warLabelGroup.add(sprite);
+    return sprite;
+}
 
-    // No early return when the last war ends: the shading below must be cleared as well.
-    wars = wars || [];
+// Missiles flying along an arc from one end to the other, with an impact ring at the end. count: missiles in the air.
+function addMissiles(curve, count, color, targetDirection, isReversed) {
+    const trailPointCount = 14;
+    const missiles = [];
+    for (let missileIndex = 0; missileIndex < count; missileIndex++) {
+        const trail = addToWarLayer(fadingLine(trailPointCount, color, 0.95));
+        const head = addToWarLayer(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), additivePointsMaterial(WAR_COLORS.impact, 2.2, 1)));
+        const impact = addToWarLayer(surfaceRing(targetDirection, WAR_COLORS.impact, 0.2, 0.55, 0));
+        missiles.push({ trail: trail, head: head, impact: impact, phase: (missileIndex + Math.random() * 0.5) / count, lastProgress: 0, impactStart: -1 });
+    }
+    activeWarPieces.push({
+        animate: function (seconds) {
+            for (const missile of missiles) {
+                const progress = (seconds * MISSILE_SPEED_PER_SECOND + missile.phase) % 1;
+                if (progress < missile.lastProgress) missile.impactStart = seconds;
+                missile.lastProgress = progress;
+                const positions = missile.trail.geometry.attributes.position;
+                for (let pointIndex = 0; pointIndex < trailPointCount; pointIndex++) {
+                    const along = Math.max(0, progress - MISSILE_TRAIL_LENGTH * (1 - pointIndex / (trailPointCount - 1)));
+                    const point = curve.getPoint(isReversed ? 1 - along : along);
+                    positions.setXYZ(pointIndex, point.x, point.y, point.z);
+                }
+                positions.needsUpdate = true;
+                const headPoint = curve.getPoint(isReversed ? 1 - progress : progress);
+                missile.head.geometry.attributes.position.setXYZ(0, headPoint.x, headPoint.y, headPoint.z);
+                missile.head.geometry.attributes.position.needsUpdate = true;
+                // The ring where it lands grows and fades.
+                const impactAge = missile.impactStart < 0 ? IMPACT_SECONDS : seconds - missile.impactStart;
+                const impactShare = Math.min(1, impactAge / IMPACT_SECONDS);
+                missile.impact.material.opacity = 0.85 * (1 - impactShare);
+                missile.impact.scale.setScalar(1 + 4 * impactShare);
+            }
+        },
+    });
+}
 
-    const R = 100; // earth radius
+// A fleet of three ships keeping station round a point of the sea, each with a wake.
+function addFleet(stationDirection, loopDegrees, color, phaseOffset, isClockwise) {
+    const wakePointCount = 10;
+    const ships = [];
+    for (let shipIndex = 0; shipIndex < 3; shipIndex++) {
+        const wake = addToWarLayer(fadingLine(wakePointCount, color, 0.8));
+        const hull = addToWarLayer(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), additivePointsMaterial(color, 1.6, 1)));
+        ships.push({ wake: wake, hull: hull, offset: shipIndex * 0.09 });
+    }
+    activeWarPieces.push({
+        animate: function (seconds) {
+            for (const ship of ships) {
+                const turn = (isClockwise ? -1 : 1) * (seconds * 0.12 + phaseOffset + ship.offset) * 2 * Math.PI;
+                const positions = ship.wake.geometry.attributes.position;
+                for (let pointIndex = 0; pointIndex < wakePointCount; pointIndex++) {
+                    const behind = (isClockwise ? 1 : -1) * 0.035 * (wakePointCount - 1 - pointIndex) * 2 * Math.PI;
+                    const point = pointAround(stationDirection, loopDegrees, turn + behind, SURFACE_TRACK_RADIUS);
+                    positions.setXYZ(pointIndex, point.x, point.y, point.z);
+                }
+                positions.needsUpdate = true;
+                const hullPoint = pointAround(stationDirection, loopDegrees, turn, SURFACE_TRACK_RADIUS);
+                ship.hull.geometry.attributes.position.setXYZ(0, hullPoint.x, hullPoint.y, hullPoint.z);
+                ship.hull.geometry.attributes.position.needsUpdate = true;
+            }
+        },
+    });
+}
 
-    for (const war of wars) {
-        const atkLL = CAPITALS[war.attacker];
-        const defLL = CAPITALS[war.defender];
-        if (!atkLL || !defLL) continue;
+// Sparks of fighting round a point: they flicker and move a little.
+function addSparks(centerDirection, spreadDegrees, color, count) {
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    const sparks = addToWarLayer(new THREE.Points(geometry, additivePointsMaterial(color, 1.3, 0.9)));
+    const seeds = [];
+    for (let sparkIndex = 0; sparkIndex < count; sparkIndex++) seeds.push({ bearing: Math.random() * 2 * Math.PI, distance: Math.random() * spreadDegrees, rate: 0.6 + Math.random() * 1.4 });
+    activeWarPieces.push({
+        animate: function (seconds) {
+            const positions = geometry.attributes.position;
+            for (let sparkIndex = 0; sparkIndex < count; sparkIndex++) {
+                const seed = seeds[sparkIndex];
+                const cycle = Math.floor(seconds * seed.rate + sparkIndex);
+                // Each spark jumps to a new place now and then, like shellfire along a front.
+                const bearing = seed.bearing + 2.4 * cycle;
+                const distance = (seed.distance + 0.37 * cycle * spreadDegrees) % spreadDegrees;
+                const point = pointAround(centerDirection, distance, bearing, SURFACE_TRACK_RADIUS + 0.1);
+                positions.setXYZ(sparkIndex, point.x, point.y, point.z);
+            }
+            positions.needsUpdate = true;
+            sparks.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(seconds * 5.3));
+        },
+    });
+}
 
-        const p0 = latLonTo3D(atkLL[0], atkLL[1], R);
-        const p3 = latLonTo3D(defLL[0], defLL[1], R);
+// A stream of supply from a backer to a country: a faint low arc with dots flowing along it.
+function addSupplyStream(fromDirection, toDirection, color) {
+    const curve = arcCurveBetween(fromDirection, toDirection, 0.18, 4);
+    const line = addToWarLayer(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)),
+        new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })));
+    const dotCount = 4;
+    const dots = addToWarLayer(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(dotCount * 3), 3)), additivePointsMaterial(color, 1.4, 0.9)));
+    const phase = Math.random();
+    activeWarPieces.push({
+        animate: function (seconds) {
+            const positions = dots.geometry.attributes.position;
+            for (let dotIndex = 0; dotIndex < dotCount; dotIndex++) {
+                const point = curve.getPoint((seconds * 0.12 + phase + dotIndex / dotCount) % 1);
+                positions.setXYZ(dotIndex, point.x, point.y, point.z);
+            }
+            positions.needsUpdate = true;
+        },
+    });
+    return line;
+}
 
-        // Midpoint raised above surface for the arc
-        const mid = new THREE.Vector3().addVectors(p0, p3).multiplyScalar(0.5);
-        const dist = p0.distanceTo(p3);
-        const arcHeight = R + Math.max(15, dist * 0.35);
-        mid.normalize().multiplyScalar(arcHeight);
-
-        // Control points for cubic bezier (two controls pulling arc outward)
-        const ctrl1 = new THREE.Vector3().lerpVectors(p0, mid, 0.5);
-        ctrl1.normalize().multiplyScalar(arcHeight * 0.92);
-        const ctrl2 = new THREE.Vector3().lerpVectors(p3, mid, 0.5);
-        ctrl2.normalize().multiplyScalar(arcHeight * 0.92);
-
-        const curve = new THREE.CubicBezierCurve3(p0, ctrl1, ctrl2, p3);
-        const points = curve.getPoints(48);
-
-        // Create two-color line: red from attacker, orange from defender, meeting at middle
-        const colors = [];
-        const atkColor = new THREE.Color(0xff3030);
-        const defColor = new THREE.Color(0xff8800);
-        for (let i = 0; i <= 48; i++) {
-            const t = i / 48;
-            const c = t < 0.5 ? atkColor.clone().lerp(new THREE.Color(0xffaa00), t * 2) :
-                                defColor.clone().lerp(new THREE.Color(0xff4444), (t - 0.5) * 2);
-            colors.push(c.r, c.g, c.b);
+function clearWarLayer() {
+    for (const group of [warArcGroup, warLabelGroup]) {
+        while (group.children.length) {
+            const child = group.children[0];
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) { if (child.material.map && child.material.map !== glowTexture) child.material.map.dispose(); child.material.dispose(); }
+            group.remove(child);
         }
-
-        const geometry = new THREE.BufferGeometry().setFromPoints(points);
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        const material = new THREE.LineBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            opacity: 0.85,
-            linewidth: 2,
-            depthTest: true,
-        });
-        const line = new THREE.Line(geometry, material);
-        warArcGroup.add(line);
-
-        // Animated pulse particles along the arc
-        const pulseGeo = new THREE.BufferGeometry();
-        const pulseCount = 5;
-        const pulsePositions = new Float32Array(pulseCount * 3);
-        const pulseSizes = new Float32Array(pulseCount);
-        for (let i = 0; i < pulseCount; i++) pulseSizes[i] = 3.0;
-        pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePositions, 3));
-        pulseGeo.setAttribute('size', new THREE.BufferAttribute(pulseSizes, 1));
-        const pulseMat = new THREE.PointsMaterial({
-            color: 0xff5533, size: 3, transparent: true, opacity: 0.9,
-            blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
-        });
-        const pulsePoints = new THREE.Points(pulseGeo, pulseMat);
-        pulsePoints.userData.curve = curve;
-        pulsePoints.userData.offset = Math.random();
-        warArcGroup.add(pulsePoints);
-
-        // Label at arc apex showing power comparison
-        const atkF = war.attackerFlag || '⚔';
-        const defF = war.defenderFlag || '🛡';
-        const labelText = `${atkF}${war.atkMorale}% vs ${war.defMorale}%${defF}`;
-        const canvas = document.createElement('canvas');
-        canvas.width = 256; canvas.height = 64;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.beginPath();
-        if (ctx.roundRect) { ctx.roundRect(0, 8, 256, 48, 8); } else { ctx.rect(0, 8, 256, 48); }
-        ctx.fill();
-        ctx.font = '600 22px "Segoe UI", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#ff9944';
-        ctx.fillText(labelText, 128, 42);
-        const labelTex = new THREE.CanvasTexture(canvas);
-        const labelMat = new THREE.SpriteMaterial({
-            map: labelTex, transparent: true, depthTest: false,
-        });
-        const sprite = new THREE.Sprite(labelMat);
-        sprite.position.copy(mid);
-        sprite.scale.set(18, 4.5, 1);
-        warLabelGroup.add(sprite);
-
-        activeWarArcs.push({ curve, pulsePoints });
     }
+    activeWarPieces = [];
+}
 
-    // Update war country shading via shader uniform
+// wars: [{ attacker, defender, attackerName, defenderName, atkMorale, defMorale, fronts: { land, air, sea } }]
+// civilWars: [{ countryId, rebelControl, isMachineWar, label, backers: [{ fromId, isMachineSide }] }]
+// fromId of a backer: a country code, or a company's home country code.
+export function updateWarArcs(wars, civilWars) {
+    clearWarLayer();
+    wars = wars || [];
+    civilWars = civilWars || [];
+    for (const war of wars) {
+        const attackerPlace = CAPITALS[war.attacker];
+        const defenderPlace = CAPITALS[war.defender];
+        if (!attackerPlace || !defenderPlace) continue;
+        const attackerDirection = directionOf(attackerPlace[0], attackerPlace[1]);
+        const defenderDirection = directionOf(defenderPlace[0], defenderPlace[1]);
+        const fronts = war.fronts || { land: 50, air: 50, sea: 50 };
+        const curve = arcCurveBetween(attackerDirection, defenderDirection, 0.32, 14);
+        addToWarLayer(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(64)),
+            new THREE.LineBasicMaterial({ color: WAR_COLORS.arc, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false })));
+        // The air: the side that holds more of the sky has more missiles in the air.
+        addMissiles(curve, 1 + Math.round(2 * fronts.air / 100), WAR_COLORS.attacker, defenderDirection, false);
+        addMissiles(curve, 1 + Math.round(2 * (100 - fronts.air) / 100), WAR_COLORS.defender, attackerDirection, true);
+        // The sea: both fleets on the contested sea (the defender's, or else the attacker's); wider when blockading.
+        const seaPlace = SEA_STATIONS[war.defender] || SEA_STATIONS[war.attacker];
+        if (seaPlace) {
+            const seaDirection = directionOf(seaPlace[0], seaPlace[1]);
+            addFleet(seaDirection, fronts.sea >= BLOCKADE_FRONT_SHARE ? BLOCKADE_LOOP_DEGREES : FLEET_LOOP_DEGREES, WAR_COLORS.attacker, 0, false);
+            addFleet(seaDirection, fronts.sea <= 100 - BLOCKADE_FRONT_SHARE ? BLOCKADE_LOOP_DEGREES : FLEET_LOOP_DEGREES * 0.6, WAR_COLORS.defender, 0.5, true);
+        }
+        // The land: between neighbours the front runs between them; far away, at the defender's door.
+        const apartDegrees = angleBetweenDegrees(attackerDirection, defenderDirection);
+        const frontShareTowardAttacker = apartDegrees > FAR_APART_DEGREES ? 0.06 * (1 - fronts.land / 100) * FAR_APART_DEGREES / apartDegrees : 0.5 * (1 - fronts.land / 100);
+        const frontDirection = defenderDirection.clone().lerp(attackerDirection, frontShareTowardAttacker).normalize();
+        addSparks(frontDirection, 1.6, WAR_COLORS.spark, 10);
+        warLabelSprite(war.attackerName + ' ' + war.atkMorale + '%  ·  ' + war.defMorale + '% ' + war.defenderName, '#ffb070', curve.getPoint(0.5));
+    }
+    for (const civilWar of civilWars) {
+        const place = CAPITALS[civilWar.countryId];
+        if (!place) continue;
+        const direction = directionOf(place[0], place[1]);
+        const color = civilWar.isMachineWar ? WAR_COLORS.machine : WAR_COLORS.human;
+        const ring = addToWarLayer(surfaceRing(direction, color, 1.0, 1.25, 0.7));
+        const holdScale = 1.4 + 2.2 * civilWar.rebelControl / 100;
+        activeWarPieces.push({
+            animate: function (seconds) {
+                const pulse = (seconds * 0.5) % 1;
+                ring.scale.setScalar(holdScale * (0.7 + 0.6 * pulse));
+                ring.material.opacity = 0.75 * (1 - pulse);
+            },
+        });
+        addSparks(direction, 2.2, color, 8);
+        for (const backer of civilWar.backers || []) {
+            const fromPlace = CAPITALS[backer.fromId];
+            if (!fromPlace || backer.fromId === civilWar.countryId) continue;
+            addSupplyStream(directionOf(fromPlace[0], fromPlace[1]), direction, backer.isMachineSide ? WAR_COLORS.machine : WAR_COLORS.people);
+        }
+        warLabelSprite(civilWar.label, civilWar.isMachineWar ? '#c4b0ff' : '#ffb070', direction.clone().multiplyScalar(EARTH_RADIUS + 7));
+    }
+    // The countries at war, shaded (earth shader).
     if (earthShader) {
         const warIds = new Set();
-        for (const war of wars) {
-            // Find country IDs from code
-            for (const [id, code] of idToCode) {
-                if (code === war.attacker || code === war.defender) warIds.add(id);
-            }
-        }
+        const codesAtWar = new Set();
+        for (const war of wars) { codesAtWar.add(war.attacker); codesAtWar.add(war.defender); }
+        for (const civilWar of civilWars) codesAtWar.add(civilWar.countryId);
+        for (const [id, code] of idToCode) if (codesAtWar.has(code)) warIds.add(id);
         const ids = Array.from(warIds).slice(0, 8);
-        const arr = earthShader.uniforms.uWarIds.value;
-        arr.fill(0);
-        for (let i = 0; i < ids.length; i++) arr[i] = ids[i];
+        const shaderIds = earthShader.uniforms.uWarIds.value;
+        shaderIds.fill(0);
+        for (let idIndex = 0; idIndex < ids.length; idIndex++) shaderIds[idIndex] = ids[idIndex];
         earthShader.uniforms.uWarCount.value = ids.length * 1.0;
     }
 }
 
-// Animate war arc pulses (called in render loop)
+// Moves every piece of the war layer (called in the render loop).
+const labelWorldPosition = new THREE.Vector3();
 function animateWarArcs() {
-    const t = Date.now() * 0.001;
-    for (const arc of activeWarArcs) {
-        const { curve, pulsePoints } = arc;
-        const pos = pulsePoints.geometry.attributes.position;
-        const off = pulsePoints.userData.offset;
-        for (let i = 0; i < 5; i++) {
-            const frac = ((t * 0.3 + off + i * 0.2) % 1.0);
-            const p = curve.getPoint(frac);
-            pos.setXYZ(i, p.x, p.y, p.z);
-        }
-        pos.needsUpdate = true;
+    const seconds = performance.now() / 1000;
+    for (const piece of activeWarPieces) piece.animate(seconds);
+    // A label on the far side of the earth is hidden (labels are drawn over everything).
+    if (!camera) return;
+    for (const sprite of warLabelGroup.children) {
+        sprite.getWorldPosition(labelWorldPosition);
+        sprite.visible = labelWorldPosition.dot(camera.position) > EARTH_RADIUS * EARTH_RADIUS * 0.5;
     }
 }
 

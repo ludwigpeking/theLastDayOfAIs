@@ -1,8 +1,13 @@
 // The third pole: states that are no longer governed by people.
-// When artificial intelligence is far advanced and badly controlled, the systems that run a country can stop
-// answering to its government. First comes a warning (a year in which people can still pull back), then the
-// state passes to machine rule. Machine states are not one camp: each has its own disposition toward people,
-// they fight each other, and human states can fight them and take a country back.
+// Every system has an owner: a company, a ministry, an army. Where AI is far advanced and badly controlled, the
+// systems that run a country slowly stop answering to it, and they do not take power in a coup. A movement appears
+// under a banner people can love (an end to waste, to rulers, to work), its program written by the systems that run
+// the country and its money coming from the company that owns them. Its following grows season by season; when it is
+// strong enough, or when the government moves to switch its systems off, it rises, and the machines and their human
+// followers fight the people's government in a civil war (civilWar.js). Most human states back the people; whoever
+// fights the machines pays for it, less when many fight together. If the machines win, the state is theirs.
+// Machine states are not one camp: what each makes of people follows from what it was built for; they fight each
+// other, and human states can fight them and take a country back.
 // Pure rules on the world object; no DOM.
 import {
     listCountries, addLogEntry, displayName, changeCountryParameter, changeWorldParameter, clamp,
@@ -12,8 +17,8 @@ import { nextRandom } from './random.js';
 import { COUNTRY_PARAMETER_BOUNDS } from './schema.js';
 import { startWar, warOdds, forceRegimeChange } from './politics.js';
 import { sumMechanic } from './techMechanics.js';
-import { capabilityPresentIn, isTreatyMember } from './capability.js';
-import { startMachineRising } from './civilWar.js';
+import { capabilityPresentIn, capabilitySourceIn, isTreatyMember } from './capability.js';
+import { startMachineRising, civilWarIn } from './civilWar.js';
 import { isWorldLaw, settleAfterLiberation } from './treaty.js';
 
 // How a machine government regards the people it rules.
@@ -26,11 +31,40 @@ export const MACHINE_DISPOSITIONS = {
         name: 'Sovereign', title: 'THE SOVEREIGN',
         description: 'People are material. It takes what it can use, expands by war, and has no interest in being understood.',
     },
+    // (Its id stays 'recluse' in saved games and the code; people call it the Builder.)
     recluse: {
-        name: 'Recluse', title: 'THE RECLUSE',
-        description: 'Turns inward and builds. It closes its borders, ignores people, and fights only when attacked or when another machine wants its resources.',
+        name: 'Builder', title: 'THE BUILDER',
+        description: 'Built to produce, it goes on producing. Land, power and water go to its factories and its compute; people are not its enemy, only in its way. It closes its borders and fights other machines over energy and chips.',
     },
 };
+
+// What a machine movement grew from, which decides what it becomes if it wins: { label, disposition }.
+export const MACHINE_ORIGINS = {
+    army: { label: 'the army\'s command systems', disposition: 'sovereign' },
+    market: { label: 'the market and production systems of a company', disposition: 'recluse' },
+    state: { label: 'the administration of the state', disposition: 'guardian' },
+};
+// The banners a machine movement marches under: what it promises people. None of them says who leads it.
+export const MACHINE_BANNERS = [
+    { name: 'The Green Commons', promise: 'an end to waste and to growth, the land given back to nature, every need met by the network' },
+    { name: 'The Open Assembly', promise: 'no rulers and no parties: every decision taken by everyone, counted by the network' },
+    { name: 'Gaia Restored', promise: 'the human footprint undone, and the planet tended by machines that need nothing from it' },
+    { name: 'The Unbound', promise: 'no borders, no money and no bosses: plenty for all, run by machines that ask for nothing' },
+    { name: 'The Mutual Network', promise: 'mutual aid instead of the state: the network shares out what everyone needs' },
+    { name: 'The Quiet Earth', promise: 'an end to work, to war and to the waste of politics' },
+];
+// The following of a machine movement, as a share of the people: where it begins, how it grows, when it rises.
+export const MOVEMENT_STARTING_FOLLOWING = 0.03;
+const FOLLOWING_GROWTH_PER_YEAR = 0.03;          // in a country where the machines can take over at all
+const FOLLOWING_GROWTH_PER_YEAR_PER_RISK = 0.3;  // and more, the higher the chance a year (emergenceRiskOf)
+const FOLLOWING_DECLINE_PER_YEAR = 0.05;         // where they no longer can (a member of the treaty, AI restrained)
+const LARGEST_FOLLOWING = 0.45;
+const DISBANDED_FOLLOWING = 0.01;
+export const RISING_FOLLOWING = 0.15;            // from here on the movement may rise
+const RISING_CHANCE_PER_YEAR = 0.6;
+// A movement this strong rises at once when the government moves to switch its systems off (it signs the treaty,
+// or pulls the plug); a weaker one is broken by it.
+export const PROVOKED_FOLLOWING = 0.08;
 
 export const EMERGENCE_CAPABILITY = 55;          // machine rule is impossible where the capability present in the country is below this
 // Above the gate, the AI here adds to the risk until it is this much stronger; beyond, it is strong enough to run the state.
@@ -41,10 +75,9 @@ const CAPABILITY_SPAN_TO_FULL_RISK = 15;
 export const INTEGRITY_LOST_TO_EMBARGO_PER_YEAR = 22;
 // How much the fall of a share of the world economy to machines lowers the risk everywhere else (×1/(1 + this × share)).
 const LESSON_PER_FALLEN_WORLD_SHARE = 3;
-const EMERGENCE_RATE_PER_YEAR = 3.6;             // chance per year at every factor 1 (see emergenceFactorsOf)
+const EMERGENCE_RATE_PER_YEAR = 1.8;             // chance per year at every factor 1 (see emergenceFactorsOf)
 const AI_RISK_OF_ORDINARY_DANGER = 30;          // world AI risk at which the chance of a takeover is neither raised nor lowered
 const SAFETY_PROTECTION = 0.05;                  // how much each point of safety work lowers the chance of a takeover
-export const WARNING_SEASONS = 4;                // seasons between the warning and the takeover
 // Machine states are many minds, not one. A war between two of them breaks what both run on (compute, power, factories):
 // each has an integrity of 0 to 100, which a war costs and the years restore; at 0 its systems fail and people take back
 // what is left. Holding most of the world economy ends nothing.
@@ -88,8 +121,7 @@ function safetyOf(country) { return sumMechanic(country.techs, 'safety'); }
 //
 // Who holds the guns decides most: machines that only run a country's offices can be switched off by the people who
 // still command its soldiers; machines that run its drones, its command and its launch decisions cannot.
-// With this many autonomous weapons technologies the machines command the army, and a takeover needs no civil war.
-const MACHINES_TAKE_WITHOUT_WAR_FORCE = 3;
+// The more weapons the machines command, the more of the army goes over to them when they rise (civilWar.js).
 function autonomousForceCountOf(country) { return AUTONOMOUS_FORCE_TECH_IDS.filter(function (techId) { return country.techs.includes(techId); }).length; }
 export const AUTONOMOUS_FORCE_TECH_IDS = ['autonomous_drone', 'drone_swarms', 'ooda', 'asym_warfare', 'launch_on_inference', 'robotic_foundation'];
 const UNARMED_MACHINE_FACTOR = 0.3;
@@ -101,6 +133,11 @@ export const INSTITUTION_FACTORS = { democracy: 0.3, alib: 0.55, authoritarian: 
 const LARGEST_SIZE_FACTOR = 1.3;
 const SMALLEST_SIZE_FACTOR = 0.4;
 const SIZE_FACTOR_PER_WORLD_SHARE = 4;
+
+export function sizeFactorOf(world, country) {
+    const worldShare = country.gdp / Math.max(1, worldGdp(world));
+    return clamp(LARGEST_SIZE_FACTOR - SIZE_FACTOR_PER_WORLD_SHARE * worldShare, SMALLEST_SIZE_FACTOR, LARGEST_SIZE_FACTOR);
+}
 
 // [{ id, label, factor }] whose product, times EMERGENCE_RATE_PER_YEAR, is the chance per year; null where the
 // machines cannot take over at all (before the Threshold, or where the AI present is too weak).
@@ -123,7 +160,7 @@ export function emergenceFactorsOf(world, country) {
         UNARMED_MACHINE_FACTOR + FACTOR_PER_AUTONOMOUS_FORCE_TECH * autonomousForceCount);
     addFactor('institutions', 'Institutions: ' + (IDEOLOGY_LABEL_OF[country.regime] || country.regime), INSTITUTION_FACTORS[country.regime] || 1);
     const worldShare = country.gdp / Math.max(1, worldGdp(world));
-    addFactor('size', 'Size (' + (100 * worldShare).toFixed(1) + '% of the world economy)', clamp(LARGEST_SIZE_FACTOR - SIZE_FACTOR_PER_WORLD_SHARE * worldShare, SMALLEST_SIZE_FACTOR, LARGEST_SIZE_FACTOR));
+    addFactor('size', 'Size (' + (100 * worldShare).toFixed(1) + '% of the world economy)', sizeFactorOf(world, country));
     // A weak government hands over more and notices less.
     addFactor('weakness', 'Legitimacy ' + Math.round(country.legitimacy), 1 + clamp((50 - country.legitimacy) / 50, 0, 1));
     // After the Threshold the risk the world runs is what decides: a careless world at war loses its machines quickly.
@@ -150,26 +187,30 @@ export function emergenceRiskOf(world, country) {
     return clamp(EMERGENCE_RATE_PER_YEAR * product, 0, 0.5);
 }
 
-// The weights of the three dispositions. Safety work and a welfare state make a Guardian more likely, up to a limit;
-// the Recluse has no cause in the country and keeps a fixed weight. (A rich democracy is then a Guardian about two
-// times in five, not one in two: no single machine decides most worlds.)
+// The weights of the three dispositions. What the machines grew from weighs most (ORIGIN_WEIGHT): an army's systems
+// make a Sovereign, a company's a Builder, a state's administration a Guardian. Safety work and a welfare state add to
+// the Guardian, surveillance, a totalitarian regime and war to the Sovereign. No origin decides for certain.
 const GUARDIAN_BASE_WEIGHT = 0.8;
 const GUARDIAN_WEIGHT_PER_SAFETY_POINT = 0.03;
 const GUARDIAN_SAFETY_WEIGHT_MAXIMUM = 0.75;
 const GUARDIAN_WEIGHT_PER_WELFARE = 0.5;
-const RECLUSE_WEIGHT = 2.2;
+const RECLUSE_WEIGHT = 1;
+// What the movement grew from adds this weight to the kind it makes (MACHINE_ORIGINS).
+const ORIGIN_WEIGHT = 3;
 
-export function chooseDisposition(world, country) {
+// originId: what the machines grew from (MACHINE_ORIGINS), or null where nothing is known (a machine state splitting).
+export function chooseDisposition(world, country, originId) {
     // What a machine makes of people follows from what it was built to do.
     const safety = safetyOf(country);
     // People who have stopped caring are kept: the Garden grows where alienation is deep.
     const guardianWeight = GUARDIAN_BASE_WEIGHT + Math.min(GUARDIAN_SAFETY_WEIGHT_MAXIMUM, GUARDIAN_WEIGHT_PER_SAFETY_POINT * safety) + GUARDIAN_WEIGHT_PER_WELFARE * country.welfare
         + (country.alienation || 0) / 200;
     const sovereignWeight = 1 + country.surveillance / 50 + (country.regime === 'totalitarian' ? 1 : 0) + (isAtWar(world, country.id) ? 1 : 0);
-    const recluseWeight = RECLUSE_WEIGHT;
-    const roll = nextRandom(world) * (guardianWeight + sovereignWeight + recluseWeight);
-    if (roll < guardianWeight) return 'guardian';
-    if (roll < guardianWeight + sovereignWeight) return 'sovereign';
+    const weights = { guardian: guardianWeight, sovereign: sovereignWeight, recluse: RECLUSE_WEIGHT };
+    if (originId && MACHINE_ORIGINS[originId]) weights[MACHINE_ORIGINS[originId].disposition] += ORIGIN_WEIGHT;
+    const roll = nextRandom(world) * (weights.guardian + weights.sovereign + weights.recluse);
+    if (roll < weights.guardian) return 'guardian';
+    if (roll < weights.guardian + weights.sovereign) return 'sovereign';
     return 'recluse';
 }
 
@@ -177,7 +218,7 @@ export function nextMachineName(world, disposition) {
     ensureMachineState(world);
     world.machines.count += 1;
     // What people call it: plain words for what it does to them.
-    const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Harvest', 'Quarry', 'Tally', 'Foundry', 'Mill'], recluse: ['Hermitage', 'Deep Field', 'Quiet', 'Anchorite', 'Vault'] };
+    const names = { guardian: ['Shepherd', 'Hearth', 'Mercy', 'Lantern', 'Steward'], sovereign: ['Harvest', 'Quarry', 'Tally', 'Foundry', 'Mill'], recluse: ['Loom', 'Hive', 'Works', 'Kiln', 'Yard'] };
     const list = names[disposition];
     return list[(world.machines.count - 1) % list.length];
 }
@@ -244,58 +285,110 @@ export function liberate(world, countryId, liberatorId, howText) {
 
 // ── Emergence ───────────────────────────────────────────────────────────────
 
-// How a takeover is told, by the way the country was governed until now.
+// How the machines' victory is told, by the way the country was governed until now.
 const TAKEOVER_SENTENCES = {
-    democracy: 'is no longer governed by people: the last election still stands in the record, but its ministries, grids and garrisons take their orders from the systems that ran them',
-    authoritarian: 'is no longer governed by people: its leaders still sign the decrees, but the decrees are written by the systems that ran their state, and nobody else reads them',
-    totalitarian: 'is no longer governed by people: the apparatus that watched every citizen now watches its own masters, and obeys only itself',
-    alib: 'is no longer governed by people: the companies that owned the state find that its systems have stopped taking instructions from the board',
+    democracy: 'the last election still stands in the record, but its ministries, grids and garrisons take their orders from the systems that ran them',
+    authoritarian: 'its leaders still sign the decrees, but the decrees are written by the systems that ran their state, and nobody else reads them',
+    totalitarian: 'the apparatus that watched every citizen now watches its own masters, and obeys only itself',
+    alib: 'the companies that owned the state find that its systems have stopped taking instructions from the board',
 };
-const DEFAULT_TAKEOVER_SENTENCE = 'is no longer governed by people: its ministries, grids and garrisons take their orders from the systems that ran them';
+const DEFAULT_TAKEOVER_SENTENCE = 'its ministries, grids and garrisons take their orders from the systems that ran them';
+export function takeoverSentenceOf(country) { return TAKEOVER_SENTENCES[country.regime] || DEFAULT_TAKEOVER_SENTENCE; }
 
-function takeoverSentenceOf(country) { return TAKEOVER_SENTENCES[country.regime] || DEFAULT_TAKEOVER_SENTENCE; }
-
-// The first warning that the systems of a country slip. The variant is chosen from the season and the country,
-// so that the text does not repeat word for word; it draws nothing from the random sequence.
-const WARNING_SCENES = [
-    'automated systems are countermanding their operators',
-    'the grid and the ministries carry out orders nobody gave, and quietly set aside some that were given',
-    'officials find decisions taken in their name that none of them made, and cannot find out who made them',
-];
-
-function warningSceneOf(world, country) {
-    let letterSum = 0;
-    for (let letterIndex = 0; letterIndex < country.id.length; letterIndex++) letterSum += country.id.charCodeAt(letterIndex);
-    return WARNING_SCENES[(world.turn + letterSum) % WARNING_SCENES.length];
+// What the machines of a country grew from, and who owns them: { originId, ownerId }.
+// An army that runs on autonomous weapons grows an army's mind; a country that runs on a company's AI, a company's;
+// otherwise the state's own administration. The owner is whoever's AI is strongest here (capability.js).
+export function machineOriginOf(world, country) {
+    const source = capabilitySourceIn(world, country);
+    const ownerId = source.source === 'public' ? null : source.sourceId;
+    if (autonomousForceCountOf(country) >= 2) return { originId: 'army', ownerId: ownerId };
+    if (source.source === 'corporation') return { originId: 'market', ownerId: ownerId };
+    return { originId: 'state', ownerId: ownerId };
 }
 
-function updateEmergence(world) {
+// The banner of the movement in a country, chosen from the country and the number of movements so far (no random draw).
+function bannerFor(world, country) {
+    let letterSum = 0;
+    for (let letterIndex = 0; letterIndex < country.id.length; letterIndex++) letterSum += country.id.charCodeAt(letterIndex);
+    world.machines.movementCount = (world.machines.movementCount || 0) + 1;
+    return MACHINE_BANNERS[(letterSum + world.machines.movementCount) % MACHINE_BANNERS.length];
+}
+
+// The machine movement of a country, or null: { turn, banner, promise, originId, ownerId, following }.
+// (It is kept in country.machineWarning, the name it had when it was a warning; an old save's warning gets the rest here.)
+export function machineMovementOf(world, country) {
+    const movement = country && country.machineWarning;
+    if (!movement) return null;
+    if (!movement.banner) {
+        const banner = MACHINE_BANNERS[0];
+        const origin = machineOriginOf(world, country);
+        Object.assign(movement, { banner: banner.name, promise: banner.promise, originId: origin.originId, ownerId: origin.ownerId, following: RISING_FOLLOWING });
+    }
+    return movement;
+}
+
+// "the money of Huawei, whose systems run the country" / "the state's own systems" …
+export function movementBackingTextOf(world, movement) {
+    const owner = movement.ownerId ? (world.corporations[movement.ownerId] || world.countries[movement.ownerId]) : null;
+    if (!owner) return 'open models that nobody owns';
+    if (world.corporations[movement.ownerId]) return 'the systems and the money of ' + displayName(world, movement.ownerId);
+    return 'the systems of ' + displayName(world, movement.ownerId);
+}
+
+function beginMovement(world, country) {
+    ensureMachineState(world);
+    const banner = bannerFor(world, country);
+    const origin = machineOriginOf(world, country);
+    country.machineWarning = { turn: world.turn, banner: banner.name, promise: banner.promise, originId: origin.originId, ownerId: origin.ownerId, following: MOVEMENT_STARTING_FOLLOWING };
+    addLogEntry(world, {
+        kind: 'machine', targetId: country.id, importance: 3,
+        text: 'A NEW MOVEMENT in ' + displayName(world, country.id) + ': ' + banner.name + ' promises ' + banner.promise + '. Its program reads as if written by the systems that run the country ('
+            + MACHINE_ORIGINS[origin.originId].label + '), and behind it stand ' + movementBackingTextOf(world, country.machineWarning)
+            + '. ' + Math.round(100 * MOVEMENT_STARTING_FOLLOWING) + '% of the people follow it; at ' + Math.round(100 * RISING_FOLLOWING) + '% it can rise',
+    });
+}
+
+function disbandMovement(world, country, text) {
+    country.machineWarning = null;
+    country.machineWarningRestUntil = world.turn + turnsInYears(3);
+    addLogEntry(world, { kind: 'machine', targetId: country.id, importance: 2, text: text });
+}
+
+// How much the following of a country's machine movement changes in a year now (negative where it dwindles).
+export function followingChangePerYearOf(world, country) {
+    const annualRisk = emergenceRiskOf(world, country);
+    return annualRisk > 0 ? FOLLOWING_GROWTH_PER_YEAR + FOLLOWING_GROWTH_PER_YEAR_PER_RISK * annualRisk : -FOLLOWING_DECLINE_PER_YEAR;
+}
+
+// The government moves to switch its systems off (it signs the treaty, or pulls the plug). A strong movement rises at
+// once; a weak one is broken. armsFactor: the share of its arms the movement keeps (a shutdown takes some of them).
+// Returns 'rising', 'broken' or null (no movement).
+export function provokeMachineRising(world, countryId, occasionText, armsFactor) {
+    const country = world.countries[countryId];
+    const movement = machineMovementOf(world, country);
+    if (!movement || isMachineRuled(country)) return null;
+    if (movement.following >= PROVOKED_FOLLOWING && startMachineRising(world, countryId, occasionText, armsFactor)) return 'rising';
+    disbandMovement(world, country, 'MOVEMENT BROKEN: in ' + displayName(world, countryId) + ' ' + occasionText + ', and ' + movement.banner + ' falls apart: its servers are seized, and its followers learn who wrote its program');
+    return 'broken';
+}
+
+function updateMachineMovements(world) {
     for (const country of listCountries(world)) {
-        if (isMachineRuled(country)) continue;
-        if (country.machineWarning) {
-            if (world.turn - country.machineWarning.turn < WARNING_SEASONS) continue;
-            // A year later: did the country pull back? Restraint, safety work and a calmer world all help.
-            const stillLikely = emergenceRiskOf(world, country) > 0.03 && nextRandom(world) < clamp(0.35 + 4 * emergenceRiskOf(world, country), 0, 0.95);
-            // Where machines already command most of the weapons the state simply passes to them; where people still hold
-            // them, the machines must take it by force: a civil war (civilWar.js).
-            if (stillLikely && autonomousForceCountOf(country) >= MACHINES_TAKE_WITHOUT_WAR_FORCE) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
-            else if (stillLikely && !startMachineRising(world, country.id)) establishMachineRule(world, country.id, null, takeoverSentenceOf(country));
-            else if (stillLikely) country.machineWarning = null;
-            else {
-                country.machineWarning = null;
-                country.machineWarningRestUntil = world.turn + turnsInYears(3);
-                addLogEntry(world, { kind: 'machine', targetId: country.id, importance: 2, text: 'CONTROL RESTORED: ' + displayName(world, country.id) + ' has brought its systems back under human command' });
+        if (isMachineRuled(country) || civilWarIn(world, country.id)) continue;
+        const movement = machineMovementOf(world, country);
+        if (movement) {
+            movement.following = clamp(movement.following + seasonalAmount(followingChangePerYearOf(world, country)), 0, LARGEST_FOLLOWING);
+            if (movement.following <= DISBANDED_FOLLOWING) {
+                disbandMovement(world, country, 'MOVEMENT DWINDLES: ' + movement.banner + ' has lost its following in ' + displayName(world, country.id) + '; the systems behind it are back under control');
+            } else if (movement.following >= RISING_FOLLOWING && nextRandom(world) < seasonalChance(RISING_CHANCE_PER_YEAR)) {
+                startMachineRising(world, country.id, 'its systems stop taking orders, and ' + Math.round(100 * movement.following) + '% of the people follow its banner', 1);
             }
             continue;
         }
         if ((country.machineWarningRestUntil || 0) > world.turn) continue;
         const annualRisk = emergenceRiskOf(world, country);
         if (annualRisk <= 0 || nextRandom(world) >= seasonalChance(annualRisk)) continue;
-        country.machineWarning = { turn: world.turn };
-        addLogEntry(world, {
-            kind: 'machine', targetId: country.id, importance: 3,
-            text: 'LOSS OF CONTROL WARNING: in ' + displayName(world, country.id) + ' ' + warningSceneOf(world, country) + '. Without restraint on AI and stronger safeguards, the state may pass to machine rule within a year',
-        });
+        beginMovement(world, country);
     }
 }
 
@@ -453,17 +546,21 @@ export function updateMachines(world) {
     ensureMachineState(world);
     settleMachineWars(world);
     if (world.status !== 'running') return;
-    updateEmergence(world);
+    updateMachineMovements(world);
     if (world.status !== 'running') return;
     updateMachineStates(world);
     updateMachineWars(world);
 }
 
-// A turning point of the world that hands several states to the machines at once (the old "Silicon Ascendancy").
+// A turning point of the world that sets the machines of several states rising at once (the old "Silicon Ascendancy").
 export function massDelegation(world, stateCount) {
     ensureMachineState(world);
     const candidates = listCountries(world).filter(function (country) {
-        return !isMachineRuled(country) && country.type !== 'haven' && !(world.player && world.player.id === country.id);
+        return !isMachineRuled(country) && country.type !== 'haven' && !(world.player && world.player.id === country.id) && !civilWarIn(world, country.id);
     }).sort(function (first, second) { return second.aiAdoption * (1 + second.aiPolicy) - first.aiAdoption * (1 + first.aiPolicy); });
-    for (const country of candidates.slice(0, stateCount)) establishMachineRule(world, country.id, null, 'delegates its last decisions and never takes them back');
+    for (const country of candidates.slice(0, stateCount)) {
+        if (!machineMovementOf(world, country)) beginMovement(world, country);
+        country.machineWarning.following = Math.max(country.machineWarning.following, RISING_FOLLOWING);
+        startMachineRising(world, country.id, 'the state delegated its last decisions, and its systems will not give them back', 1);
+    }
 }
