@@ -384,13 +384,17 @@ setLanguage(preferredLanguage()).then(fillLanguageSelects);
 document.getElementById('screen-intro').addEventListener('click', finishStory);
 document.addEventListener('keydown', finishStory);
 
+// Movements that stay in the world but are not offered as a role to play: Al-Qaeda acts and strikes as before, but a
+// playable terror group would keep the game out of stores and some countries.
+const MOVEMENTS_NOT_OFFERED_AS_ROLES = ['alqaeda'];
 function roleOptions(role) {
     if (role === 'major') return gameData.countries.filter(function (country) { return country.type === 'major'; })
         .map(function (country) { return { symbol: country.flag, label: country.name + ' · ' + regimeLabel(country.regime), value: country.id }; });
     if (role === 'minor') return gameData.countries.filter(function (country) { return country.type !== 'major'; })
         .map(function (country) { return { symbol: country.flag, label: country.name + ' · ' + regimeLabel(country.regime), value: country.id }; });
     if (role === 'tech') return gameData.corporations.map(function (corporation) { return { symbol: corporation.icon, label: corporation.name, value: corporation.id }; });
-    return gameData.nonStateActors.map(function (nonStateActor) { return { symbol: nonStateActor.icon, label: nonStateActor.name, value: nonStateActor.id }; });
+    return gameData.nonStateActors.filter(function (nonStateActor) { return !MOVEMENTS_NOT_OFFERED_AS_ROLES.includes(nonStateActor.id); })
+        .map(function (nonStateActor) { return { symbol: nonStateActor.icon, label: nonStateActor.name, value: nonStateActor.id }; });
 }
 
 // ── Terms: any action name on screen explains itself when the pointer rests on it (or it is tapped) ──
