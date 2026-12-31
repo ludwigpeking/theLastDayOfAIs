@@ -1,6 +1,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { translateText } from './i18n.js';
 
 // ── module-level refs (set during initGlobe) ────────────────────────────────
 let scene, camera, renderer, controls;
@@ -221,7 +222,8 @@ function surfaceRing(direction, color, innerRadius, outerRadius, opacity) {
 // A label over a place, in the game's type. It keeps one size on the screen however near the globe is (LABEL_SCREEN_HEIGHT
 // of the height of the view: its letters are 12 pixels or more on a screen 900 pixels high), and is hidden on the far side.
 const LABEL_SCREEN_HEIGHT = 0.036;
-function warLabelSprite(text, color, position) {
+function warLabelSprite(englishText, color, position) {
+    const text = translateText(englishText);
     const canvas = document.createElement('canvas');
     canvas.width = 512; canvas.height = 96;
     const context = canvas.getContext('2d');
@@ -402,7 +404,7 @@ export function updateWarArcs(wars, civilWars) {
         const frontShareTowardAttacker = apartDegrees > FAR_APART_DEGREES ? 0.06 * (1 - fronts.land / 100) * FAR_APART_DEGREES / apartDegrees : 0.5 * (1 - fronts.land / 100);
         const frontDirection = defenderDirection.clone().lerp(attackerDirection, frontShareTowardAttacker).normalize();
         addSparks(frontDirection, 1.6, WAR_COLORS.spark, 10);
-        warLabelSprite(war.attackerName + ' ' + war.atkMorale + '%  ·  ' + war.defMorale + '% ' + war.defenderName, '#ffb070', curve.getPoint(0.5));
+        warLabelSprite(war.attackerName + ' ' + war.atkMorale + ' · morale · ' + war.defMorale + ' ' + war.defenderName, '#ffb070', curve.getPoint(0.5));
     }
     for (const civilWar of civilWars) {
         const place = CAPITALS[civilWar.countryId];

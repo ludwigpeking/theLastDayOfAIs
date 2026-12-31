@@ -5,6 +5,7 @@
 import { TECHS, NEW_TIER, NEW_COL } from './engine/techData.js';
 import { flatBuffOf } from './engine/techMechanics.js';
 import { drawTechIcon, techIconSvg } from './techIcons.js';
+import { translateText } from './i18n.js';
 
 // Module-level vars set by initTechTree.
 // research: adapter to the simulation engine —
@@ -239,13 +240,15 @@ function tcStrokeEdge(parent,child,color,lineWidth,dash){
 // The name of a technology on at most two lines of the box.
 function tcNameLines(name,widthLimit){
   const lines=[];let line='';
-  name.split(' ').forEach(function(word){
-    const candidate=line?line+' '+word:word;
+  // a name without spaces (Chinese, Japanese) breaks between any two characters
+  const wordSeparator=/\s/.test(name)?' ':'';
+  (wordSeparator?name.split(' '):Array.from(name)).forEach(function(word){
+    const candidate=line?line+wordSeparator+word:word;
     if(tcCtx.measureText(candidate).width<=widthLimit)line=candidate;else{if(line)lines.push(line);line=word;}
   });
   if(line)lines.push(line);
   if(lines.length>2){
-    let last=lines.slice(1).join(' ');
+    let last=lines.slice(1).join(wordSeparator);
     while(last.length>1&&tcCtx.measureText(last+'\u2026').width>widthLimit)last=last.slice(0,-1);
     return [lines[0],last+'\u2026'];
   }
@@ -359,7 +362,7 @@ function tcDraw(){
     drawTechIcon(tcCtx,node.id,box.x+TC_BOX_ICON_INSET,box.y+(box.h-TC_BOX_ICON_PIXELS)/2,TC_BOX_ICON_PIXELS,textColor);
     tcCtx.globalAlpha=iconAlpha;
     tcCtx.textAlign='left';tcCtx.font=TC_LABEL_FONT_WEIGHT+' '+TC_LABEL_FONT_PIXELS+'px '+colors.font;tcCtx.fillStyle=textColor;
-    const lines=tcNameLines(node.name,box.w-TC_BOX_TEXT_INSET-(isDone?TC_DONE_MARK_MARGIN:TC_BOX_TEXT_RIGHT_MARGIN)),lineHeight=TC_LABEL_LINE_PIXELS;
+    const lines=tcNameLines(translateText(node.name),box.w-TC_BOX_TEXT_INSET-(isDone?TC_DONE_MARK_MARGIN:TC_BOX_TEXT_RIGHT_MARGIN)),lineHeight=TC_LABEL_LINE_PIXELS;
     const firstBaseline=box.y+box.h/2-(lines.length-1)*lineHeight/2+5.5;
     lines.forEach(function(line,index){tcCtx.fillText(line,box.x+TC_BOX_TEXT_INSET,firstBaseline+index*lineHeight);});
     if(isDone){

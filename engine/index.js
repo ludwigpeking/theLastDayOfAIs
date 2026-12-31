@@ -76,7 +76,7 @@ export {
     blocStandingOf, hasLowProfile, crisisWindowFactor, creedStatesOf, creedSeasonsOf,
 };
 export { rivalsOf, isRivalOfPlayer, alliesInCauseOf, rivalReasonOf } from './rivalry.js';
-export { warOfBelligerent, sideOfBelligerent, warStrengthOf, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
+export { warOfBelligerent, sideOfBelligerent, warStrengthOf, warStrengthPartsOf, HOME_SOIL_STRENGTH_FACTOR, COMMITTED_SHARE_OF_ARMY, BACKER_SHARE_OF_ARMY, embargoWeightOn, reparationsOf, collapseChanceOf, BREAKING_EDGE_MORALE } from './politics.js';
 export { epochOf, FLASHPOINTS, isNuclearState, internalCrisisOf, openFlashpointOf, warOutlookOf } from './conflict.js';
 export { MACHINE_DISPOSITIONS, isMachineRuled, machineStatesOf, machineSharesOf, emergenceRiskOf, establishMachineRule, liberate, integrityOf } from './machines.js';
 export { reckoningOf, freePopulationShareOf } from './victory.js';

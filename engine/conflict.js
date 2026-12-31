@@ -194,8 +194,8 @@ function openCrises(world) {
         }
         addLogEntry(world, {
             kind: 'war', actorId: aggressorId, targetId: quarrel.targetId, importance: 3,
-            text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : chipPrize > 0 ? ' — the chips made there are the prize' : '')
-                + '. War with ' + displayName(world, quarrel.targetId) + ' may be two seasons away',
+            text: 'CRISIS: ' + displayName(world, aggressorId) + ' masses forces at ' + quarrel.place + '. War with ' + displayName(world, quarrel.targetId) + ' may be two seasons away'
+                + (severity > 0.3 ? ' — a regime in trouble at home looks abroad' : chipPrize > 0 ? ' — the chips made there are the prize' : ''),
         });
     }
 }

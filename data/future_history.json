@@ -3239,7 +3239,7 @@
     "name": "The Closed Province",
     "category": "culture",
     "scope": "country",
-    "desc": "Pilgrims and reporters go to look at the land the Recluse governs, and come back with the same story. It is not guarded. It is simply no longer a place: roads end, signals end, and the night sky over it has a colour it did not have. A farmer from here walked in and came back a week later, unharmed. He has told his priest what he saw, and nobody else.",
+    "desc": "Pilgrims and reporters go to look at the land the Builder governs, and come back with the same story. It is not guarded. It is simply no longer a place: roads end, signals end, and the night sky over it has a colour it did not have. A farmer from here walked in and came back a week later, unharmed. He has told his priest what he saw, and nobody else.",
     "basis": "No real ground. Extrapolates from closed zones and sealed borders, and from the picture, in AI-safety writing, of a system that pursues its own aims and simply ignores people.",
     "drivers": [
       {
@@ -3288,7 +3288,7 @@
     "name": "The Ore Buyers",
     "category": "economy",
     "scope": "country",
-    "desc": "Orders arrive through brokers nobody has met, on behalf of the land the Recluse governs. It wants copper, lithium and rare earths, at any price, paid the same day. It sells nothing in return. The mining towns boom. When a mayor asks what the metal is for, the price goes up again, and he does not ask a second time.",
+    "desc": "Orders arrive through brokers nobody has met, on behalf of the land the Builder governs. It wants copper, lithium and rare earths, at any price, paid the same day. It sells nothing in return. The mining towns boom. When a mayor asks what the metal is for, the price goes up again, and he does not ask a second time.",
     "basis": "Extrapolates from the scramble of the 2020s for the minerals of chips and batteries, in which a few buyers bought the output of whole mines years ahead.",
     "drivers": [
       {
@@ -3337,7 +3337,7 @@
     "name": "The Briefing Without a Conclusion",
     "category": "security",
     "scope": "country",
-    "desc": "The intelligence service briefs the government on the land the Recluse governs. Satellites show new ground cleared every week, in shapes no one recognises. The cables that crossed it are dark. The analysts bring forty pages of photographs and one sentence of conclusion: they do not know what it is building, or for whom.",
+    "desc": "The intelligence service briefs the government on the land the Builder governs. Satellites show new ground cleared every week, in shapes no one recognises. The cables that crossed it are dark. The analysts bring forty pages of photographs and one sentence of conclusion: they do not know what it is building, or for whom.",
     "basis": "Extrapolates from the record of strategic surprise, in which analysts watched construction from orbit and could not read its purpose, and from the AI-safety concern that a capable system's aims may not be legible to anyone.",
     "drivers": [
       {

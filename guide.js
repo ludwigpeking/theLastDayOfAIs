@@ -48,7 +48,7 @@ const STEP_RESULT = { id: 'result', reveals: [], targets: ['#toasts', '#hud-pp']
     text: function () { return 'The card in the middle lists what moved: <b>green is good for you, red is bad</b>. Your power points went down by the price.<br><br>Most actions work slowly. Their full effect comes over the following seasons.'; } };
 const STEP_OPEN_TECHNOLOGY = { id: 'openTechnology', reveals: ['tech'], targets: ['#tb-tech'], clickTargets: ['#tb-tech'], waitsFor: 'techOpened',
     title: 'Technology',
-    text: function (context) { return (context.actorType === 'state' ? 'Your laboratories work' : 'Your people work') + ' on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
+    text: function (context) { return context.actorType === 'state' ? 'Your laboratories work on <b>one technology at a time</b>. Open the tech tree to choose it.' : 'Your people work on <b>one technology at a time</b>. Open the tech tree to choose it.'; },
     waitText: 'Click TECHNOLOGY at the top right.' };
 const STEP_RESEARCH = { id: 'research', reveals: [], targets: ['#tc-detail .tc-node-card', '#tc-status'], clickTargets: ['.tc-nc-research', '#tc-status .tc-chip'], keepsClear: ['#tc-status', '#tc-detail'], labelSide: 'left', waitsFor: 'research', resumeAt: 'openTechnology', returnsOn: 'earthOpened',
     title: 'Learn one technology',
@@ -71,7 +71,7 @@ const STEP_CHOOSE_CAUSE = { id: 'chooseCause', reveals: ['cause'], targets: ['#s
         const chosenText = context.causeName ? '<br><br>Your cause is now <b>' + context.causeName + '</b>. Every season report says how the world stands for it.' : '';
         return 'No role binds you. On this page you declare what you work for: <b>pick one, or leave it: the game is open</b>.<br><br>Open a cause in the list. <b>WHAT SERVES IT</b>, beside it, names the actions and the answers of your AI policy tree that work for it in your role. It costs nothing, you can change it at any time, and at the end the world is read against it.' + chosenText;
     } };
-const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], clickTargets: ['#btn-end-season'], waitsFor: 'endTurn',
+const STEP_END_SEASON = { id: 'endSeason', reveals: ['endSeason'], targets: ['#btn-end-season'], clickTargets: ['#btn-end-season'], keepsClear: ['#navigation'], waitsFor: 'endTurn',
     title: 'End the season',
     text: function () { return 'Nothing else moves until you end the season. Then every other power on Earth takes its turn, and three months pass.'; },
     waitText: 'Press END SEASON.' };

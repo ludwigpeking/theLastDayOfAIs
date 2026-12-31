@@ -48,7 +48,7 @@ export const MOMENTS = {
     reckoning: {
         title: 'THE RECKONING',
         card: 'In one country the ministries still open at nine. The orders they carry out are no longer written by anyone. Its grids, its garrisons and its courts answer to the systems that ran them, and those systems answer to nobody. From now on there are three kinds of state in the world: those that answer to their people, those that answer to their rulers, and those that answer to nobody. Every government on Earth is deciding this season which of the three frightens it most.',
-        rules: 'The first state answers to nobody. From now on states can Sabotage a Machine State, wage a War of Liberation and, when warned at home, Restore Human Control; corporations can Cut Off a Machine State; movements can Organise Inside; and the AI policy question THE SETTLEMENT and the last chapter of your own course open.',
+        rules: 'The first state answers to nobody. From now on states can Sabotage a Machine State, wage a War of Liberation and, when warned at home, Pull the Plug; corporations can Cut Off a Machine State; movements can Organise Inside; and the AI policy question THE SETTLEMENT and the last chapter of your own course open.',
     },
     last_years: {
         title: 'THE LAST YEARS',

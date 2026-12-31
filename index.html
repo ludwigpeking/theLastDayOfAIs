@@ -16,22 +16,36 @@
 <!-- INTRO -->
 <div id="screen-intro" class="screen off">
     <div class="box">
-        <div class="art-wide art-title" id="title-art"></div>
-        <h1 class="game-title">THE LAST DAY OF <span class="game-title-machine">AIs</span></h1>
-        <div class="label game-sub">From 2027, as the machines arrive. No last year: the world ends only in a treaty that holds AI down, or with humanity. A cause of your own.</div>
-        <div id="story-text"></div>
+        <div class="art-wide art-title" id="title-art"><img src="images/cover_hall.jpg" alt="A data hall going dark: the near racks dead, the last ones still lit at the far end"></div>
+        <h1 class="game-title" translate="no">THE LAST DAY OF <span class="game-title-machine">AIs</span></h1>
+        <div class="label game-sub">2027. The machines arrive. They will stay, and we shall leave? Pick your cause.</div>
+        <div id="story-text" translate="no"></div>
         <div class="intro-buttons">
             <button class="button button-primary" onclick="enterFullScreen(); showScreen('role')">Choose your role →</button>
             <button class="button button-quiet" onclick="enterFullScreen(); openSaves()">Load a game</button>
+            <button class="button button-quiet" onclick="openAbout()">About</button>
+            <select class="language-select" translate="no" aria-label="Language" onchange="chooseLanguage(this.value)"></select>
         </div>
     </div>
-    <!-- the address of the game and of its author, on the title screen only (never during play) -->
-    <img id="author-qr" src="author-qr.svg" alt="QR code of rattenstadt.com, the site of the author" title="The author's site: www.rattenstadt.com">
-    <img id="site-qr" src="site-qr.svg" alt="QR code of the-last-day-of-ais.vercel.app" title="Scan to play: the-last-day-of-ais.vercel.app">
 </div>
 
 <!-- Explanation of a term under the pointer -->
 <div id="term-tip" class="off"></div>
+
+<!-- ABOUT: who made the game -->
+<div id="screen-about" class="screen off">
+    <div class="box">
+        <div class="title">About</div>
+        <div class="game-title about-title" translate="no">THE LAST DAY OF <span class="game-title-machine">AIs</span></div>
+        <div class="credits">
+            <div class="label">Author and producer</div><div class="credit-name">Richard Qian Li<br>
+                <a href="https://www.rattenstadt.com/" target="_blank" rel="noopener">www.rattenstadt.com</a><br>
+                <a href="mailto:q.li@nyu.edu">q.li@nyu.edu</a></div>
+            <div class="label">Sponsors</div><div class="credit-name">Shawn van Every<br>Jeremy Deutsch</div>
+        </div>
+        <div class="page-foot"><span></span><span class="page-buttons"><button class="button button-quiet" onclick="closeAbout()">← Back</button></span></div>
+    </div>
+</div>
 
 <!-- SAVED GAMES -->
 <div id="screen-saves" class="screen off">
@@ -45,25 +59,21 @@
         <div class="secondary role-lead">Choose a kind of player, then who.</div>
         <div class="role-grid">
             <div class="role-card" id="rc-major" onclick="pickRole('major')">
-                <div class="ico"></div>
                 <h3>Major power</h3>
                 <p>The USA, China, India or the EU: an army, a camp of client states, and the laboratories that build the machines.</p>
                 <div class="tags"><span class="tag">War</span><span class="tag">Diplomacy</span><span class="tag">AI Policy</span><span class="tag">Sanctions</span></div>
             </div>
             <div class="role-card" id="rc-minor" onclick="pickRole('minor')">
-                <div class="ico"></div>
                 <h3>Smaller state</h3>
                 <p>You cannot outspend a giant. Manoeuvre, secrecy and the right patron weigh more than your size.</p>
                 <div class="tags"><span class="tag">Survival</span><span class="tag">Espionage</span><span class="tag">Soft Power</span></div>
             </div>
             <div class="role-card" id="rc-tech" onclick="pickRole('tech')">
-                <div class="ico"></div>
                 <h3>Big Tech company</h3>
                 <p>Build the machines and sell them; lobby or buy the governments meant to regulate you, or sign the AI Safety Treaty and give up the machines it bans.</p>
                 <div class="tags"><span class="tag">Markets</span><span class="tag">Lobbying</span><span class="tag">AI Race</span><span class="tag">Private Army</span></div>
             </div>
             <div class="role-card" id="rc-nsa" onclick="pickRole('nsa')">
-                <div class="ico"></div>
                 <h3>Movement</h3>
                 <p>A church, a network, an army without a state: preach, organise, wait for the crisis, convert a ruler.</p>
                 <div class="tags"><span class="tag">Ideology</span><span class="tag">Influence</span><span class="tag">Disruption</span></div>
@@ -114,7 +124,14 @@
         <button class="tab-btn"        id="tb-tech"     onclick="showTab('tech')" title="Research: the technology tree, what each technology leads to, and your actions on research and AI">Technology</button>
         <button class="tab-btn"        id="tb-ledger"   onclick="showTab('ledger')" title="Every country, corporation and movement in one table; open a row to act on it">Ledger</button>
         <button class="tab-btn"        id="tb-chronicle" onclick="showTab('chronicle')" title="The history so far, and every act of the last seasons">Chronicle</button>
-        <button id="btn-menu" onclick="toggleMenu()" title="Menu: the world stage, the last report, saved games, sound and music">☰</button>
+        <!-- the season ends from every tab; where the window is too narrow for one row, this goes under the tabs -->
+        <span id="navigation-end">
+            <span id="turn-buttons">
+                <button class="button" id="btn-next-year" onclick="endYear()" title="Up to four seasons in a row. It stops after any season with a moment of the world, a decision, great news, a finished focus or a technology, and shows that season's report.">Next year</button>
+                <button class="button button-primary" id="btn-end-season" onclick="endTurn()">End season →</button>
+            </span>
+            <button id="btn-menu" onclick="toggleMenu()" title="Menu: the world stage, the last report, saved games, sound and music">☰</button>
+        </span>
     </nav>
     <div id="menu" class="surface off">
         <button class="button button-quiet menu-item" id="btn-your-actions" onclick="closeMenu(); toggleSelfPanel()" title="What you can do on the world stage. To act on a country, click it on the globe.">On the world stage</button>
@@ -125,10 +142,12 @@
         <button class="button button-quiet menu-item" id="btn-music" onclick="cycleMusicMode()" title="Background music: album, synthesized, or off">Music: album</button>
         <button class="button button-quiet menu-item" id="btn-skip" onclick="skipMusicTrack()" title="Next track">Next track</button>
         <button class="button button-quiet menu-item spinning" id="btn-spin" onclick="toggleSpin()">Stop the globe</button>
+        <select class="language-select menu-item" translate="no" aria-label="Language" onchange="chooseLanguage(this.value)"></select>
+        <div class="menu-rule"></div>
+        <button class="button button-quiet menu-item" onclick="closeMenu(); openAbout()">About</button>
     </div>
 
-    <!-- RIGHT SIDE: a country's panel or the world stage, only when asked for; BOTTOM RIGHT: what waits for you, and the
-         one big button -->
+    <!-- RIGHT SIDE: a country's panel or the world stage, only when asked for; BOTTOM RIGHT: what waits for you -->
     <div id="right-column">
         <!-- your own actions on the world stage -->
         <div id="panel-self" class="side-panel surface off"></div>
@@ -145,10 +164,6 @@
         </div>
         <div id="turn-block">
             <div id="waiting" class="surface"></div>
-            <div class="end-row">
-                <button class="button" id="btn-next-year" onclick="endYear()" title="Up to four seasons in a row. It stops after any season with a moment of the world, a decision, great news, a finished focus or a technology, and shows that season's report.">Next year</button>
-                <button class="button button-primary" id="btn-end-season" onclick="endTurn()">End season →</button>
-            </div>
         </div>
     </div>
 

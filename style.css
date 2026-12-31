@@ -88,6 +88,42 @@ body[data-age="reckoning"] {
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { font-size: var(--size-body); }
+/* Chinese, Japanese and Korean: the Latin letters and figures keep the game's faces; the characters come from the system's
+   own face for the language (the lang of the page is set by i18n.js). */
+html:lang(zh) { --font: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+    --font-display: 'Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+    --font-display-light: 'Bahnschrift Light Condensed', 'Bahnschrift', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif; }
+html:lang(ja) { --font: 'Segoe UI', 'Yu Gothic UI', 'Meiryo', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+    --font-display: 'Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Yu Gothic UI', 'Meiryo', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+    --font-display-light: 'Bahnschrift Light Condensed', 'Bahnschrift', 'Yu Gothic UI', 'Meiryo', 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
+html:lang(ko) { --font: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    --font-display: 'Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    --font-display-light: 'Bahnschrift Light Condensed', 'Bahnschrift', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+/* the choice of language, on the title screen and in the menu: no box, the lettering of the buttons beside it, a small
+   chevron; its list dark, the language in use in gold, the one under the pointer lit */
+.language-select {
+    appearance: none; width: auto; cursor: pointer; color-scheme: dark;
+    font-family: var(--font-display); font-size: var(--size-body); font-weight: var(--weight-normal); letter-spacing: var(--tracking-name); text-transform: uppercase;
+    color: var(--color-text-secondary); border: none; border-radius: 0; outline: none; padding: 9px 34px 9px 16px; text-align: left;
+    background-color: transparent; background-repeat: no-repeat; background-size: 5px 5px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 21px center, right 16px center;
+    transition: color 0.15s;
+}
+.language-select:hover, .language-select:focus-visible { color: var(--color-text); }
+.language-select option { background: var(--color-surface-raised); color: var(--color-text); }
+.language-select option:checked { background: var(--color-accent); color: var(--color-space); }
+@supports (appearance: base-select) {
+    .language-select, .language-select::picker(select) { appearance: base-select; }
+    .language-select { display: inline-flex; align-items: center; }
+    .language-select::picker-icon { display: none; }
+    .language-select::picker(select) { background: var(--color-surface-raised); border: 1px solid var(--color-line); padding: 4px 0; }
+    .language-select option { padding: 7px 16px; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+    .language-select option::checkmark { display: none; }
+    .language-select option:checked { background: transparent; color: var(--color-accent); }
+    .language-select option:hover, .language-select option:focus-visible { background: color-mix(in srgb, var(--color-text) 15%, transparent); color: var(--color-text); }
+    .language-select option:checked:hover { color: var(--color-accent); }
+}
 body {
     font-family: var(--font); font-size: var(--size-body); font-weight: var(--weight-normal); line-height: 1.45;
     color: var(--color-text); background: var(--color-space); overflow: hidden; font-variant-numeric: tabular-nums;
@@ -345,7 +381,8 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 /* ── REMAKE: art, objectives, doctrines, feedback, reports, chronicle, ending ── */
 .art-wide { position: relative; width: 100%; line-height: 0; overflow: hidden; border: 1px solid var(--color-line-faint); background: var(--color-space); }
 .art-wide svg { display: block; width: 100%; height: 100%; }
-.art-title { height: 190px; margin-bottom: 22px; }
+.art-title { aspect-ratio: 2.4; margin-bottom: 22px; }
+.art-title img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .art-event { height: 170px; margin-bottom: 14px; }
 .art-ending { height: 250px; margin-bottom: 20px; }
 .art-thumb { width: 150px; height: 56px; flex: none; }
@@ -497,13 +534,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-link { cursor: pointer; border: 1px solid color-mix(in srgb, var(--color-accent) 40%, transparent); padding: 6px 8px; background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
 .focus-link:hover { background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
 
-/* ── The address of the game as a QR code, above END SEASON: there, and not asking for attention. ── */
-#site-qr, #author-qr { position: absolute; right: 16px; bottom: 64px; width: 62px; height: 62px; z-index: 31; opacity: 0.5; transition: opacity 0.2s; }
-/* The author's own site (the code with the R), to the left of the game's. */
-#author-qr { right: 88px; }
-#site-qr:hover, #author-qr:hover { opacity: 1; }
-@media (max-width: 900px) { #site-qr, #author-qr { display: none; } }
-
 
 
 /* ── The ledger ranks by any column: its titles are buttons, the active one is lit. ── */
@@ -558,7 +588,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #left-column, #right-column { position: absolute; z-index: 30; display: flex; flex-direction: column; gap: 14px; pointer-events: none; }
 #left-column > *, #right-column > * { pointer-events: auto; }
 #left-column { left: 28px; top: 26px; bottom: 26px; width: 380px; }
-#right-column { right: 28px; top: 92px; bottom: 26px; width: 430px; }
+#right-column { right: 28px; top: calc(var(--navigation-bottom) + 26px); bottom: 26px; width: 430px; }
 
 /* top left: the date, the age, the player and the power, research, the world */
 #status-block { flex: none; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 18px 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -598,17 +628,34 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .news-more { position: absolute; right: 20px; top: 18px; background: none; border: none; padding: 0; font-family: var(--font-display); font-size: var(--size-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-text-secondary); cursor: pointer; }
 .news-more:hover { color: var(--color-text); }
 
-/* top right: the six tabs as a console strip, a gold diamond where something waits, and the menu */
-#navigation { position: absolute; z-index: 50; right: 28px; top: 26px; display: flex; align-items: center; gap: 2px; }
+/* top right: the six tabs as a console strip, a gold diamond where something waits, END SEASON and the menu. The strip
+   keeps clear of the status block at the left; where one row is too wide, END SEASON and the menu go to a second row,
+   and what sits under the strip moves down with it (main.js sets --status-block-right and --navigation-bottom). */
+:root { --navigation-bottom: 66px; --status-block-right: 408px; }
+#navigation { position: absolute; z-index: 50; right: 28px; top: 26px; max-width: calc(100% - 28px - var(--status-block-right) - 16px); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 2px; }
+#navigation-end { display: flex; align-items: center; }
 .tab-btn { padding: 8px 14px; border: none; border-radius: 0; background: transparent; font-family: var(--font-display); font-size: var(--size-body); letter-spacing: 0.18em; text-transform: uppercase;
     color: var(--color-text-muted); cursor: pointer; white-space: nowrap; transition: color 0.15s; }
 .tab-btn:hover { color: var(--color-text); }
 .tab-btn.active { color: var(--color-text); box-shadow: inset 0 -2px 0 var(--color-line-strong); }
 .tab-dot { display: inline-block; width: 6px; height: 6px; margin-left: 8px; vertical-align: 3px; transform: rotate(45deg); background: var(--color-accent);
     box-shadow: 0 0 8px var(--color-accent); }
+/* END SEASON and NEXT YEAR at the end of the tabs, before the menu, so that the season ends from every tab */
+#turn-buttons { display: flex; align-items: center; gap: 6px; margin-left: 14px; }
+#turn-buttons .button[hidden] { display: none; }
+#btn-next-year { color: var(--color-text-muted); padding: 7px 14px; }
+#btn-next-year:hover { color: var(--color-text); }
+#btn-end-season { font-size: var(--size-strong); letter-spacing: 0.16em; padding: 7px 18px; white-space: nowrap; }
+/* a laptop: the tabs sit closer, so that the strip keeps to one row where it can */
+@media (max-width: 1700px) and (min-width: 821px) {
+    .tab-btn { padding: 8px 8px; letter-spacing: 0.08em; }
+    #turn-buttons { margin-left: 8px; }
+    #btn-next-year { padding: 7px 10px; }
+    #btn-end-season { letter-spacing: 0.08em; padding: 7px 14px; }
+}
 #btn-menu { margin-left: 8px; padding: 2px 10px; border: none; background: none; color: var(--color-text-secondary); font-size: var(--size-title); line-height: 1; cursor: pointer; }
 #btn-menu:hover { color: var(--color-text); }
-#menu { position: absolute; z-index: 55; right: 28px; top: 74px; width: 270px; padding: 10px; display: flex; flex-direction: column; gap: 2px; background: var(--frame-corners), var(--panel-shade-dense); border: 1px solid var(--color-line-faint); }
+#menu { position: absolute; z-index: 55; right: 28px; top: calc(var(--navigation-bottom) + 8px); width: 270px; padding: 10px; display: flex; flex-direction: column; gap: 2px; background: var(--frame-corners), var(--panel-shade-dense); border: 1px solid var(--color-line-faint); }
 #menu.off { display: none; }
 .menu-item { justify-content: flex-start; width: 100%; }
 .menu-rule { height: 1px; background: var(--color-line-faint); margin: 6px 4px; }
@@ -676,8 +723,8 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .act-go { margin-left: 8px; font-size: var(--size-label); color: var(--color-text-secondary); }
 .act-btn:hover .act-go { color: var(--color-accent); }
 
-/* bottom right: the orders. The first thing waiting is the one gold thing on the screen; the rest are quiet lines;
-   NEXT YEAR and END SEASON under them. END SEASON glows only when nothing waits. */
+/* bottom right: the orders. The first thing waiting is the one gold thing on the screen; the rest are quiet lines.
+   END SEASON, in the row of tabs, glows only when nothing waits. */
 #turn-block { flex: none; margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; background: var(--frame-corners), var(--panel-shade); }
 #waiting { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; padding: 0; background: none; }
 #waiting > .label { margin-bottom: 4px; }
@@ -700,11 +747,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     text-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent); }
 .waiting-item-first:hover .waiting-name { color: var(--color-text); }
 .waiting-none { font-size: var(--size-label); color: var(--color-text-muted); }
-.end-row { display: flex; gap: 10px; align-items: stretch; }
-.end-row .button[hidden] { display: none; }
-#btn-next-year { color: var(--color-text-muted); padding: 12px 16px; }
-#btn-next-year:hover { color: var(--color-text); }
-#btn-end-season { flex: 1; font-size: var(--size-title); letter-spacing: 0.16em; padding: 12px 18px; }
 
 /* while a panel is open, WAITING FOR YOU folds to one line, its most urgent item, so that the panel has the room */
 #right-column:has(.side-panel:not(.off)) .waiting-item:not(.waiting-item-first),
@@ -716,7 +758,6 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #right-column:has(.side-panel:not(.off)) .waiting-item-first .waiting-name { flex: 1; min-width: 0; font-size: var(--size-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #right-column:has(.side-panel:not(.off)) .waiting-item-first .waiting-go { font-size: var(--size-body); }
 #right-column:has(.side-panel:not(.off)) .waiting-item-first .waiting-kind { flex: none; }
-#right-column:has(.side-panel:not(.off)) #btn-end-season { font-size: var(--size-strong); padding: 10px 14px; }
 
 /* bottom centre: how the globe is coloured, a quiet row of tracked words, its legend above it */
 #map-views { position: fixed; z-index: 30; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: calc(100vw - 2 * 28px - 380px - 430px - 2 * 16px); pointer-events: none; }
@@ -734,7 +775,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 /* it stands beside the clock of the world, clear of the tabs; on a narrower screen under them */
 /* The wars, centred over the globe below the tabs. Every row is the same grid, so that several wars line up: the attacker
    ends where the bar begins, the defender begins where it ends, and the line of morale and years sits centred beneath. */
-#war-strip { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: 84px; display: flex; flex-direction: column; gap: 6px; align-items: center; max-height: 40vh; overflow-y: auto; }
+#war-strip { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(var(--navigation-bottom) + 18px); display: flex; flex-direction: column; gap: 6px; align-items: center; max-height: 40vh; overflow-y: auto; }
 #war-strip:empty { display: none; }
 .war-row { display: grid; grid-template-columns: 210px 140px 210px; align-items: center; column-gap: 14px; row-gap: 4px; padding: 8px 16px; white-space: nowrap; background: var(--panel-shade-dense); border: 1px solid var(--color-line-faint); border-left: 2px solid var(--color-bad); border-radius: 0; cursor: pointer;
     font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -763,7 +804,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
        console. Each board: one head with its name and the few numbers that matter, large; then sections, each with a
        tracked label; a number is a row, a word first and the number right-aligned; the actions stand under their numbers.
        Console tabs choose what a board shows. ═══ */
-.board { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 25; padding-top: 92px; overflow-y: auto; background: var(--screen-texture), var(--color-space); }
+.board { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 25; padding-top: calc(var(--navigation-bottom) + 26px); overflow-y: auto; background: var(--screen-texture), var(--color-space); }
 .board.off, #tech-overlay.off { display: none; }
 .brd-body { padding: 0 28px 24px; }
 .dom-empty { padding: 32px; color: var(--color-text-muted); }
@@ -873,6 +914,8 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #focus-body.fills-board { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 28px 14px; }
 /* Each tree takes as much width as it has columns, so a column is equally wide in both. */
 .focus-board { --focus-box-gap: 20px; --focus-box-height: 86px; --focus-badge-size: 42px; --focus-row-label-width: 108px; position: relative; flex: 1; min-height: 0; display: flex; gap: 28px; }
+/* the word between two boxes is longer than "or" in these languages */
+html:lang(de) .focus-board, html:lang(ru) .focus-board, html:lang(ja) .focus-board, html:lang(ko) .focus-board { --focus-box-gap: 38px; }
 /* each tree first takes its column of row names, then a share of the rest by its number of columns, so the columns of both trees are equally wide */
 .focus-tree-panel { flex: var(--column-count) 1 var(--focus-row-label-width); min-width: 0; display: flex; flex-direction: column; }
 .focus-tree-title { flex: none; height: 52px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding-bottom: 8px; cursor: help; }
@@ -888,22 +931,24 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-tree { position: relative; flex: none; margin-left: var(--focus-row-label-width); height: calc(100% * var(--row-count) / var(--board-row-count)); display: grid; grid-template-rows: repeat(var(--row-count), minmax(0, 1fr)); }
 .focus-row-band { position: relative; min-height: 0; }
 .focus-row-label { position: absolute; right: calc(100% + 14px); width: calc(var(--focus-row-label-width) - 14px); top: var(--focus-line-space, 18px); bottom: 0; display: flex; align-items: center;
-    font-family: var(--font-display); font-size: var(--size-label); line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
+    font-family: var(--font-display); font-size: var(--size-label); line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted);
+    overflow-wrap: anywhere; hyphens: auto; }
 .focus-lines { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
 .focus-line { fill: none; stroke: color-mix(in srgb, var(--color-text) 34%, transparent); stroke-width: 1; }
 .focus-line.walked { stroke: var(--color-good); stroke-width: 2; }
 .focus-line.dead { stroke: color-mix(in srgb, var(--color-text) 10%, transparent); }
 .focus-line.linked { stroke: var(--color-text); stroke-width: 2; stroke-dasharray: 5 4; }
-/* A focus, as on a war-room board: an emblem (its picture in a round badge) over a name plate. Its state is its colour:
+/* A focus, as on a war-room board: an emblem (its picture in a metal badge, drawn in art.js) over a name plate. Its state is its colour:
    gold may be begun now, bright is under way, green is done, grey is not yet open, struck through is closed for good.
    Its seasons and price are in its card and its hover text. */
 .focus-node { position: absolute; z-index: 3; width: var(--focus-box-width, calc(100% / var(--column-count) - var(--focus-box-gap))); height: var(--focus-box-height);
     display: flex; flex-direction: column; align-items: center; padding: 0; overflow: visible;
     font-family: inherit; text-align: center; background: none; border: none; color: var(--color-text-secondary); cursor: pointer; }
-.focus-node-badge { position: relative; z-index: 1; flex: none; width: var(--focus-badge-size); height: var(--focus-badge-size); display: grid; place-items: center; border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-text) 12%, var(--color-space)), var(--color-space) 75%); border: 1px solid var(--color-line);
-    transition: border-color 0.15s, box-shadow 0.15s; }
-.focus-node-icon { width: 64%; height: 64%; line-height: 0; }
+/* The badge stands on the square of --focus-badge-size, drawn a quarter larger than it and growing upwards, into the space
+   where the lines come in, so that it never covers the name. (Its drawing runs from -16 to 80 across and from -12 to 72
+   down; its square, 0 to 64, is scaled by 1.25 about the middle of its foot.) Its state shows as a glow around it. */
+.focus-node-badge { position: relative; z-index: 1; flex: none; width: var(--focus-badge-size); height: var(--focus-badge-size); }
+.focus-node-icon { position: absolute; left: -43.75%; top: -48.44%; width: 187.5%; height: 164.06%; line-height: 0; transition: filter 0.15s; }
 .focus-node-icon svg { width: 100%; height: 100%; }
 /* the plate tucks under the emblem; the name centred on it */
 .focus-node-plate { position: relative; flex: 1; min-height: 0; align-self: stretch; margin-top: -6px; display: flex; flex-direction: column; justify-content: center; gap: 0;
@@ -911,45 +956,43 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .focus-node-name { font-size: var(--size-body); line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .focus-board.low-boxes .focus-node-name { font-size: var(--size-label); line-height: 16px; }
 .focus-node:hover .focus-node-plate { background: color-mix(in srgb, var(--color-text) 9%, var(--color-space)); }
-.focus-node:hover .focus-node-badge { border-color: var(--color-text-secondary); }
+.focus-node:hover .focus-node-icon { filter: brightness(1.18); }
 /* not yet open: it recedes, a faint plate, a muted name and a grey emblem */
 .focus-node.locked { color: var(--color-text-muted); }
 .focus-node.locked .focus-node-plate { border-color: var(--color-line-faint); background: var(--color-space); }
-.focus-node.locked .focus-node-badge { border-color: var(--color-line-faint); }
-.focus-node.locked .focus-node-icon { opacity: 0.45; filter: grayscale(1); }
+.focus-node.locked .focus-node-icon { opacity: 0.55; filter: grayscale(1); }
 .focus-node.available { color: var(--color-text); }
-.focus-node.available .focus-node-plate, .focus-node.available .focus-node-badge { border-color: var(--color-text-secondary); }
+.focus-node.available .focus-node-plate { border-color: var(--color-text-secondary); }
 /* open while nothing is under way: gold, the one thing to do now */
-.focus-board.idle .focus-node.available .focus-node-badge { border-color: var(--color-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.focus-board.idle .focus-node.available .focus-node-icon { filter: drop-shadow(0 0 5px var(--color-accent)); }
 .focus-board.idle .focus-node.available .focus-node-plate { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, var(--color-space)); }
 .focus-board.idle .focus-node.available:hover .focus-node-plate { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-space)); }
 /* under way: bright, a soft glow, and the seasons done as a bar along the foot of the plate */
 .focus-node.current { color: var(--color-text); }
-.focus-node.current .focus-node-badge { border: 2px solid var(--color-text); box-shadow: 0 0 16px color-mix(in srgb, var(--color-text) 35%, transparent); }
+.focus-node.current .focus-node-icon { filter: drop-shadow(0 0 5px var(--color-text)); }
 .focus-node.current .focus-node-plate { border-color: var(--color-text); background: color-mix(in srgb, var(--color-text) 10%, var(--color-space)); }
 .focus-node-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--color-line-faint); }
 .focus-node-progress-fill { display: block; height: 100%; background: var(--color-text); }
 /* done: green, with a check on the emblem */
 .focus-node.done { color: var(--color-text); }
-.focus-node.done .focus-node-badge { border: 2px solid var(--color-good); background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-good) 28%, var(--color-space)), var(--color-space) 80%); }
-.focus-node.done .focus-node-badge::after { content: '✔'; position: absolute; right: -6px; bottom: -2px; font-size: var(--size-label); line-height: 1; color: var(--color-good); }
+.focus-node.done .focus-node-icon { filter: drop-shadow(0 0 4px var(--color-good)); }
+.focus-node.done .focus-node-badge::after { content: '✔'; position: absolute; z-index: 1; right: -14px; bottom: 0; font-size: var(--size-label); line-height: 1; color: var(--color-good); text-shadow: 0 0 3px var(--color-space), 0 0 3px var(--color-space); }
 .focus-node.done .focus-node-plate { border-color: var(--color-good); background: color-mix(in srgb, var(--color-good) 12%, var(--color-space)); }
 .focus-node.closed { color: var(--color-text-muted); }
-.focus-node.closed .focus-node-badge { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); }
 .focus-node.closed .focus-node-icon { opacity: 0.3; filter: grayscale(1); }
 .focus-node.closed .focus-node-plate { border-style: dashed; border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); background: var(--color-space); }
 .focus-node.closed .focus-node-name { text-decoration: line-through; }
-/* the focus whose card is open: a ring around its plate and its emblem, never a larger focus */
+/* the focus whose card is open: a ring around its plate and a white outline around its badge, never a larger focus */
 .focus-node.selected .focus-node-plate { outline: 2px solid var(--color-text); outline-offset: 2px; }
-.focus-node.selected .focus-node-badge { box-shadow: 0 0 0 3px var(--color-space), 0 0 0 5px var(--color-text); }
+.focus-node.selected .focus-node-icon { filter: drop-shadow(0 0 1px var(--color-text)) drop-shadow(0 0 1px var(--color-text)) drop-shadow(0 0 4px var(--color-text)); }
 /* between two answers that close each other: a quiet "or", the words of a choice, not an alarm */
-.focus-cross { position: absolute; z-index: 3; font-family: var(--font-display); font-size: var(--size-label); line-height: 1; color: var(--color-text-secondary); cursor: help; }
+.focus-cross { position: absolute; z-index: 4; transform: translate(-50%, -50%); padding: 1px 3px; background: var(--color-space); font-family: var(--font-display); font-size: var(--size-label); line-height: 1; color: var(--color-text-secondary); cursor: help; }
 .focus-foot-note { flex: none; padding-top: 12px; max-width: 900px; }
 /* The card of one focus, on the far side of the board from it */
 .focus-popover { position: absolute; z-index: 20; width: 380px; max-height: 100%; display: flex; flex-direction: column;
     background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
 .focus-popover-head { flex: none; display: flex; gap: 14px; align-items: flex-start; padding: 18px 14px 12px 20px; }
-.focus-popover-icon { width: 52px; height: 52px; flex: none; line-height: 0; }
+.focus-popover-icon { width: 64px; height: 56px; flex: none; line-height: 0; }
 .focus-popover-icon svg { width: 100%; height: 100%; }
 .focus-popover-icon.closed { opacity: 0.4; filter: grayscale(1); }
 .focus-popover-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1026,7 +1069,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .chron-effects { margin-top: 4px; color: var(--color-text-muted); }
 
 /* TECHNOLOGY: one line of what is in research above the tree; the tree; beside it the technology in view over the actions */
-#tech-overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; padding-top: 92px; background: var(--screen-texture), var(--color-space); }
+#tech-overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; padding-top: calc(var(--navigation-bottom) + 26px); background: var(--screen-texture), var(--color-space); }
 #tc-hdr { flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 12px; }
 #tc-status { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px 12px; overflow: hidden; white-space: nowrap; }
 #tc-status > * { flex: none; }
@@ -1131,6 +1174,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #hud[data-guide-hidden~="actions"] #btn-your-actions,
 #hud[data-guide-hidden~="actions"] #status-flag,
 #hud[data-guide-hidden~="endSeason"] #turn-block,
+#hud[data-guide-hidden~="endSeason"] #turn-buttons,
 #hud[data-guide-hidden~="log"] #event-log,
 #hud[data-guide-hidden~="reportButton"] #btn-last-report,
 #hud[data-guide-hidden~="tech"] #tb-tech,
@@ -1144,12 +1188,16 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 #hud[data-guide-hidden~="machines"] #gauge-machine-danger,
 #hud[data-guide-hidden~="wars"] #war-strip { display: none !important; }
 
-/* a phone: the tabs along the top, the status block under them, WAITING FOR YOU and END SEASON along the bottom; a
-   country's panel covers the space between */
+/* a phone: the tabs along the top, END SEASON and the menu held at its right end, the status block under them, WAITING
+   FOR YOU along the bottom; a country's panel covers the space between */
 @media (max-width: 820px) {
-    #navigation { left: 0; right: 0; top: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; background: var(--panel-shade-dense); border-bottom: 1px solid var(--color-line); }
+    #navigation { left: 0; right: 0; top: 0; max-width: none; flex-wrap: nowrap; justify-content: flex-start; gap: 2px; padding: 4px; overflow-x: auto; scrollbar-width: none; background: var(--panel-shade-dense); border-bottom: 1px solid var(--color-line); }
+    #navigation-end { display: contents; }
     .tab-btn { padding: 8px 9px; }
-    #btn-menu { position: sticky; right: 0; margin-left: auto; background: var(--color-surface-raised); }
+    #turn-buttons { display: contents; }
+    #btn-next-year { margin-left: auto; padding: 6px 10px; }
+    #btn-end-season { position: sticky; right: 40px; padding: 6px 12px; letter-spacing: 0.08em; background-color: var(--color-surface-raised); }
+    #btn-menu { position: sticky; right: 0; width: 40px; margin-left: 0; background: var(--color-surface-raised); }
     #menu { right: 8px; top: 52px; }
     #left-column { left: 8px; right: 8px; top: 52px; bottom: auto; width: auto; gap: 8px; }
     #right-column { left: 8px; right: 8px; top: 52px; bottom: 8px; width: auto; gap: 8px; }
@@ -1338,13 +1386,21 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .role-title { text-align: center; font-size: var(--size-date); line-height: 1; text-transform: uppercase; }
 .role-lead { text-align: center; margin: 10px 0 26px; }
 .role-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
-.role-card { display: flex; flex-direction: column; gap: 10px; padding: 22px; border: 1px solid var(--color-line-faint); border-radius: 0; background: var(--panel-shade-dense); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-.role-card:hover { border-color: var(--color-line); }
-.role-card.sel { border-color: var(--color-line); background: var(--frame-corners), linear-gradient(rgba(223, 233, 245, 0.06), rgba(223, 233, 245, 0.06)), var(--panel-shade-dense); }
-.role-card .ico { width: 64px; height: 64px; line-height: 0; }
-.role-card .ico svg { width: 100%; height: 100%; }
+/* A tall card with its whole picture (2:3) at the top: the name, the text and the tags on a dark fade over its lower part */
+.role-card { aspect-ratio: 1 / 2; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 22px; border: 1px solid var(--color-line-faint); border-radius: 0;
+    background: linear-gradient(to bottom, transparent 50%, rgba(5, 9, 19, 0.85) 66%, rgba(5, 9, 19, 0.97) 76%), var(--role-picture) center top / 100% auto no-repeat, var(--panel-shade-dense);
+    cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.role-card:hover { border-color: var(--color-line); transform: translateY(-3px); }
+.role-card.sel { border-color: var(--color-accent); box-shadow: 0 0 24px color-mix(in srgb, var(--color-accent) 30%, transparent); }
+#rc-major { --role-picture: url('images/role_major.jpg'); }
+#rc-minor { --role-picture: url('images/role_minor.jpg'); }
+#rc-tech { --role-picture: url('images/role_tech.jpg'); }
+#rc-nsa { --role-picture: url('images/role_movement.jpg'); }
 .role-card h3 { font-family: var(--font-display); font-size: var(--size-title); font-weight: var(--weight-normal); line-height: 1.1; letter-spacing: 0.06em; text-transform: uppercase; }
-.role-card p { flex: 1; color: var(--color-text-secondary); }
+.role-card p { min-height: calc(5 * 1.45em); color: var(--color-text-secondary); }
+/* the same rows on every card, so the names, the texts and the tags line up across the four */
+.role-card h3 { min-height: 2.2em; display: flex; align-items: flex-end; }
+.role-card .tags { min-height: 3.4em; align-content: flex-start; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .tag { font-family: var(--font-display); font-size: var(--size-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-text-muted); }
 #sub-select { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 36px; }
@@ -1371,7 +1427,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 .problem { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--color-line-faint); border-radius: 0; background: var(--panel-shade-dense); cursor: help; }
 .problem:hover { border-color: var(--color-line); }
 .problem .strong { font-family: var(--font-display); font-weight: var(--weight-normal); letter-spacing: 0.06em; text-transform: uppercase; }
-.problem-icon { width: 44px; height: 44px; flex: none; line-height: 0; }
+.problem-icon { width: 56px; height: 49px; flex: none; line-height: 0; }
 .problem-icon svg { width: 100%; height: 100%; }
 .brief .doc-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 /* the cards of the doctrines share their six rows (head, description, three perks, footer), so each row starts at the same height */
@@ -1386,6 +1442,14 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 
 /* the saved games */
 #screen-saves { z-index: 75; }
+/* who made the game: the name of the game, then each part and its people in two columns */
+#screen-about .box { width: 100%; max-width: 560px; padding: 32px 36px; display: flex; flex-direction: column; gap: 18px;
+    background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line-faint); border-radius: 0; }
+.about-title { font-size: var(--size-date); white-space: normal; margin: 0; }
+.credits { display: grid; grid-template-columns: auto 1fr; gap: 14px 28px; align-items: baseline; }
+.credit-name { font-size: var(--size-strong); line-height: 1.6; color: var(--color-text); }
+.credit-name a { color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-line); }
+.credit-name a:hover { color: var(--color-text); }
 #screen-saves .box { width: 100%; max-width: 680px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 32px 36px; display: flex; flex-direction: column; gap: 14px;
     background: var(--frame-corners), var(--panel-shade-dense), var(--color-space); border: 1px solid var(--color-line-faint); border-radius: 0; }
 #saves-body > .title { font-size: var(--size-display); line-height: 1; text-transform: uppercase; }
@@ -1456,7 +1520,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     .page-buttons .button { flex: 1; }
     #screen-intro { align-items: flex-start; overflow-y: auto; }
     #screen-intro .box { padding: 16px 16px 28px; }
-    #screen-intro .art-title { height: 110px; margin-bottom: 12px; }
+    #screen-intro .art-title { margin-bottom: 12px; }
     #screen-intro .game-title { font-size: var(--size-date); white-space: normal; }
     #screen-intro .game-sub { margin-bottom: 16px; }
     /* the two buttons before the story, so that both are in view at once */
@@ -1465,8 +1529,8 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
     #screen-role .box { padding: 16px; }
     .role-title { font-size: var(--size-display); }
     .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .role-card { padding: 12px; }
-    .role-card .ico { width: 44px; height: 44px; }
+    .role-card { aspect-ratio: 2 / 3; padding: 12px; }
+    .role-card h3, .role-card p, .role-card .tags { min-height: 0; }
     .role-card h3 { font-size: var(--size-strong); }
     .role-card p, .role-card .tags { display: none; }
     .brief.on { padding: 12px; }
@@ -1497,7 +1561,7 @@ input[type=number].fi::-webkit-inner-spin-button { -webkit-appearance:none; }
 
 /* ── The war room: one war in full (main.js warRoomHtml) ── */
 /* below the navigation bar, which stays above every dialog */
-#war-panel { --frame-color: var(--color-bad); width: min(1000px, calc(100% - 48px)); inset: 88px 0 24px 0; max-height: calc(100% - 112px); }
+#war-panel { --frame-color: var(--color-bad); width: min(1000px, calc(100% - 48px)); inset: calc(var(--navigation-bottom) + 22px) 0 24px 0; max-height: calc(100% - var(--navigation-bottom) - 46px); }
 .war-room-against { font-family: var(--font-display-light); color: var(--color-text-secondary); }
 .war-room-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 .war-room-side { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 2px solid var(--data-war-attacker); }

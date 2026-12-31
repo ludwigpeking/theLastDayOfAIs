@@ -1987,11 +1987,11 @@ function generatedSigil(randomGenerator, accent, pale) {
         circle(32, 32, 3, pale) + circle(32, 32, 27.5, 'none', strokeAttributes(accent, 0.8) + ' stroke-dasharray="' + numbers(randomBetween(randomGenerator, 2, 12), randomBetween(randomGenerator, 2, 6)) + '"' + withOpacity(0.7));
 }
 
-export function doctrineIconSvg(doctrineId) {
+// The colour of a doctrine and a drawer of its picture (accent, pale) => markup, the same every time for one doctrine.
+function doctrinePicture(doctrineId) {
     const identifier = String(doctrineId === undefined || doctrineId === null ? '' : doctrineId).toLowerCase();
     const seed = hashString('doctrine|' + identifier);
     const randomGenerator = createRandomGenerator(seed);
-    const prefix = 'dc' + seed.toString(36);
     const accent = pickFrom(randomGenerator, [PALETTE.blue, PALETTE.teal, PALETTE.orange, PALETTE.gold, PALETTE.violet, PALETTE.blue, PALETTE.teal]);
     let motifName = null;
     for (let ruleIndex = 0; ruleIndex < DOCTRINE_KEYWORDS.length && !motifName; ruleIndex += 1) {
@@ -1999,7 +1999,15 @@ export function doctrineIconSvg(doctrineId) {
             motifName = pickFrom(randomGenerator, DOCTRINE_KEYWORDS[ruleIndex][1]);
         }
     }
-    const iconMarkup = motifName ? (DOCTRINE_ICON_DRAWERS[motifName] || FOCUS_ICON_DRAWERS[motifName])(accent, PALETTE.pale) : generatedSigil(randomGenerator, accent, PALETTE.pale);
+    const drawer = motifName ? (DOCTRINE_ICON_DRAWERS[motifName] || FOCUS_ICON_DRAWERS[motifName]) : function (pictureAccent, pale) { return generatedSigil(randomGenerator, pictureAccent, pale); };
+    return { seed: seed, accent: accent, drawer: drawer };
+}
+
+export function doctrineIconSvg(doctrineId) {
+    const picture = doctrinePicture(doctrineId);
+    const accent = picture.accent;
+    const prefix = 'dc' + picture.seed.toString(36);
+    const iconMarkup = picture.drawer(accent, PALETTE.pale);
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
         radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
         rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
@@ -2163,17 +2171,162 @@ const FOCUS_ICON_DRAWERS = {
 
 const FOCUS_ICON_TONES = { problem: PALETTE.orange, answer: PALETTE.blue, goal: PALETTE.gold };
 
-// The icon of one focus. `tone` says what kind of box it is: 'problem', 'answer' or 'goal'.
+// ---------------------------------------------------------------------------
+// Focus badges: the picture of a focus set in an enamelled metal badge, as on a medal or an order. The kind of focus
+// gives the badge: a problem is a bronze shield on crossed swords; an answer a steel seal in silver laurels on a blue
+// ribbon; a goal a gold medal on a sunburst, in a laurel wreath, on a red ribbon, under a star.
+// The badge is drawn on the 64 x 64 square of the old icon (its medallion fills it) and reaches out of it on all sides:
+// the viewBox runs from -16 to 80 across and from -12 to 72 down.
+// ---------------------------------------------------------------------------
+
+const BADGE_VIEW_BOX = '-16 -12 96 84';
+const BADGE_CENTER_X = 32;
+const BADGE_CENTER_Y = 30;
+// the metals, from the lit top edge to the shaded foot
+const BADGE_METALS = {
+    gold: [[0, '#fff3c4'], [0.35, '#eac463'], [0.7, '#a8781e'], [1, '#553807']],
+    steel: [[0, '#f4f8fc'], [0.35, '#bccbdb'], [0.7, '#6c8198'], [1, '#26364a']],
+    bronze: [[0, '#ffdcbc'], [0.35, '#d98c52'], [0.7, '#8c4a1f'], [1, '#3a1a06']]
+};
+const BADGE_KINDS = {
+    problem: { metal: 'bronze', ribbon: null },
+    answer: { metal: 'steel', ribbon: PALETTE.blue },
+    goal: { metal: 'gold', ribbon: PALETTE.red },
+    direction: { metal: 'steel', ribbon: null }
+};
+const BADGE_OUTLINE = strokeAttributes(PALETTE.night, 1.1) + ' stroke-linejoin="round"';
+
+// A laurel branch up one side of the medallion: a stem along an arc, from near the foot (180 degrees, measured clockwise
+// from the top) to `endDegrees`, with pairs of leaves pointing on towards its tip, and one leaf at the tip.
+function laurelBranch(startDegrees, endDegrees, arcRadius, leafFill) {
+    const leafOutline = strokeAttributes(PALETTE.night, 0.6);
+    const pointAt = function (angleDegrees) {
+        const angleRadians = angleDegrees * Math.PI / 180;
+        return [BADGE_CENTER_X + Math.sin(angleRadians) * arcRadius, BADGE_CENTER_Y - Math.cos(angleRadians) * arcRadius];
+    };
+    const startPoint = pointAt(startDegrees);
+    const endPoint = pointAt(endDegrees);
+    const sweepFlag = endDegrees > startDegrees ? 1 : 0;
+    let markup = strokedPath('M' + numbers(startPoint[0], startPoint[1]) + 'A' + numbers(arcRadius, arcRadius) + ' 0 0 ' + sweepFlag + ' ' + numbers(endPoint[0], endPoint[1]), leafFill, 1.4);
+    const pairCount = 6;
+    for (let pairIndex = 0; pairIndex <= pairCount; pairIndex += 1) {
+        const angleDegrees = startDegrees + (endDegrees - startDegrees) * pairIndex / pairCount;
+        const point = pointAt(angleDegrees);
+        // the direction of the stem here, towards the tip
+        const stemDegrees = endDegrees > startDegrees ? angleDegrees : angleDegrees + 180;
+        const leafLength = 4.4 - pairIndex * 0.22;
+        const leaf = function (spreadDegrees) {
+            return group('rotate(' + spreadDegrees + ')', ellipse(leafLength, 0, leafLength, 1.8, leafFill, leafOutline));
+        };
+        const leaves = pairIndex === pairCount ? leaf(0) : leaf(-40) + leaf(40);
+        markup += group('translate(' + numbers(point[0], point[1]) + ') rotate(' + formatNumber(stemDegrees) + ')', leaves);
+    }
+    return markup;
+}
+
+// A ribbon across the foot of the badge, its two ends folded behind and cut in a swallowtail.
+function badgeRibbon(ribbonColor) {
+    const bandColor = mixColors(ribbonColor, PALETTE.night, 0.25);
+    const tailColor = mixColors(ribbonColor, PALETTE.night, 0.55);
+    return polygon([-8, 55, 10, 53, 10, 64, -8, 67, -3, 61], tailColor, BADGE_OUTLINE) +
+        polygon([72, 55, 54, 53, 54, 64, 72, 67, 67, 61], tailColor, BADGE_OUTLINE) +
+        filledPath('M6 52Q32 60 58 52L58 61Q32 69 6 61Z', bandColor, BADGE_OUTLINE) +
+        strokedPath('M8 54.4Q32 62 56 54.4', mixColors(ribbonColor, PALETTE.white, 0.45), 0.9, withOpacity(0.7));
+}
+
+// The round field of enamel inside a rim, with a gloss across its top.
+function enamelDisc(fieldRadius, fieldFill) {
+    return circle(BADGE_CENTER_X, BADGE_CENTER_Y, fieldRadius, fieldFill, BADGE_OUTLINE) +
+        circle(BADGE_CENTER_X, BADGE_CENTER_Y, fieldRadius - 1.4, 'none', strokeAttributes(PALETTE.white, 0.6) + withOpacity(0.25)) +
+        ellipse(BADGE_CENTER_X, BADGE_CENTER_Y - fieldRadius * 0.5, fieldRadius * 0.7, fieldRadius * 0.32, PALETTE.white, withOpacity(0.1));
+}
+
+function crossedSwords(steelFill) {
+    let markup = '';
+    for (const side of [-1, 1]) {
+        // a sword from its point, high on one side, down across the badge to its hilt low on the other
+        const transform = 'rotate(' + (side * 42) + ' ' + numbers(BADGE_CENTER_X, BADGE_CENTER_Y) + ')';
+        markup += group(transform,
+            filledPath('M32 -10L35 -5V52H29V-5Z', steelFill, BADGE_OUTLINE) +
+            rect(23, 52, 18, 3.6, steelFill, BADGE_OUTLINE + ' rx="1.2"') +
+            rect(30.4, 55.6, 3.2, 8, PALETTE.slate, BADGE_OUTLINE) + circle(32, 65.4, 2.6, steelFill, BADGE_OUTLINE));
+    }
+    return markup;
+}
+
+// A pair of spread wings behind the medallion, four feathers a side.
+function spreadWings(featherFill) {
+    let featherMarkup = '';
+    for (let featherIndex = 0; featherIndex < 4; featherIndex += 1) {
+        const featherLength = 26 - featherIndex * 3.5;
+        const featherDegrees = -32 + featherIndex * 20;
+        featherMarkup += group('translate(' + numbers(BADGE_CENTER_X + 14, BADGE_CENTER_Y - 2) + ') rotate(' + featherDegrees + ')',
+            filledPath('M0 -3.2C' + numbers(featherLength * 0.5, -5.4, featherLength * 0.85, -3.6, featherLength, 0) + 'C' + numbers(featherLength * 0.8, 2.6, featherLength * 0.4, 3.6, 0, 3.2) + 'Z', featherFill, BADGE_OUTLINE.replace('1.1', '0.7')));
+    }
+    return featherMarkup + group('translate(' + (2 * BADGE_CENTER_X) + ' 0) scale(-1 1)', featherMarkup);
+}
+
+// The badge of one focus. `tone` says what kind of box it is: 'problem', 'answer' or 'goal'.
 export function focusIconSvg(iconName, tone) {
-    const accent = FOCUS_ICON_TONES[tone] || PALETTE.blue;
-    const seed = hashString('focus|' + iconName + '|' + tone);
-    const prefix = 'fc' + seed.toString(36);
+    const kindName = BADGE_KINDS[tone] ? tone : 'answer';
     const drawer = FOCUS_ICON_DRAWERS[iconName] || DOCTRINE_ICON_DRAWERS[iconName];
-    const iconMarkup = drawer ? drawer(accent, PALETTE.pale) : generatedSigil(createRandomGenerator(seed), accent, PALETTE.pale);
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-hidden="true"><defs>' +
-        radialGradient(prefix + 'back', 32, 26, 44, [[0, mixColors(PALETTE.navy, accent, 0.2)], [1, PALETTE.ink]]) + '</defs>' +
-        rect(1, 1, 62, 62, 'url(#' + prefix + 'back)', strokeAttributes(accent, 1) + ' stroke-opacity="0.45"') +
-        iconMarkup + '</svg>';
+    const seed = hashString('focus|' + iconName + '|' + kindName);
+    return focusBadgeSvg(kindName, FOCUS_ICON_TONES[kindName], drawer || function (pictureAccent, pale) { return generatedSigil(createRandomGenerator(seed), pictureAccent, pale); });
+}
+
+// The badge of a direction, the focus that adopts a doctrine: the doctrine's picture on a winged medallion, enamelled in
+// the doctrine's colour.
+export function directionBadgeSvg(doctrineId) {
+    const picture = doctrinePicture(doctrineId);
+    return focusBadgeSvg('direction', picture.accent, picture.drawer);
+}
+
+// Each badge drawn gets ids of its own: a fill that points at the gradient of a badge in a hidden panel is drawn as nothing.
+let badgesDrawnCount = 0;
+
+function focusBadgeSvg(kindName, accent, drawer) {
+    const kind = BADGE_KINDS[kindName];
+    badgesDrawnCount += 1;
+    const prefix = 'fb' + badgesDrawnCount.toString(36) + '_';
+    const metalFill = 'url(#' + prefix + 'metal)';
+    const fieldFill = 'url(#' + prefix + 'field)';
+    // the picture, bright on the dark enamel
+    const pictureAccent = mixColors(accent, PALETTE.white, 0.35);
+    const pictureMarkup = drawer(pictureAccent, PALETTE.white);
+    const definitions = verticalGradient(prefix + 'metal', -10, 70, BADGE_METALS[kind.metal]) +
+        radialGradient(prefix + 'field', BADGE_CENTER_X, BADGE_CENTER_Y - 7, 26, [[0, mixColors(PALETTE.navy, accent, 0.42)], [1, mixColors(PALETTE.ink, accent, 0.1)]]);
+    let markup = '';
+    let pictureScale = 0.6;
+    if (kindName === 'problem') {
+        markup += crossedSwords('url(#' + prefix + 'blade)');
+        markup += filledPath('M32 2L57 10V30C57 46 46 54 32 60C18 54 7 46 7 30V10Z', metalFill, BADGE_OUTLINE) +
+            filledPath('M32 7.5L52 14V30C52 42.5 43.5 49.5 32 54.5C20.5 49.5 12 42.5 12 30V14Z', fieldFill, BADGE_OUTLINE) +
+            ellipse(32, 18, 14, 5.5, PALETTE.white, withOpacity(0.1));
+        for (const rivet of [[32, 4.8], [54.4, 12.2], [9.6, 12.2], [32, 57.2]]) markup += circle(rivet[0], rivet[1], 1.1, PALETTE.white, withOpacity(0.55));
+        pictureScale = 0.56;
+    } else if (kindName === 'answer') {
+        markup += laurelBranch(200, 305, 29, metalFill) + laurelBranch(160, 55, 29, metalFill);
+        markup += polygon(starPolygon(BADGE_CENTER_X, BADGE_CENTER_Y, 26.5, 24, 30, 0), metalFill, BADGE_OUTLINE) +
+            circle(BADGE_CENTER_X, BADGE_CENTER_Y, 22.6, 'none', strokeAttributes(PALETTE.night, 0.8) + withOpacity(0.6)) +
+            enamelDisc(21, fieldFill);
+        markup += badgeRibbon(kind.ribbon);
+    } else if (kindName === 'direction') {
+        markup += spreadWings(metalFill);
+        markup += circle(BADGE_CENTER_X, BADGE_CENTER_Y, 24, metalFill, BADGE_OUTLINE) +
+            circle(BADGE_CENTER_X, BADGE_CENTER_Y, 22.2, 'none', strokeAttributes(PALETTE.white, 0.7) + withOpacity(0.45)) +
+            enamelDisc(20, fieldFill) + polygon([BADGE_CENTER_X - 5, 56, BADGE_CENTER_X + 5, 56, BADGE_CENTER_X, 63], metalFill, BADGE_OUTLINE);
+        pictureScale = 0.56;
+    } else {
+        markup += polygon(starPolygon(BADGE_CENTER_X, BADGE_CENTER_Y, 41, 27, 12, 0), metalFill, BADGE_OUTLINE);
+        markup += laurelBranch(200, 300, 29, metalFill) + laurelBranch(160, 60, 29, metalFill);
+        markup += circle(BADGE_CENTER_X, BADGE_CENTER_Y, 25, metalFill, BADGE_OUTLINE) +
+            circle(BADGE_CENTER_X, BADGE_CENTER_Y, 23.2, 'none', strokeAttributes(PALETTE.white, 0.7) + withOpacity(0.45)) +
+            enamelDisc(20.5, fieldFill);
+        markup += badgeRibbon(kind.ribbon) + polygon(starPolygon(BADGE_CENTER_X, -3, 6.5, 2.8, 5, 0), metalFill, BADGE_OUTLINE);
+    }
+    markup += group('translate(' + numbers(BADGE_CENTER_X, BADGE_CENTER_Y) + ') scale(' + pictureScale + ') translate(-32 -32)', pictureMarkup);
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + BADGE_VIEW_BOX + '" role="img" aria-hidden="true"><defs>' + definitions +
+        verticalGradient(prefix + 'blade', -10, 70, BADGE_METALS.steel) + '</defs>' + markup + '</svg>';
 }
 
 export function hasFocusIcon(iconName) {

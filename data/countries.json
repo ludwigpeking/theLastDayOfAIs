@@ -33,6 +33,6 @@
     { "id": "VUT", "name": "Vanuatu",        "flag": "🇻🇺", "type": "haven", "regime": "alib",          "bloc": null,  "population": 0.33, "gdp": 1.1,   "infrastructure": 38, "literacy": 0.78, "internetOpenness": 0.45, "military": 0.1, "aiAdoption": 0.01,  "aiPolicy": 0.2,  "welfare": 0.10, "surveillance": 10, "unemployment": 0.05, "inequality": 0.37, "tradition": 75, "legitimacy": 55, "unrest": 20, "stateSector": 0.10 }
   ],
   "initialWars": [
-    { "attacker": "RUS", "defender": "UKR", "attackerSupporters": [], "defenderSupporters": ["USA", "EU", "GBR"], "attackerMorale": 70, "defenderMorale": 82, "startYear": 2022 }
+    { "attacker": "RUS", "defender": "UKR", "attackerSupporters": [], "defenderSupporters": ["USA", "EU", "GBR"], "attackerMorale": 70, "defenderMorale": 82, "startYear": 2022, "fronts": { "land": 58, "air": 50, "sea": 38 } }
   ]
 }

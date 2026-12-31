@@ -149,6 +149,8 @@ export function createWorld(gameData, options) {
             attackerSupporters: warSource.attackerSupporters.slice(), defenderSupporters: warSource.defenderSupporters.slice(),
             attackerMorale: warSource.attackerMorale, defenderMorale: warSource.defenderMorale,
             startTurn: 1 - turnsInYears(START_YEAR - warSource.startYear),
+            // A war already years old has front lines (the share of each theatre its attacker holds); a new one starts at 50.
+            fronts: warSource.fronts ? Object.assign({}, warSource.fronts) : undefined,
         });
     }
 

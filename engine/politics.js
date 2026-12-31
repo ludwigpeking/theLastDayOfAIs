@@ -488,6 +488,41 @@ export function warStrengthOf(world, war, side) {
         * (1 - EMBARGO_STRENGTH_LOSS * embargoWeightOn(war, mainId) * embargoShareFeltBy(world, world.countries[mainId])) * nonStateSupportFactorOf(war, mainId);
 }
 
+// The same strength taken apart, for the war room: the army of the main belligerent and what multiplies it, what each
+// state beside it adds, and what multiplies the whole. strength equals warStrengthOf.
+export const HOME_SOIL_STRENGTH_FACTOR = 1.5;
+export const MORALE_STRENGTH_FLOOR = 0.4;   // an army with no morale left still fights with this share of its strength
+export { BACKER_SHARE_OF_ARMY };
+export function warStrengthPartsOf(world, war, side) {
+    const mainId = side === 'attacker' ? war.attacker : war.defender;
+    const main = world.countries[mainId];
+    const committed = war.committed || [];
+    const morale = moraleOf(war, side);
+    const technologyFactor = 1 + sumMechanic(main.techs, 'militaryPower') / 30;
+    const moraleFactor = MORALE_STRENGTH_FLOOR + (1 - MORALE_STRENGTH_FLOOR) * morale / 100;
+    const mainStrength = main.military * technologyFactor * moraleFactor;
+    const supporters = [];
+    let armiesStrength = mainStrength;
+    for (const supporterId of side === 'attacker' ? war.attackerSupporters : war.defenderSupporters) {
+        const supporter = world.countries[supporterId];
+        if (!supporter) continue;
+        const isFighting = committed.includes(supporterId);
+        const armyShare = isFighting ? COMMITTED_SHARE_OF_ARMY : BACKER_SHARE_OF_ARMY;
+        const supporterTechnologyFactor = 1 + sumMechanic(supporter.techs, 'militaryPower') / 30;
+        const strength = armyShare * supporter.military * supporterTechnologyFactor;
+        supporters.push({ countryId: supporterId, isFighting: isFighting, armySize: supporter.military, armyShare: armyShare, technologyFactor: supporterTechnologyFactor, strength: strength });
+        armiesStrength += strength;
+    }
+    const homeSoilFactor = side === 'defender' ? HOME_SOIL_STRENGTH_FACTOR : 1;
+    const embargoFactor = 1 - EMBARGO_STRENGTH_LOSS * embargoWeightOn(war, mainId) * embargoShareFeltBy(world, main);
+    const nonStateFactor = nonStateSupportFactorOf(war, mainId);
+    return {
+        countryId: mainId, armySize: main.military, morale: morale, technologyFactor: technologyFactor, moraleFactor: moraleFactor, mainStrength: mainStrength,
+        supporters: supporters, armiesStrength: armiesStrength, homeSoilFactor: homeSoilFactor, embargoFactor: embargoFactor, nonStateFactor: nonStateFactor,
+        strength: homeSoilFactor * armiesStrength * embargoFactor * nonStateFactor,
+    };
+}
+
 // What moves the morale of one side this season, as named causes in morale points a year.
 // attackerShare: the attacker's share of the fighting strength on the field (0…1).
 export function moraleCausesOf(world, war, side, attackerShare) {

@@ -101,9 +101,9 @@ export function advanceFronts(world, war, balance) {
 // ends, its side counts what it won: OPERATION_VICTORY_GAIN front points or more is a victory, less than one a failure.
 
 export const OPERATIONS = {
-    land: { theatreId: 'land', name: 'ground offensive', label: 'Ground Offensive', strengthFactor: 2, seasons: 2, armyLoss: 0.04, cost: 35 },
-    air: { theatreId: 'air', name: 'air campaign', label: 'Air Campaign', strengthFactor: 2, seasons: 2, armyLoss: 0.02, cost: 30 },
-    sea: { theatreId: 'sea', name: 'naval blockade', label: 'Naval Blockade', strengthFactor: 1.8, seasons: 3, armyLoss: 0.02, cost: 30 },
+    land: { theatreId: 'land', name: 'ground offensive', nameInSentence: 'a ground offensive', label: 'Ground Offensive', strengthFactor: 2, seasons: 2, armyLoss: 0.04, cost: 35 },
+    air: { theatreId: 'air', name: 'air campaign', nameInSentence: 'an air campaign', label: 'Air Campaign', strengthFactor: 2, seasons: 2, armyLoss: 0.02, cost: 30 },
+    sea: { theatreId: 'sea', name: 'naval blockade', nameInSentence: 'a naval blockade', label: 'Naval Blockade', strengthFactor: 1.8, seasons: 3, armyLoss: 0.02, cost: 30 },
 };
 export const OPERATION_VICTORY_GAIN = 5;
 export const VICTORY_OWN_MORALE_GAIN = 4;
@@ -136,7 +136,7 @@ export function startOperation(world, war, countryId, operationId) {
     changeCountryParameter(world, countryId, 'military', { multiply: 1 - operation.armyLoss });
     addLogEntry(world, {
         kind: 'war', actorId: countryId, targetId: war[otherSide(side)], importance: 1,
-        text: displayName(world, countryId) + ' opens a ' + operation.name + ' against ' + displayName(world, war[otherSide(side)]) + ' (' + THEATRE_BY_ID[operation.theatreId].name.toLowerCase() + ' held ' + Math.round(heldShareOf(war, side, operation.theatreId)) + '%)',
+        text: displayName(world, countryId) + ' opens ' + operation.nameInSentence + ' against ' + displayName(world, war[otherSide(side)]) + ' (' + THEATRE_BY_ID[operation.theatreId].name.toLowerCase() + ' held ' + Math.round(heldShareOf(war, side, operation.theatreId)) + '%)',
     });
     return 'for ' + operation.seasons + ' seasons your strength in the ' + THEATRE_BY_ID[operation.theatreId].name.toLowerCase() + ' doubles' + (operation.strengthFactor === 2 ? '' : ' nearly') + '; the next reports tell what it won';
 }
@@ -457,11 +457,11 @@ export function homeFrontRowsOf(world, countryId) {
     const country = world.countries[countryId];
     if (!country) return [];
     const pressure = country.warDefeatPressure || 0;
-    const rows = [{ label: 'The war at home', value: pressure < 0.05 ? 'calm' : (pressure < DEFEAT_PRESSURE_NOTICED ? 'uneasy, ' : 'against the war, ') + Math.round(100 * pressure) + '% defeat pressure', tone: pressure < 0.05 ? '' : pressure < DEFEAT_PRESSURE_NOTICED ? 'warn' : 'bad' }];
+    const rows = [{ label: 'The war at home', value: pressure < 0.05 ? 'calm' : pressure < DEFEAT_PRESSURE_NOTICED ? 'uneasy: ' + Math.round(100 * pressure) + '% defeat pressure' : 'against the war: ' + Math.round(100 * pressure) + '% defeat pressure', tone: pressure < 0.05 ? '' : pressure < DEFEAT_PRESSURE_NOTICED ? 'warn' : 'bad' }];
     if (isFree(country)) {
         const challenger = strongestChallengerOf(country);
         if (challenger && pressure >= 0.05) rows.push({ label: 'Each year', value: IDEOLOGY_LABELS[challenger] + ' +' + (100 * CHALLENGER_GAIN_PER_YEAR * pressure).toFixed(1) + ' points, legitimacy −' + (LEGITIMACY_LOSS_PER_YEAR * pressure).toFixed(1), tone: 'bad' });
-        if (challenger) rows.push({ label: 'Polls', value: IDEOLOGY_LABELS[country.regime] + ' ' + Math.round(100 * country.politics[country.regime]) + '%, ' + IDEOLOGY_LABELS[challenger] + ' ' + Math.round(100 * country.politics[challenger]) + '%', tone: country.politics[challenger] > country.politics[country.regime] ? 'bad' : '' });
+        if (challenger) rows.push({ label: 'Polls', value: IDEOLOGY_LABELS[country.regime] + ' ' + Math.round(100 * country.politics[country.regime]) + '% · ' + IDEOLOGY_LABELS[challenger] + ' ' + Math.round(100 * country.politics[challenger]) + '%', tone: country.politics[challenger] > country.politics[country.regime] ? 'bad' : '' });
     } else if (isAutocratic(country)) {
         const army = factionsOf(world, country).army;
         const coupChance = pressure >= DEFEAT_PRESSURE_NOTICED && army.loyalty < WAR_COUP_ARMY_LOYALTY ? WAR_COUP_CHANCE_PER_YEAR * pressure : 0;
